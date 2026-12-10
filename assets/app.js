@@ -97,6 +97,24 @@ const SECTIONS = [
   { key: "guide", label: "Hướng dẫn sử dụng", accent: "#5b7183", sub: "Cách dùng đơn giản cho người mới" }
 ];
 
+/* Icon SVG tự vẽ cho từng mục (nét, không dùng thư viện ngoài) */
+const ICON_PATHS = {
+  dashboard: '<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>',
+  quotes: '<path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8Z"/><circle cx="7.5" cy="7.5" r="1.4"/>',
+  purchases: '<path d="M12 3v7"/><path d="m8.5 6.5 3.5 3.5 3.5-3.5"/><path d="M4 13v6a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6"/><path d="M4 13h16"/>',
+  sales: '<path d="M3 4h2l2.4 11.2a1.8 1.8 0 0 0 1.8 1.4h7.9a1.8 1.8 0 0 0 1.8-1.4L20.5 8H6"/><circle cx="9.5" cy="20" r="1.4"/><circle cx="17" cy="20" r="1.4"/>',
+  delivery: '<path d="M3 7h11v9H3z"/><path d="M14 10h3.6L21 13.4V16h-7"/><circle cx="7" cy="18" r="1.8"/><circle cx="17" cy="18" r="1.8"/><path d="M8.8 18h6.4"/>',
+  debt: '<circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5"/><path d="M15.5 5.2a3.5 3.5 0 0 1 0 5.9"/><path d="M17.6 14.8c2 .7 3.4 2.5 3.4 5.2"/>',
+  stock: '<path d="m12 3 9 4.8-9 4.8-9-4.8Z"/><path d="m3 12.6 9 4.8 9-4.8"/><path d="m3 17 9 4.8 9-4.8"/>',
+  profit: '<path d="M4 4v16h16"/><path d="M8.5 16v-4.5"/><path d="M12.5 16V8"/><path d="M16.5 16v-6.5"/>',
+  catalog: '<path d="M9 6h11"/><path d="M9 12h11"/><path d="M9 18h11"/><circle cx="5" cy="6" r="1.1"/><circle cx="5" cy="12" r="1.1"/><circle cx="5" cy="18" r="1.1"/>',
+  guide: '<path d="M12 6.2C10 4.7 7.5 4.2 4 4.2v13.6c3.5 0 6 .5 8 2 2-1.5 4.5-2 8-2V4.2c-3.5 0-6 .5-8 2Z"/><path d="M12 6.2v13.6"/>'
+};
+function sectionIcon(key, cls = "nav-icon") {
+  const paths = ICON_PATHS[key] || ICON_PATHS.dashboard;
+  return `<span class="${cls}" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" focusable="false">${paths}</svg></span>`;
+}
+
 /* ---------- Tiện ích ---------- */
 const $ = (s) => document.querySelector(s);
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -448,7 +466,7 @@ function renderNav() {
   const warnCount = debtWarnings().length;
   $("#nav").innerHTML = SECTIONS.map((s) => `
     <button class="nav-item${section === s.key ? " active" : ""}" data-section="${s.key}" style="--accent:${s.accent}">
-      <span class="dot"></span><span>${esc(s.label)}</span>
+      ${sectionIcon(s.key)}<span>${esc(s.label)}</span>
       ${s.key === "debt" && warnCount ? `<span class="badge">${warnCount}</span>` : ""}
     </button>`).join("");
   $("#nav").querySelectorAll("[data-section]").forEach((b) => b.addEventListener("click", () => go(b.dataset.section)));
@@ -550,10 +568,10 @@ function viewDashboard() {
 
   return `
   <div class="grid kpis">
-    <div class="card kpi" style="--accent:#2e9e4f"><div class="label">Doanh thu ngày ${dmy(latest)}</div><div class="value">${money(fig.revenue)}</div><div class="hint">${delivery.length} đơn bán trong ngày</div></div>
-    <div class="card kpi" style="--accent:#c99300"><div class="label">Lãi ngày ${dmy(latest)}</div><div class="value ${fig.profit < 0 ? "neg" : "pos"}">${money(fig.profit)}</div><div class="hint">Sau tiền nhập và chi phí ngày</div></div>
-    <div class="card kpi" style="--accent:#d64533"><div class="label">Tổng khách còn nợ</div><div class="value">${money(totalDebt)}</div><div class="hint">${warns.length} khách cần chú ý công nợ</div></div>
-    <div class="card kpi" style="--accent:#2b6cb0"><div class="label">Đơn giao ngày ${dmy(latest)}</div><div class="value">${delivery.length} đơn</div><div class="hint">${kg(sum(delivery, (s) => num(s.kgReal)))} cân thực</div></div>
+    <div class="card kpi" style="--accent:#2e9e4f"><div class="label">${sectionIcon("sales", "kpi-icon")}Doanh thu ngày ${dmy(latest)}</div><div class="value">${money(fig.revenue)}</div><div class="hint">${delivery.length} đơn bán trong ngày</div></div>
+    <div class="card kpi" style="--accent:#c99300"><div class="label">${sectionIcon("profit", "kpi-icon")}Lãi ngày ${dmy(latest)}</div><div class="value ${fig.profit < 0 ? "neg" : "pos"}">${money(fig.profit)}</div><div class="hint">Sau tiền nhập và chi phí ngày</div></div>
+    <div class="card kpi" style="--accent:#d64533"><div class="label">${sectionIcon("debt", "kpi-icon")}Tổng khách còn nợ</div><div class="value">${money(totalDebt)}</div><div class="hint">${warns.length} khách cần chú ý công nợ</div></div>
+    <div class="card kpi" style="--accent:#2b6cb0"><div class="label">${sectionIcon("delivery", "kpi-icon")}Đơn giao ngày ${dmy(latest)}</div><div class="value">${delivery.length} đơn</div><div class="hint">${kg(sum(delivery, (s) => num(s.kgReal)))} cân thực</div></div>
   </div>
   ${(warns.length || negativeStock.length) ? `<div class="card" style="margin-top:14px"><h3>⚠ Cần chú ý</h3><ul class="warn-list">${warns.map((w) => `<li><span class="pill ${w.level}">${w.level === "red" ? "Gấp" : "Nhắc nợ"}</span> ${esc(w.text)}</li>`).join("")}${negativeStock.map((r) => `<li><span class="pill red">Tồn âm</span> <b class="neg">${esc(r.product)}: ${kg(r.stock)}</b> — đã bán nhiều hơn lượng nhập, cần kiểm tra lại phiếu nhập/đơn bán.</li>`).join("")}</ul></div>` : ""}
   <div class="grid two" style="margin-top:14px">
@@ -795,7 +813,7 @@ function viewCatalog() {
 
 /* Hướng dẫn */
 function viewGuide() {
-  const jump = (key, label) => `<button class="jump" data-go="${key}">${label}</button>`;
+  const jump = (key, label) => `<button class="jump" data-go="${key}" style="--accent:${accentOf(key)}">${sectionIcon(key, "jump-icon")}${label}</button>`;
   return `<div class="card guide">
     <div class="guide-toc">
       <a href="#g-start">Bắt đầu nhanh</a><a href="#g-day">Quy trình một ngày</a><a href="#g-sections">Cách dùng từng mục</a>
