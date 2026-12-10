@@ -433,3 +433,18 @@ g.chart-group:has(.tip-active) .col-bar{filter:brightness(1.28)}
 .chart-tip{left:0;top:0;will-change:transform;transition:transform .09s ease-out,opacity .12s ease;opacity:1}
 .chart-tip.tip-no-anim{transition:none}
 @media (prefers-reduced-motion:reduce){.chart-tip{transition:none}}
+
+/* Biểu đồ tối giản: ít chữ trên hình, chi tiết nằm ở tooltip */
+.chart-card h3{font-size:15px;margin-bottom:2px}
+.chart-sub{color:#7e9a84;font-size:11.5px;margin:0 0 6px}
+.chart-legend{gap:12px;margin-top:6px;font-size:11.5px;color:#8aa48d}
+.chart-legend .dot-legend{width:8px;height:8px;border-radius:2px;margin-right:5px}
+.svg-chart .grid-line{stroke:rgba(255,255,255,.045);stroke-width:1;stroke-dasharray:none}
+.svg-chart .axis-label{fill:#7e9a84;font-size:11px}
+.svg-chart .day-label{fill:#a9c4ab;font-size:11px;font-weight:500}
+.svg-chart .bar-name{fill:#cfe3cf;font-size:12px}
+.svg-chart .zero-line{stroke:#7e9a84;stroke-width:1.2}
+.svg-chart .value-label{fill:#dcebdd;font-size:11.5px;font-weight:600}
+.svg-chart .direct-label{fill:#dcebdd;font-size:12px;font-weight:600}
+.month-row{font-size:13px;padding:6px 2px}
+.month-name{font-weight:700}
