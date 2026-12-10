@@ -21,12 +21,14 @@ button,input,select,textarea{font:inherit;color:inherit}
 
 /* Sidebar */
 .sidebar{width:252px;flex:0 0 252px;background:linear-gradient(180deg,#0a2113,#07160d);color:#eef6e6;padding:18px 14px;display:flex;flex-direction:column;gap:16px;position:sticky;top:0;height:100vh;overflow-y:auto;border-right:1px solid var(--line)}
-.brand{display:flex;gap:9px;align-items:center;padding:2px 2px;min-width:0}
-.brand .logo{flex:0 0 52px}
-.brand .logo svg{width:52px;height:52px;display:block;filter:drop-shadow(0 4px 10px rgba(0,0,0,.35))}
+.brand{display:flex;gap:10px;align-items:center;padding:2px 2px;min-width:0}
+.brand .logo{flex:0 0 48px}
+.brand .logo svg{width:48px;height:48px;display:block;filter:drop-shadow(0 4px 10px rgba(0,0,0,.35))}
 .brand-text{min-width:0;flex:1}
-.brand strong{font-size:16px;line-height:1.3;display:block;letter-spacing:-.01em;color:#fff;font-weight:700}
-.brand small{color:#35c759;font-size:12.5px;display:block;font-weight:600}
+.brand strong{font-size:17px;line-height:1.22;display:block;letter-spacing:-.01em;font-weight:800}
+.brand .brand-line1{display:block;color:#fff;white-space:nowrap}
+.brand .brand-line2{display:block;color:#35c759;white-space:nowrap}
+.brand small{color:#35c759;font-size:11.5px;display:block;font-weight:600;white-space:nowrap;margin-top:3px}
 #nav{display:flex;flex-direction:column;gap:4px}
 .nav-item{display:flex;align-items:center;gap:11px;width:100%;text-align:left;background:transparent;border:1px solid transparent;color:#e6f2e2;padding:10px 12px;border-radius:12px;cursor:pointer;font-size:15px;font-weight:500;transition:background .18s ease,color .18s ease,transform .18s ease}
 .nav-item:hover{background:rgba(255,255,255,.06);transform:translateX(2px)}
@@ -288,8 +290,8 @@ tr:last-child td{border-bottom:0}
   .topbar{padding-top:10px;padding-bottom:10px;position:sticky;top:0;background:rgba(7,19,13,.94);backdrop-filter:blur(6px);border-bottom:1px solid var(--line);z-index:20}
   .top-title{display:none}
   .mobile-brand{display:flex;align-items:center;gap:10px;flex:1;min-width:0}
-  .mobile-brand .logo{flex:0 0 38px}
-  .mobile-brand .logo svg{width:38px;height:38px;display:block}
+  .mobile-brand .logo{flex:0 0 40px}
+  .mobile-brand .logo svg{width:40px;height:40px;display:block}
   .mobile-brand .mb-text{min-width:0}
   .mobile-brand strong{display:block;color:#fff;font-size:16.5px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .mobile-brand .mb-section{display:block;color:#35c759;font-size:13px;font-weight:700;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
