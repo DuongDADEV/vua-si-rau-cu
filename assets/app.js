@@ -565,14 +565,14 @@ function legendHTML(items) {
 /* Doanh thu (cột xanh lá) + lãi (đường vàng có chấm) — theo ngày / theo tháng */
 function revenueProfitChart(rows, opts = {}) {
   if (!rows.length) return `<p class="empty">Chưa có dữ liệu.</p>`;
-  const W = 560, H = 262, padL = 52, padR = 14, padT = 14, padB = 34;
+  const W = opts.wide ? 980 : 560, H = opts.wide ? 300 : 262, padL = 52, padR = 14, padT = 14, padB = 34;
   const plotW = W - padL - padR, plotH = H - padT - padB;
   const maxV = Math.max(...rows.flatMap((r) => [r.revenue, r.profit]), 1);
   const minV = Math.min(...rows.map((r) => r.profit), 0);
   const { lo, hi, ticks } = niceScale(minV, maxV, 4);
   const y = (v) => padT + (hi - v) / (hi - lo) * plotH;
   const groupW = plotW / rows.length;
-  const barW = Math.min(86, groupW * 0.58);
+  const barW = Math.min(opts.wide ? 120 : 72, groupW * 0.52);
   const grid = ticks.map((t) => `
     <line class="grid-line" x1="${padL}" y1="${y(t).toFixed(1)}" x2="${W - padR}" y2="${y(t).toFixed(1)}"/>
     <text class="axis-label" x="${padL - 8}" y="${(y(t) + 4).toFixed(1)}" text-anchor="end">${fmtAxis(t)}</text>`).join("");
@@ -580,14 +580,14 @@ function revenueProfitChart(rows, opts = {}) {
     const cx = padL + groupW * i + groupW / 2;
     const top = y(Math.max(r.revenue, 0));
     const h = Math.max(2, y(0) - top);
-    return `<rect class="col-bar chart-hover" x="${(cx - barW / 2).toFixed(1)}" y="${top.toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" rx="4" fill="#35c759" style="animation-delay:${i * 70}ms"${tipAttr(`${r.label}\nDoanh thu: ${money(r.revenue)}`)}><title>${esc(r.label)} — Doanh thu ${money(r.revenue)}</title></rect>
-    <text class="day-label" x="${cx.toFixed(1)}" y="${H - 10}" text-anchor="middle">${esc(r.shortLabel)}</text>`;
+    return `<rect class="col-bar chart-hover" data-cx="${cx.toFixed(1)}" x="${(cx - barW / 2).toFixed(1)}" y="${top.toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" rx="4" fill="#35c759" style="animation-delay:${i * 70}ms"${tipAttr(`${r.label}\nDoanh thu: ${money(r.revenue)}`)}><title>${esc(r.label)} — Doanh thu ${money(r.revenue)}</title></rect>
+    <text class="day-label" data-label-x="${cx.toFixed(1)}" x="${cx.toFixed(1)}" y="${H - 10}" text-anchor="middle">${esc(r.shortLabel)}</text>`;
   }).join("");
   const pts = rows.map((r, i) => [padL + groupW * i + groupW / 2, y(r.profit)]);
   const line = pts.length > 1
     ? `<polyline class="profit-line" points="${pts.map((p) => p.map((n) => n.toFixed(1)).join(",")).join(" ")}" fill="none" stroke="#f2b705" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>`
     : "";
-  const dots = rows.map((r, i) => `<circle class="profit-dot chart-hover" cx="${pts[i][0].toFixed(1)}" cy="${pts[i][1].toFixed(1)}" r="4.2" fill="#f2b705" stroke="#07130d" stroke-width="1.4" style="animation-delay:${i * 70 + 120}ms"${tipAttr(`${r.label}\n${r.profit < 0 ? "Lỗ" : "Lãi"}: ${money(r.profit)}`)}><title>${esc(r.label)} — ${r.profit < 0 ? "Lỗ" : "Lãi"} ${money(r.profit)}</title></circle>`).join("");
+  const dots = rows.map((r, i) => `<circle class="profit-dot chart-hover" data-point-cx="${pts[i][0].toFixed(1)}" cx="${pts[i][0].toFixed(1)}" cy="${pts[i][1].toFixed(1)}" r="4.2" fill="#f2b705" stroke="#07130d" stroke-width="1.4" style="animation-delay:${i * 70 + 120}ms"${tipAttr(`${r.label}\n${r.profit < 0 ? "Lỗ" : "Lãi"}: ${money(r.profit)}`)}><title>${esc(r.label)} — ${r.profit < 0 ? "Lỗ" : "Lãi"} ${money(r.profit)}</title></circle>`).join("");
   return `<svg class="svg-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(opts.ariaLabel || "Biểu đồ doanh thu và lãi")}">
     ${grid}
     <line class="zero-line" x1="${padL}" y1="${y(0).toFixed(1)}" x2="${W - padR}" y2="${y(0).toFixed(1)}"/>
@@ -724,7 +724,7 @@ function monthlySummaryHTML(months) {
   </div>`;
 }
 function monthlyChartCard(months) {
-  return `<div class="card"><h3>Doanh thu theo tháng</h3>${revenueProfitChart(months.map((r) => ({ label: r.label, shortLabel: r.label, revenue: r.revenue, profit: r.profit })), { ariaLabel: "Biểu đồ doanh thu và lãi theo tháng", profitLabel: "Lãi tháng" })}${monthlySummaryHTML(months)}<p class="chart-note">Doanh thu tháng là tổng phải thu bán sỉ; lãi tháng cộng lãi từng ngày trong tháng, tiền nhập tính vào ngày mua.</p></div>`;
+  return `<div class="card monthly-full"><h3>Doanh thu theo tháng</h3>${revenueProfitChart(months.map((r) => ({ label: r.label, shortLabel: r.label, revenue: r.revenue, profit: r.profit })), { ariaLabel: "Biểu đồ doanh thu và lãi theo tháng", profitLabel: "Lãi tháng", wide: true })}${monthlySummaryHTML(months)}<p class="chart-note">Doanh thu tháng là tổng phải thu bán sỉ; lãi tháng cộng lãi từng ngày trong tháng, tiền nhập tính vào ngày mua.</p></div>`;
 }
 
 function tableHTML(headers, rowsHTML, totalHTML) {
@@ -808,13 +808,13 @@ function viewDashboard() {
     <div class="card"><h3>Loại rau bán chạy (kg cân thực)</h3>${hBarChart(topProducts, { color: "#35c759", ariaLabel: "Biểu đồ loại rau bán chạy theo kg cân thực", fmtTick: (v) => String(Math.round(v)), tip: (r) => `${r.label}\nĐã bán: ${kg(r.value)}` })}</div>
     <div class="card"><h3>Còn nợ theo khách</h3>${debtPairChart(customers)}</div>
     <div class="card"><h3>Doanh thu theo khách</h3>${hBarChart(revenueByCustomer, { color: "#f2b705", ariaLabel: "Biểu đồ doanh thu theo khách", tip: (r) => `${r.label}\nDoanh thu: ${money(r.value)}` })}</div>
-    ${monthlyChartCard(monthlyFigures())}
-    <div class="card"><h3>Việc hôm nay</h3>
+  </div>
+  <div style="margin-top:14px">${monthlyChartCard(monthlyFigures())}</div>
+  <div class="card today-full" style="margin-top:14px"><h3>Việc hôm nay</h3>
       <p>1. Nhập hàng buổi sáng ở mục <button class="jump" data-go="purchases">Nhập hàng</button>.</p>
       <p>2. Khách đặt hàng thì ghi ở <button class="jump" data-go="sales">Bán sỉ</button>, cân xong sửa kg cân thực.</p>
       <p>3. Soạn hàng theo mục <button class="jump" data-go="delivery">Giao hàng hôm nay</button>.</p>
       <p>4. Cuối ngày nhập chi phí ở <button class="jump" data-go="profit">Lãi lỗ theo ngày</button> để xem lãi thật.</p>
-    </div>
   </div>`;
 }
 
@@ -1087,50 +1087,66 @@ function viewGuide() {
 
     <section class="card guide-card" id="g-sections">
       <h3>3. Cách dùng từng mục</h3>
-      <ul class="guide-items">
-        ${item("Tổng quan:", "xem nhanh doanh thu, lãi, tổng nợ, đơn giao và cảnh báo cần chú ý ngay.")}
-        ${item("Báo giá tuần:", "giá chốt theo tuần cho từng khách, thấy ngay giá tăng hay giảm so với tuần trước.")}
-        ${item("Nhập hàng:", "hàng nhập về vựa, tiền đã trả và còn nợ nhà cung cấp.")}
-        ${item("Bán sỉ:", "đơn bán tính theo kg cân thực, cộng bao bì và vận chuyển thu của khách.")}
-        ${item("Giao hàng hôm nay:", "tổng hợp đơn giao theo ngày và hàng cần soạn theo loại.")}
-        ${item("Công nợ khách:", "ai còn nợ bao nhiêu, nợ bao lâu, cảnh báo nhắc nợ 30 ngày và quá hạn 45 ngày, vượt hạn mức.")}
-        ${item("Tồn & hao hụt:", "hàng còn ước tính và phần hỏng, héo; tồn âm màu đỏ nghĩa là bán nhiều hơn nhập đã ghi.")}
-        ${item("Lãi lỗ theo ngày:", "lãi thật sau tiền nhập, bao bì, vận chuyển, nhân viên thuê theo ngày và phí chợ; có tổng hợp theo tháng.")}
-        ${item("Danh mục & Giá:", "loại rau củ, giá nhập tham khảo, giá bán tuần này và giá khách VIP.")}
-      </ul>
+      <div class="guide-section-grid">
+        ${[
+          ["dashboard", "Tổng quan", "Xem nhanh doanh thu, lãi ngày gần nhất, tổng khách còn nợ và đơn giao.", "Khách nào cần chú ý sẽ hiện cảnh báo ở đây. Bấm vào cảnh báo để xem chi tiết."],
+          ["quotes", "Báo giá tuần", "Chốt giá riêng cho từng khách theo tuần.", "Web so sánh giá tuần này với tuần trước: tăng, giảm hay không đổi. Khi ghi đơn bán, giá đã chốt được tự gợi ý."],
+          ["purchases", "Nhập hàng", "Ghi mỗi lần nhập: loại rau, nhà cung cấp, kg đặt, kg nhận thực, giá vốn.", "Nhập số đã trả để biết còn nợ nhà cung cấp bao nhiêu."],
+          ["sales", "Bán sỉ", "Ghi mỗi đơn bán cho khách. Tiền tính theo kg cân thực, không theo kg đặt.", "Bao bì + vận chuyển thu của khách được cộng vào tổng phải thu. Đã thu là số khách đã trả, phần còn lại là còn nợ."],
+          ["delivery", "Giao hàng hôm nay", "Chọn ngày giao để xem tổng hàng cần soạn theo từng loại rau.", "Bên dưới là danh sách từng đơn giao trong ngày."],
+          ["debt", "Công nợ khách", "Xem mỗi khách còn nợ bao nhiêu, hạn mức nợ là bao nhiêu.", "Nợ 30 ngày: cần nhắc nợ. Quá 45 ngày hoặc vượt hạn mức: cảnh báo đỏ, nên xử lý ngay."],
+          ["stock", "Tồn & hao hụt", "Tồn ước tính = tổng nhập - tổng bán - kg hỏng/héo.", "Bấm “Ghi hao hụt” khi có hàng hỏng, héo để số tồn đúng hơn."],
+          ["profit", "Lãi lỗ theo ngày", "Cuối ngày bấm “Thêm chi phí ngày”: bao bì, vận chuyển vựa chịu, số nhân viên thuê theo ngày + tiền công, bốc xếp và phí chợ.", "Lãi ngày = doanh thu - tiền nhập hàng - chi phí ngày."],
+          ["catalog", "Danh mục & Giá", "Danh sách loại rau củ và bảng giá: giá nhập tham khảo, giá bán tuần này, giá khách VIP.", "Thêm loại rau mới ở đây để lần sau chọn nhanh khi nhập và bán."]
+        ].map(([key, label, line1, line2]) => `
+        <div class="guide-section-card">
+          <h4 style="--accent:${accentOf(key)}">${sectionIcon(key, "guide-section-icon")}${label}</h4>
+          <p>${line1}</p>
+          <p>${line2}</p>
+          <button class="guide-open-btn" type="button" data-go="${key}">Mở mục ${label}</button>
+        </div>`).join("")}
+      </div>
     </section>
 
     <section class="card guide-card" id="g-edit">
-      <h3>4. Thêm / sửa / xoá</h3>
-      <ul class="guide-items">
-        ${item("Thêm:", "bấm nút “+ Thêm…” ở mỗi mục, điền các ô có dấu *, bấm Lưu.")}
-        ${item("Sửa:", "bấm “Sửa” ở dòng cần chỉnh, sửa xong bấm Lưu.")}
-        ${item("Xoá:", "bấm “Xoá” và xác nhận. Xoá là xoá hẳn dòng đó, các dòng sau dồn lên, không khôi phục được.")}
-        ${item("Tự lưu:", "dữ liệu tự lưu, không cần bấm nút đồng bộ. Góc màn hình hiện “Đã lưu”, “Đang lưu…” hoặc “Chưa lưu được — thử lại” nếu mất mạng.")}
-        ${item("Trên điện thoại:", "bấm nút ☰ ở góc trái để mở danh sách mục.")}
-      </ul>
+      <h3>4. Thêm, sửa, xoá và tự lưu</h3>
+      <ol class="guide-steps">
+        ${step(1, "Thêm mới:", "bấm nút “Thêm…” ở đầu mỗi mục, điền thông tin rồi bấm Lưu.")}
+        ${step(2, "Sửa:", "bấm biểu tượng bút chì (trên điện thoại là nút “Sửa”) ở dòng cần sửa, chỉnh lại rồi bấm Lưu.")}
+        ${step(3, "Xoá:", "bấm biểu tượng thùng rác (trên điện thoại là nút “Xoá”), rồi xác nhận “Xoá hẳn”.")}
+      </ol>
+      <p class="guide-para">Dữ liệu <b>tự lưu ngay</b> sau khi bấm Lưu, không cần bấm nút đồng bộ nào. Mở web lên là dữ liệu mới nhất tự tải về.</p>
+      <div class="guide-status-list">
+        <p><span class="status-chip ok">Đã lưu</span> Mọi thứ đã lưu xong, yên tâm tắt trang.</p>
+        <p><span class="status-chip busy">Đang lưu...</span> Đang lưu, chờ vài giây, đừng tắt trang vội.</p>
+        <p><span class="status-chip error">Chưa lưu được — Thử lại</span> Kiểm tra kết nối mạng rồi bấm “Thử lại” ở góc màn hình.</p>
+      </div>
     </section>
 
     <section class="card guide-card" id="g-notes">
       <h3>5. Lưu ý quan trọng</h3>
-      <ul class="guide-items">
-        ${item("Đúng ngày:", "nhập đúng ngày bán, nhất là đơn bán chịu, vì tuổi nợ tính từ ngày bán.")}
-        ${item("Kg cân thực:", "tiền hàng tính theo kg cân thực, không phải kg khách đặt.")}
-        ${item("Đã thu:", "khách trả tiền thì cập nhật ngay số đã thu, đừng để công nợ sai.")}
-        ${item("Chi phí ngày:", "nhớ nhập chi phí mỗi ngày thì số lãi mới đúng; tiền nhập tính vào ngày mua nên lãi từng ngày có thể dao động.")}
-        ${item("Cảnh báo nợ:", "chỉ hiện trên web khi mở vào xem, web chưa tự gửi tin nhắn nhắc khách.")}
+      <ul class="guide-warn-list">
+        <li><span class="warn-icon">⚠</span><span>Nhập đúng ngày bán / ngày nhập, vì lãi lỗ và tuổi nợ đều tính theo ngày.</span></li>
+        <li><span class="warn-icon">⚠</span><span>Khách trả thêm tiền: mở đơn bán đó, sửa “Đã thu” thành tổng số tiền đã thu cho đơn đến nay.</span></li>
+        <li><span class="warn-icon">⚠</span><span>Xoá là xoá hẳn, không khôi phục được. Kiểm tra kỹ trước khi xác nhận xoá.</span></li>
+        <li><span class="warn-icon">⚠</span><span>Trước khi giao thêm cho khách đang nợ nhiều, xem cảnh báo ở Công nợ khách (30 ngày, 45 ngày, vượt hạn mức).</span></li>
+        <li><span class="warn-icon">⚠</span><span>Tiền bán tính theo kg cân thực. Cân xong mới ghi đơn là chuẩn nhất.</span></li>
+        <li><span class="warn-icon">⚠</span><span>Bao bì + vận chuyển thu của khách (ở Bán sỉ) khác với bao bì, vận chuyển vựa tự chịu (ở chi phí ngày). Đừng ghi trùng hai chỗ.</span></li>
       </ul>
     </section>
 
     <section class="card guide-card" id="g-faq">
       <h3>6. Câu hỏi thường gặp</h3>
-      <ul class="guide-items">
-        ${item("Giá tuần này khác tuần trước thì ghi ở đâu?", "Ở Báo giá tuần, web tự tính chênh lệch tiền và phần trăm.")}
-        ${item("Khách đặt 20kg nhưng cân thực 19,5kg?", "Ghi cả hai số, tiền tính theo 19,5kg cân thực.")}
-        ${item("Bao bì, vận chuyển vựa chịu thì sao?", "Ở đơn bán để 0, rồi ghi vào chi phí ngày ở mục Lãi lỗ theo ngày.")}
-        ${item("Khách trả một phần?", "Ghi số đã trả, phần còn lại tự thành còn nợ.")}
-        ${item("Xem doanh thu theo tháng ở đâu?", "Ở Tổng quan, biểu đồ Doanh thu theo tháng và bảng tổng hợp dưới biểu đồ.")}
-      </ul>
+      <div class="guide-faq">
+        ${[
+          ["Khách hoặc loại rau chưa có trong danh sách?", "Thêm khách ở mục Công nợ khách, thêm loại rau ở mục Danh mục & Giá, rồi quay lại ghi đơn. Lần sau tên sẽ có sẵn để chọn nhanh."],
+          ["Nhập sai số thì sửa thế nào?", "Bấm “Sửa” ở dòng đó, chỉnh lại số đúng rồi bấm Lưu. Tổng tiền, còn nợ và lãi sẽ tự tính lại."],
+          ["Khách trả một phần tiền thì ghi ở đâu?", "Mở đơn bán, ghi số tiền khách đã trả vào ô “Đã thu”. Phần còn lại tự thành còn nợ của khách."],
+          ["Vì sao lãi ngày chưa đúng?", "Thường do chưa nhập chi phí ngày, hoặc tiền nhập hàng tính vào ngày mua nên ngày nhập nhiều lãi âm, ngày sau bán tiếp lãi cao. Hãy xem nhiều ngày liên tiếp và kiểm tra đã nhập đủ chi phí chưa."],
+          ["Xoá nhầm có khôi phục được không?", "Không. Xoá là xoá hẳn dòng đó. Nếu lỡ xoá, hãy nhập lại dòng đó bằng nút Thêm."]
+        ].map(([q, a]) => `<details class="faq-item"><summary>${q}</summary><p>${a}</p></details>`).join("")}
+      </div>
+      <p class="guide-footer">Thêm, sửa hay xoá trên web là tự lưu ngay, không cần bấm thêm nút nào.</p>
     </section>
   </div>`;
 }

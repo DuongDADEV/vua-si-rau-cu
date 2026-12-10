@@ -349,3 +349,36 @@ tr:last-child td{border-bottom:0}
 @media(min-width:761px){
   .main:has(> .content[data-section="guide"]) .top-title{visibility:hidden}
 }
+
+/* Hướng dẫn mục 3-6 + doanh thu tháng full-width (theo ảnh bản Muse) */
+.monthly-full,.today-full{width:100%}
+.monthly-full .svg-chart{width:100%}
+.guide-section-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.guide-section-card{display:flex;flex-direction:column;background:rgba(255,255,255,.02);border:1px solid var(--line);border-radius:14px;padding:16px}
+.guide-section-card h4{margin:0 0 10px;font-size:16px;color:#fff;display:flex;align-items:center;gap:9px}
+.guide-section-icon{display:grid;place-items:center;color:color-mix(in srgb,var(--accent,#35c759) 62%,#ffffff)}
+.guide-section-icon svg{width:21px;height:21px;display:block}
+.guide-section-card p{margin:0 0 8px;color:#dcebdd;font-size:14.5px;line-height:1.55}
+.guide-open-btn{margin-top:auto;width:100%;background:#0a1a10;border:1px solid #2a4d35;color:#f2f7ee;border-radius:11px;padding:11px 14px;font-weight:700;cursor:pointer;transition:background .18s ease,border-color .18s ease,transform .18s ease}
+.guide-open-btn:hover{background:#14301d;border-color:#35c759;transform:translateY(-1px)}
+.guide-para{color:#dcebdd;font-size:15px;line-height:1.55;margin:16px 0 12px}
+.guide-para b{color:#fff}
+.guide-status-list{display:flex;flex-direction:column;gap:10px}
+.guide-status-list p{margin:0;color:#dcebdd;font-size:14.5px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.status-chip{display:inline-block;border-radius:7px;padding:3px 10px;font-size:13px;font-weight:800;white-space:nowrap}
+.status-chip.ok{background:rgba(53,199,89,.22);color:#8fe388}
+.status-chip.busy{background:rgba(242,183,5,.20);color:#ffd94d}
+.status-chip.error{background:rgba(230,69,51,.22);color:#ff9d8f}
+.guide-warn-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:13px}
+.guide-warn-list li{display:flex;gap:11px;align-items:flex-start;color:#dcebdd;font-size:15px;line-height:1.55}
+.guide-warn-list .warn-icon{color:#f2b705;flex:0 0 auto;line-height:1.55}
+.guide-faq{display:flex;flex-direction:column;gap:10px}
+.faq-item{background:rgba(255,255,255,.02);border:1px solid var(--line);border-radius:12px;padding:13px 16px}
+.faq-item summary{cursor:pointer;font-weight:700;color:#f2f7ee;font-size:15px;list-style-position:outside}
+.faq-item summary:hover{color:#8fe388}
+.faq-item p{margin:10px 0 2px;color:#dcebdd;font-size:14.5px;line-height:1.55}
+.guide-footer{text-align:center;color:var(--muted);font-size:13.5px;margin:18px 0 0}
+@media(max-width:760px){
+  .guide-section-grid{grid-template-columns:1fr}
+  .guide-section-card{padding:14px}
+}
