@@ -169,9 +169,12 @@ tr:last-child td{border-bottom:0}
 .col-bar{transform-box:fill-box;transform-origin:50% 100%;animation:colGrow .75s cubic-bezier(.22,.8,.3,1) both}
 .col-bar.down{transform-origin:50% 0%}
 @keyframes colGrow{from{transform:scaleY(0)}to{transform:scaleY(1)}}
-.chart-legend{display:flex;gap:16px;flex-wrap:wrap;margin-top:8px;color:var(--muted);font-size:12.5px}
+.chart-legend{display:flex;gap:16px;flex-wrap:wrap;margin:8px auto 0;max-width:600px;color:var(--muted);font-size:12.5px}
 .chart-legend .dot-legend{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:6px;vertical-align:-1px}
-.svg-chart{width:100%;height:auto;display:block}
+/* SVG giữ cỡ thật (viewBox 560) thay vì giãn theo thẻ full-width làm chữ/cột phình to */
+.svg-chart{width:100%;max-width:600px;height:auto;display:block;margin-inline:auto}
+.chart-card-half{width:min(100%,640px)}
+.grid.two{align-items:stretch}
 .svg-chart .grid-line{stroke:rgba(255,255,255,.08);stroke-width:1;stroke-dasharray:3 4}
 .svg-chart .axis-label{fill:#8aa48d;font-size:12px}
 .svg-chart .day-label{fill:#cfe3cf;font-size:12.5px;font-weight:600}
@@ -352,7 +355,8 @@ tr:last-child td{border-bottom:0}
 
 /* Hướng dẫn mục 3-6 + doanh thu tháng full-width (theo ảnh bản Muse) */
 .monthly-full,.today-full{width:100%}
-.monthly-full .svg-chart{width:100%}
+.monthly-full .svg-chart{width:100%;max-width:980px}
+.monthly-full .chart-legend{max-width:980px}
 .guide-section-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
 .guide-section-card{display:flex;flex-direction:column;background:rgba(255,255,255,.02);border:1px solid var(--line);border-radius:14px;padding:16px}
 .guide-section-card h4{margin:0 0 10px;font-size:16px;color:#fff;display:flex;align-items:center;gap:9px}

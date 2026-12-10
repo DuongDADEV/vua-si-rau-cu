@@ -637,7 +637,7 @@ function hBarChart(rows, opts = {}) {
 function debtPairChart(customers) {
   const rows = customers.filter((c) => c.debt > 0 || c.limit > 0).sort((a, b) => b.debt - a.debt);
   if (!rows.length) return `<p class="empty">Chưa có khách còn nợ.</p>`;
-  const W = 560, rowH = 46, padL = 118, padR = 16, padT = 8, padB = 30;
+  const W = 560, rowH = 38, padL = 118, padR = 16, padT = 8, padB = 30;
   const H = padT + rows.length * rowH + padB;
   const plotW = W - padL - padR;
   const maxV = Math.max(...rows.flatMap((c) => [c.debt, c.limit]), 1);
@@ -655,10 +655,10 @@ function debtPairChart(customers) {
     const debtTip = `${c.name}\nCòn nợ: ${money(c.debt)}${over ? ` (vượt hạn mức ${money(c.debt - c.limit)})` : ""}`;
     const limitTip = `${c.name}\nHạn mức: ${c.limit ? money(c.limit) : "chưa đặt"}`;
     return `${label}
-    <rect class="h-bar chart-hover" x="${padL}" y="${(cy - 15).toFixed(1)}" width="${Math.max(3, x(c.debt) - padL).toFixed(1)}" height="13" rx="3" fill="${debtColor}" style="animation-delay:${i * 60}ms"${tipAttr(debtTip)}><title>${esc(debtTip.replace("\n", " — "))}</title></rect>
-    <rect class="h-bar chart-hover" x="${padL}" y="${(cy + 2).toFixed(1)}" width="${Math.max(c.limit > 0 ? 3 : 0, x(c.limit) - padL).toFixed(1)}" height="13" rx="3" fill="#cfe3cf" style="animation-delay:${i * 60 + 40}ms"${tipAttr(limitTip)}><title>${esc(limitTip.replace("\n", " — "))}</title></rect>`;
+    <rect class="h-bar chart-hover" x="${padL}" y="${(cy - 11.5).toFixed(1)}" width="${Math.max(3, x(c.debt) - padL).toFixed(1)}" height="10" rx="3" fill="${debtColor}" style="animation-delay:${i * 60}ms"${tipAttr(debtTip)}><title>${esc(debtTip.replace("\n", " — "))}</title></rect>
+    <rect class="h-bar chart-hover" x="${padL}" y="${(cy + 1.5).toFixed(1)}" width="${Math.max(c.limit > 0 ? 3 : 0, x(c.limit) - padL).toFixed(1)}" height="10" rx="3" fill="#cfe3cf" style="animation-delay:${i * 60 + 40}ms"${tipAttr(limitTip)}><title>${esc(limitTip.replace("\n", " — "))}</title></rect>`;
   }).join("");
-  return `<svg class="svg-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Biểu đồ còn nợ và hạn mức theo khách">${grid}${bars}</svg>` +
+  return `<svg class="svg-chart debt-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Biểu đồ còn nợ và hạn mức theo khách">${grid}${bars}</svg>` +
     legendHTML([{ color: "#ff9f43", label: "Còn nợ" }, { color: "#cfe3cf", label: "Hạn mức" }]);
 }
 /* Lãi từng ngày: cột dọc xanh/đỏ quanh trục 0 */
@@ -804,10 +804,10 @@ function viewDashboard() {
   </div>
   ${(warns.length || negativeStock.length) ? `<div class="card" style="margin-top:14px"><h3>Cần chú ý ngay</h3><div class="alert-list">${warns.map((w) => `<div class="alert-row ${w.level}"><span class="alert-icon">⚠</span><span class="alert-text"><b>${esc(w.customer)}:</b> còn nợ ${money(w.debt)}${w.limit ? ` / hạn mức ${money(w.limit)}` : ""}&nbsp;&nbsp;<span class="alert-reason">${esc(w.shortReasons.join(" · "))}</span></span></div>`).join("")}${negativeStock.map((r) => `<div class="alert-row red"><span class="alert-icon">⚠</span><span class="alert-text"><b>${esc(r.product)}:</b> tồn âm ${kg(r.stock)}&nbsp;&nbsp;<span class="alert-reason">Bán nhiều hơn nhập</span></span></div>`).join("")}</div></div>` : ""}
   <div class="grid two" style="margin-top:14px">
-    <div class="card"><h3>Doanh thu &amp; lãi theo ngày</h3>${revenueProfitChart(profitDates.map((d) => { const f = dayFigures(d); return { label: dmy(d), shortLabel: dmy(d).slice(0, 5), revenue: f.revenue, profit: f.profit }; }))}<p class="chart-note">Cột xanh là doanh thu, đường vàng là lãi ngày. Tiền nhập tính vào ngày mua nên lãi từng ngày có thể dao động mạnh.</p></div>
-    <div class="card"><h3>Loại rau bán chạy (kg cân thực)</h3>${hBarChart(topProducts, { color: "#35c759", ariaLabel: "Biểu đồ loại rau bán chạy theo kg cân thực", fmtTick: (v) => String(Math.round(v)), tip: (r) => `${r.label}\nĐã bán: ${kg(r.value)}` })}</div>
-    <div class="card"><h3>Còn nợ theo khách</h3>${debtPairChart(customers)}</div>
-    <div class="card"><h3>Doanh thu theo khách</h3>${hBarChart(revenueByCustomer, { color: "#f2b705", ariaLabel: "Biểu đồ doanh thu theo khách", tip: (r) => `${r.label}\nDoanh thu: ${money(r.value)}` })}</div>
+    <div class="card chart-card"><h3>Doanh thu &amp; lãi theo ngày</h3>${revenueProfitChart(profitDates.map((d) => { const f = dayFigures(d); return { label: dmy(d), shortLabel: dmy(d).slice(0, 5), revenue: f.revenue, profit: f.profit }; }))}<p class="chart-note">Cột xanh là doanh thu, đường vàng là lãi ngày. Tiền nhập tính vào ngày mua nên lãi từng ngày có thể dao động mạnh.</p></div>
+    <div class="card chart-card"><h3>Loại rau bán chạy (kg cân thực)</h3>${hBarChart(topProducts, { color: "#35c759", ariaLabel: "Biểu đồ loại rau bán chạy theo kg cân thực", fmtTick: (v) => String(Math.round(v)), tip: (r) => `${r.label}\nĐã bán: ${kg(r.value)}` })}</div>
+    <div class="card chart-card"><h3>Còn nợ theo khách</h3>${debtPairChart(customers)}</div>
+    <div class="card chart-card"><h3>Doanh thu theo khách</h3>${hBarChart(revenueByCustomer, { color: "#f2b705", ariaLabel: "Biểu đồ doanh thu theo khách", tip: (r) => `${r.label}\nDoanh thu: ${money(r.value)}` })}</div>
   </div>
   <div style="margin-top:14px">${monthlyChartCard(monthlyFigures())}</div>
   <div class="card today-full" style="margin-top:14px"><h3>Việc hôm nay</h3>
@@ -971,7 +971,7 @@ function viewDebt() {
     ${toolbarHTML("customers", "Thêm khách / hạn mức", "Tìm khách…")}
     <p><b>Tổng khách còn nợ: ${money(totalDebt)}</b></p>
     ${tableHTML([{ label: "Khách sỉ" }, { label: "Hạn mức nợ", num: true }, { label: "Tổng phải thu", num: true }, { label: "Đã thu", num: true }, { label: "Còn nợ", num: true }, { label: "Còn được nợ thêm", num: true }, { label: "Nợ cũ nhất" }, { label: "Cảnh báo" }], body)}
-    <div class="card" style="margin-top:14px"><h3>Còn nợ theo khách</h3>
+    <div class="card chart-card chart-card-half" style="margin-top:14px"><h3>Còn nợ theo khách</h3>
       ${debtPairChart(allCustomers())}
     </div>`;
 }
@@ -994,7 +994,7 @@ function viewStock() {
   return `<div class="note">Tồn ước tính = tổng nhập − tổng bán − kg hỏng/héo. Cuối ngày hàng nào hỏng, héo thì ghi vào đây để biết hao hụt thật. <b>Tồn âm (màu đỏ)</b> nghĩa là lượng bán đang nhiều hơn lượng nhập đã ghi, cần kiểm tra lại phiếu nhập hoặc đơn bán. Tỷ lệ hao hụt là kg hỏng/héo chia cho tổng kg nhập.</div>
     ${toolbarHTML("spoilage", "Ghi hao hụt", "Tìm loại rau…")}
     ${tableHTML([{ label: "Loại rau củ" }, { label: "Tổng nhập", num: true }, { label: "Tổng bán", num: true }, { label: "Kg hỏng/héo", num: true }, { label: "Tồn ước tính", num: true }, { label: "Hao hụt", num: true }], body)}
-    <div class="card" style="margin-top:14px"><h3>Hao hụt theo loại (kg)</h3>
+    <div class="card chart-card chart-card-half" style="margin-top:14px"><h3>Hao hụt theo loại (kg)</h3>
       ${hBarChart(rows.filter((r) => r.damaged > 0).sort((a, b) => b.damaged - a.damaged).map((r) => ({ label: r.product, value: r.damaged, text: kg(r.damaged), color: "#b5c65c" })), { color: "#b5c65c", ariaLabel: "Biểu đồ hao hụt theo loại rau", fmtTick: (v) => v.toLocaleString("vi-VN", { maximumFractionDigits: 1 }), tip: (r) => `${r.label}\nHao hụt: ${kg(r.value)}` })}
     </div>`;
 }
@@ -1024,7 +1024,7 @@ function viewProfit() {
   return `<div class="note">Lãi ngày = doanh thu bán sỉ − tiền nhập hàng − bao bì, vận chuyển, nhân viên thuê theo ngày, bốc xếp và phí chợ. <b>Tiền nhập tính vào ngày mua</b> nên ngày nhập nhiều hàng lãi có thể âm, ngày sau bán tiếp lại lãi cao; hãy xem nhiều ngày liên tiếp. Nhớ nhập chi phí mỗi ngày thì số lãi mới đúng.</div>
     ${toolbarHTML("dayCosts", "Nhập chi phí ngày", "Tìm theo ngày…")}
     ${tableHTML([{ label: "Ngày" }, { label: "Doanh thu", num: true }, { label: "Tiền nhập", num: true }, { label: "Bao bì", num: true }, { label: "Vận chuyển", num: true }, { label: "Nhân viên", num: true }, { label: "Bốc xếp & phí chợ", num: true }, { label: "Tổng chi phí", num: true }, { label: "Lãi ngày", num: true }], body)}
-    <div class="card" style="margin-top:14px"><h3>Lãi 7 ngày gần nhất</h3>${profitColumnChart(chartRows)}<p class="chart-note">Cột xanh trên trục 0 là lãi, cột đỏ dưới trục 0 là lỗ. Tiền nhập tính vào ngày mua nên lãi từng ngày dao động mạnh.</p></div>
+    <div class="card chart-card chart-card-half" style="margin-top:14px"><h3>Lãi 7 ngày gần nhất</h3>${profitColumnChart(chartRows)}<p class="chart-note">Cột xanh trên trục 0 là lãi, cột đỏ dưới trục 0 là lỗ. Tiền nhập tính vào ngày mua nên lãi từng ngày dao động mạnh.</p></div>
     <div class="card" style="margin-top:14px"><h3>Tổng hợp theo tháng</h3>${monthlySummaryHTML(monthlyFigures())}<p class="chart-note">Lãi tháng cộng lãi từng ngày trong tháng; biểu đồ doanh thu theo tháng ở mục Tổng quan.</p></div>`;
 }
 
