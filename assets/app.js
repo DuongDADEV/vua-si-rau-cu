@@ -298,9 +298,80 @@ async function loadData() {
   DB = normalize(data.data);
   setStatus("Đã lưu");
 }
+/* Google Sheet có thể trả ngày dạng số serial Excel/Sheets (ví dụ "46364")
+   thay vì chuỗi ISO, tuỳ cách ô ngày được nhập/định dạng trong Sheet.
+   Chuẩn hoá mọi trường ngày về yyyy-mm-dd; đồng thời làm tròn số tiền
+   để tránh đuôi float kiểu 223200.00000000003. */
+const DATE_FIELDS = {
+  quotes: ["from", "to"],
+  purchases: ["date"],
+  sales: ["date"],
+  dayCosts: ["date"]
+};
+const MONEY_FIELDS = new Set([
+  "importPrice", "price", "vipPrice", "prevPrice", "diff", "total", "paid", "debt",
+  "goods", "packFee", "shipFee", "limit", "revenue", "importCost", "packCost",
+  "shipCost", "staffWage", "staffTotal", "otherCost", "totalCost", "profit"
+]);
+const KG_FIELDS = new Set(["kgOrder", "kgReal", "damaged"]);
+
+function isoFromParts(y, m, d) {
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== m - 1 || dt.getUTCDate() !== d) return "";
+  return dt.toISOString().slice(0, 10);
+}
+function normalizeDateValue(v) {
+  if (v instanceof Date) {
+    return isNaN(v) ? "" : isoFromParts(v.getFullYear(), v.getMonth() + 1, v.getDate());
+  }
+  if (typeof v === "number" || (typeof v === "string" && /^\d+(\.\d+)?$/.test(v.trim()))) {
+    /* Số serial Sheets/Excel: số ngày kể từ 1899-12-30.
+       Chỉ nhận khoảng hợp lý (khoảng 1954–2119) để không biến số thường thành ngày. */
+    const serial = Math.floor(Number(v));
+    if (serial >= 20000 && serial <= 80000) {
+      return new Date(Date.UTC(1899, 11, 30) + serial * 86400000).toISOString().slice(0, 10);
+    }
+    return "";
+  }
+  const s = String(v ?? "").trim();
+  let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})(?:[T ].*)?$/);
+  if (m) return isoFromParts(Number(m[1]), Number(m[2]), Number(m[3]));
+  m = s.match(/^(\d{4})\/(\d{1,2})\/(\d{1,2})$/);
+  if (m) return isoFromParts(Number(m[1]), Number(m[2]), Number(m[3]));
+  m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/); /* dd/mm/yyyy */
+  if (m) return isoFromParts(Number(m[3]), Number(m[2]), Number(m[1]));
+  const parsed = s ? new Date(s) : null;
+  if (parsed && !isNaN(parsed)) return isoFromParts(parsed.getFullYear(), parsed.getMonth() + 1, parsed.getDate());
+  return "";
+}
 function normalize(d) {
   const base = { catalog: [], quotes: [], purchases: [], sales: [], customers: [], spoilage: [], dayCosts: [] };
-  for (const k of Object.keys(base)) if (Array.isArray(d && d[k])) base[k] = d[k];
+  for (const k of Object.keys(base)) {
+    if (!Array.isArray(d && d[k])) continue;
+    base[k] = d[k].map((row) => {
+      if (!row || typeof row !== "object") return row;
+      const out = { ...row };
+      for (const f of DATE_FIELDS[k] || []) {
+        if (f in out) out[f] = normalizeDateValue(out[f]);
+      }
+      /* Phòng trường ngày khác nếu Sheet/Code.gs bổ sung sau này. */
+      for (const f of ["startDate", "endDate", "dueDate"]) {
+        if (f in out) out[f] = normalizeDateValue(out[f]);
+      }
+      for (const f of Object.keys(out)) {
+        if (MONEY_FIELDS.has(f)) out[f] = Math.round(num(out[f]));
+        else if (KG_FIELDS.has(f)) out[f] = Math.round(num(out[f]) * 1000) / 1000;
+      }
+      return out;
+    }).filter((row) => {
+      /* Bỏ dòng ghi chú lẫn trong vùng dữ liệu (ví dụ dòng "Lưu ý: ..." ở cuối
+         tab Lãi lỗ): bản ghi có trường ngày bắt buộc mà ngày không đọc được
+         thì không phải dữ liệu thật, giữ lại sẽ làm sai biểu đồ/lãi lỗ. */
+      const fields = DATE_FIELDS[k];
+      if (!fields || !row || typeof row !== "object") return !!row;
+      return fields.every((f) => /^\d{4}-\d{2}-\d{2}$/.test(row[f] || ""));
+    });
+  }
   return base;
 }
 function persistDemo() { try { localStorage.setItem(LS_KEY, JSON.stringify(DB)); } catch (e) { /* bỏ qua */ } }

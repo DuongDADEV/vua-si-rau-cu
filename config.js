@@ -6,6 +6,6 @@
    LƯU Ý: repo này công khai, token trong file này ai cũng xem được.
    Đây chỉ là mức bảo vệ cho bản dùng thử, không phải bảo mật thật. */
 window.APP_CONFIG = {
-  GAS_URL: "",
-  APP_TOKEN: ""
+  GAS_URL: "https://script.google.com/macros/s/AKfycby8m39s6yzAL2I859QFCSOTMo--vOqVieV07IxqXI4MDpj1FJqZxMVJ7LrpJVNQ93EWtg/exec",
+  APP_TOKEN: "09092b64d57b814fdddd8802"
 };
