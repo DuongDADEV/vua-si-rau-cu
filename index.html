@@ -6,6 +6,9 @@
 <title>Quản lý vựa sỉ rau củ</title>
 <meta name="description" content="Quản lý nhập hàng, bán sỉ, giao hàng, công nợ và lãi lỗ cho vựa sỉ rau củ.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath d='M32 8c4 8 2 16-4 22C22 24 22 14 32 8z' fill='%232e9e4f'/%3E%3Cpath d='M14 18c8 1 14 6 16 14C22 32 15 27 14 18z' fill='%2357b96a'/%3E%3Cpath d='M50 18c-1 9-8 14-16 14 2-8 8-13 16-14z' fill='%231f7a3d'/%3E%3Cpath d='M24 34h16l-3 22a5 5 0 0 1-10 0z' fill='%23f2b705'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="assets/app.css">
 </head>
 <body>
@@ -36,6 +39,7 @@
       </div>
     </div>
     <nav id="nav" aria-label="Mục chính"></nav>
+    <div class="sidebar-foot"><span id="saveStatusSide" class="save-status">Đã lưu</span></div>
   </aside>
   <div class="scrim" id="scrim"></div>
 
@@ -94,6 +98,7 @@
   </div>
 </div>
 
+<div class="chart-tip" id="chartTip" hidden></div>
 <div class="toast" id="toast" hidden></div>
 
 <script src="config.js"></script>
