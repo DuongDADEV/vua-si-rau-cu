@@ -475,6 +475,8 @@ function go(key) {
   section = key; searchText = "";
   $("#sidebar").classList.remove("open"); $("#scrim").classList.remove("show");
   render();
+  const content = $("#content");
+  if (content) content.scrollTop = 0;
   window.scrollTo({ top: 0 });
 }
 function accentOf(key) { return (SECTIONS.find((s) => s.key === key) || {}).accent || "#2e9e4f"; }
@@ -882,6 +884,7 @@ function render() {
   $("#pageSub").textContent = meta.sub;
   renderNav();
   const content = $("#content");
+  content.dataset.section = section;
   content.innerHTML = VIEWS[section]();
   bindRowActions(content);
   bindSearch(render);
