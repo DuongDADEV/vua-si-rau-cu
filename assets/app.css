@@ -408,3 +408,28 @@ tr:last-child td{border-bottom:0}
   .next-item{font-size:14px}
   #debtTable{scroll-margin-top:70px}
 }
+
+/* Biểu đồ phục vụ quyết định: nhãn rõ, màu một nghĩa, tooltip trượt mượt */
+.chart-sub{color:#a9c4ab;font-size:12.5px;margin:-4px 0 8px}
+.svg-chart .axis-label{fill:#a9c4ab;font-size:12.5px}
+.svg-chart .day-label{fill:#e2f0e0;font-size:12px}
+.svg-chart .bar-name{fill:#e2f0e0;font-size:13px}
+.svg-chart .zero-line{stroke:#9dbfa2;stroke-width:2}
+.svg-chart .value-label{fill:#eef7ea;font-size:12px;font-weight:700}
+.svg-chart .value-label.neg{fill:#ff9d8f}
+.svg-chart .value-label.pos{fill:#8fe388}
+.svg-chart .value-label.profit{fill:#ffd94d}
+.svg-chart .flag-label{fill:#ff9d8f;font-size:11.5px;font-weight:700}
+.svg-chart .direct-label{fill:#fff;font-size:13px;font-weight:800}
+.svg-chart .direct-sub{fill:#a9c4ab;font-size:12px;font-weight:700}
+.svg-chart .direct-sub.red{fill:#ff9d8f}
+.svg-chart .direct-sub.amber{fill:#ffc27a}
+.svg-chart .direct-sub.safe{fill:#8fe388}
+.svg-chart .clip-mark{fill:#cfe3cf;font-size:16px;font-weight:800}
+.chart-group:hover .col-bar,.chart-group:focus-within .col-bar{filter:brightness(1.28)}
+.chart-group:hover .profit-dot,.chart-group:focus-within .profit-dot{filter:brightness(1.3)}
+.chart-hover.tip-active{filter:brightness(1.3)}
+g.chart-group:has(.tip-active) .col-bar{filter:brightness(1.28)}
+.chart-tip{left:0;top:0;will-change:transform;transition:transform .09s ease-out,opacity .12s ease;opacity:1}
+.chart-tip.tip-no-anim{transition:none}
+@media (prefers-reduced-motion:reduce){.chart-tip{transition:none}}

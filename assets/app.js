@@ -130,6 +130,8 @@ const kg = (v) => num(v).toLocaleString("vi-VN", { minimumFractionDigits: 1, max
 const dmy = (iso) => { if (!iso) return ""; const [y, m, d] = String(iso).slice(0, 10).split("-"); return d && m && y ? `${d}/${m}/${y}` : String(iso); };
 const todayISO = () => { const t = new Date(); return t.getFullYear() + "-" + String(t.getMonth() + 1).padStart(2, "0") + "-" + String(t.getDate()).padStart(2, "0"); };
 const daysBetween = (a, b) => Math.round((new Date(b + "T00:00:00") - new Date(a + "T00:00:00")) / 86400000);
+const addDaysISO = (iso, n) => { const d = new Date(iso + "T00:00:00"); d.setDate(d.getDate() + n); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
+const pctText = (part, total) => total > 0 ? (part / total * 100).toLocaleString("vi-VN", { maximumFractionDigits: 1 }) + "%" : "—";
 const uid = () => "r" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const sum = (arr, f) => arr.reduce((s, x) => s + f(x), 0);
 const uniq = (arr) => [...new Set(arr.filter(Boolean))].sort((a, b) => a.localeCompare(b, "vi"));
@@ -225,16 +227,27 @@ const monthLabel = (key) => { const [y, m] = key.split("-"); return `${m}/${y}`;
 function monthlyFigures() {
   const byMonth = new Map();
   const ensure = (key) => {
-    if (!byMonth.has(key)) byMonth.set(key, { key, label: monthLabel(key), revenue: 0, importCost: 0, costs: 0, profit: 0, orders: 0 });
+    if (!byMonth.has(key)) byMonth.set(key, { key, label: monthLabel(key), revenue: 0, importCost: 0, costs: 0, profit: 0, orders: 0, lastDate: "" });
     return byMonth.get(key);
   };
-  for (const s of DB.sales) { const k = monthKeyOf(s.date); if (k) { const r = ensure(k); r.revenue += saleTotal(s); r.orders += 1; } }
-  for (const p of DB.purchases) { const k = monthKeyOf(p.date); if (k) ensure(k).importCost += buyTotal(p); }
+  const touch = (r, date) => { if (date && date > r.lastDate) r.lastDate = date; };
+  for (const s of DB.sales) { const k = monthKeyOf(s.date); if (k) { const r = ensure(k); r.revenue += saleTotal(s); r.orders += 1; touch(r, s.date); } }
+  for (const p of DB.purchases) { const k = monthKeyOf(p.date); if (k) { const r = ensure(k); r.importCost += buyTotal(p); touch(r, p.date); } }
   for (const d of DB.dayCosts) {
     const k = monthKeyOf(d.date); if (!k) continue;
-    ensure(k).costs += num(d.packCost) + num(d.shipCost) + num(d.staffCount) * num(d.staffWage) + num(d.otherCost);
+    const r = ensure(k);
+    r.costs += num(d.packCost) + num(d.shipCost) + num(d.staffCount) * num(d.staffWage) + num(d.otherCost);
+    touch(r, d.date);
   }
-  for (const r of byMonth.values()) r.profit = r.revenue - r.importCost - r.costs;
+  const latestAll = [...DB.sales.map((x) => x.date), ...DB.purchases.map((x) => x.date), ...DB.dayCosts.map((x) => x.date)].filter(Boolean).sort().slice(-1)[0] || "";
+  for (const r of byMonth.values()) {
+    r.profit = r.revenue - r.importCost - r.costs;
+    r.noCost = r.revenue > 0 && r.importCost === 0 && r.costs === 0;
+    const [yy, mm] = r.key.split("-").map(Number);
+    const monthEnd = `${r.key}-${String(new Date(yy, mm, 0).getDate()).padStart(2, "0")}`;
+    r.partial = r.key === monthKeyOf(latestAll) && latestAll < monthEnd;
+    r.displayLabel = r.partial ? `${r.label} (đến ${dmy(latestAll).slice(0, 5)})` : r.label;
+  }
   const dataKeys = [...byMonth.keys()].sort();
   const currentKey = monthKeyOf(todayISO());
   if (!dataKeys.length) return [ensure(currentKey)];
@@ -543,19 +556,19 @@ const fmtAxis = (v) => {
   if (a >= 1000) return Math.round(v / 1000).toLocaleString("vi-VN") + "k";
   return String(Math.round(v));
 };
-/* Trục "đẹp" kiểu artifact: 0k / 450k / 900k / 1,4tr / 1,8tr */
+/* Trục tròn dễ đọc: bước 100k / 200k / 500k / 1tr... */
 function niceScale(minV, maxV, target = 4) {
   if (!(maxV > minV)) maxV = minV + 1;
   const raw = (maxV - minV) / target;
   const mag = Math.pow(10, Math.floor(Math.log10(raw)));
   let best = null;
-  for (const mult of [0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3, 4, 4.5, 5, 6, 8, 10, 15]) {
+  for (const mult of [0.5, 1, 2, 2.5, 5, 10]) {
     const step = mult * mag;
     const lo = Math.floor(minV / step) * step;
     const hi = Math.ceil(maxV / step) * step;
     const intervals = Math.round((hi - lo) / step);
-    if (intervals < 3 || intervals > 5) continue;
-    const score = (hi - lo) * (1 + Math.abs(intervals - target) * 0.04);
+    if (intervals < 3 || intervals > 7) continue;
+    const score = (hi - lo) * (1 + Math.abs(intervals - 5) * 0.03);
     if (!best || score < best.score) best = { lo, hi, step, score };
   }
   if (!best) { const step = mag; best = { lo: Math.floor(minV / step) * step, hi: Math.ceil(maxV / step) * step, step }; }
@@ -565,41 +578,72 @@ function niceScale(minV, maxV, target = 4) {
 }
 const tipAttr = (text) => ` data-tip="${esc(text)}" tabindex="0"`;
 function legendHTML(items) {
-  return `<div class="chart-legend">${items.map((i) => `<span><span class="dot-legend" style="background:${i.color}"></span>${esc(i.label)}</span>`).join("")}</div>`;
+  return `<div class="chart-legend">${items.map((i) => `<span><span class="dot-legend" style="background:${i.color}${i.ring ? `;box-shadow:inset 0 0 0 2px ${i.ring}` : ""}"></span>${esc(i.label)}</span>`).join("")}</div>`;
 }
 
-/* Doanh thu (cột xanh lá) + lãi (đường vàng có chấm) — theo ngày / theo tháng */
+/* Doanh thu (cột xanh lá) + lãi (đường vàng, lỗ đỏ) — theo ngày / theo tháng.
+   Tooltip gộp một lần xem: doanh thu, lãi/lỗ, tỷ lệ lãi, số đơn. */
+function combinedTip(r, profitLabel) {
+  const margin = r.revenue > 0 ? `\nTỷ lệ lãi: ${pctText(r.profit, r.revenue)}` : "";
+  const orders = r.orders != null ? `\nSố đơn: ${r.orders}` : "";
+  const note = r.note ? `\n${r.note}` : "";
+  return `${r.label}\nDoanh thu: ${money(r.revenue)}\n${r.profit < 0 ? "Lỗ" : (profitLabel || "Lãi")}: ${money(r.profit)}${margin}${orders}${note}`;
+}
 function revenueProfitChart(rows, opts = {}) {
   if (!rows.length) return `<p class="empty">Chưa có dữ liệu.</p>`;
-  const W = opts.wide ? 980 : 560, H = opts.wide ? 300 : 262, padL = 52, padR = 14, padT = 14, padB = 34;
+  const W = opts.wide ? 980 : 560, H = opts.wide ? 310 : 272, padL = 56, padR = 16, padT = 22, padB = 36;
   const plotW = W - padL - padR, plotH = H - padT - padB;
   const maxV = Math.max(...rows.flatMap((r) => [r.revenue, r.profit]), 1);
   const minV = Math.min(...rows.map((r) => r.profit), 0);
-  const { lo, hi, ticks } = niceScale(minV, maxV, 4);
+  const { lo, hi, ticks } = niceScale(minV, maxV, 5);
   const y = (v) => padT + (hi - v) / (hi - lo) * plotH;
   const groupW = plotW / rows.length;
-  const barW = Math.min(opts.wide ? 120 : 72, groupW * 0.52);
+  const barW = Math.min(opts.wide ? 110 : 64, groupW * 0.58);
   const grid = ticks.map((t) => `
     <line class="grid-line" x1="${padL}" y1="${y(t).toFixed(1)}" x2="${W - padR}" y2="${y(t).toFixed(1)}"/>
     <text class="axis-label" x="${padL - 8}" y="${(y(t) + 4).toFixed(1)}" text-anchor="end">${fmtAxis(t)}</text>`).join("");
-  const bars = rows.map((r, i) => {
-    const cx = padL + groupW * i + groupW / 2;
-    const top = y(Math.max(r.revenue, 0));
-    const h = Math.max(2, y(0) - top);
-    return `<rect class="col-bar chart-hover" data-cx="${cx.toFixed(1)}" x="${(cx - barW / 2).toFixed(1)}" y="${top.toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" rx="4" fill="#35c759" style="animation-delay:${i * 70}ms"${tipAttr(`${r.label}\nDoanh thu: ${money(r.revenue)}`)}><title>${esc(r.label)} — Doanh thu ${money(r.revenue)}</title></rect>
-    <text class="day-label" data-label-x="${cx.toFixed(1)}" x="${cx.toFixed(1)}" y="${H - 10}" text-anchor="middle">${esc(r.shortLabel)}</text>`;
-  }).join("");
   const pts = rows.map((r, i) => [padL + groupW * i + groupW / 2, y(r.profit)]);
-  const line = pts.length > 1
-    ? `<polyline class="profit-line" points="${pts.map((p) => p.map((n) => n.toFixed(1)).join(",")).join(" ")}" fill="none" stroke="#f2b705" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>`
-    : "";
-  const dots = rows.map((r, i) => `<circle class="profit-dot chart-hover" data-point-cx="${pts[i][0].toFixed(1)}" cx="${pts[i][0].toFixed(1)}" cy="${pts[i][1].toFixed(1)}" r="4.2" fill="#f2b705" stroke="#07130d" stroke-width="1.4" style="animation-delay:${i * 70 + 120}ms"${tipAttr(`${r.label}\n${r.profit < 0 ? "Lỗ" : "Lãi"}: ${money(r.profit)}`)}><title>${esc(r.label)} — ${r.profit < 0 ? "Lỗ" : "Lãi"} ${money(r.profit)}</title></circle>`).join("");
+  /* Đoạn đường đỏ khi điểm đến là lỗ, vàng khi lãi — màu có một nghĩa duy nhất */
+  const segments = pts.slice(1).map((pt, i) => {
+    const neg = rows[i + 1].profit < 0 || rows[i].profit < 0;
+    return `<line class="profit-seg" x1="${pts[i][0].toFixed(1)}" y1="${pts[i][1].toFixed(1)}" x2="${pt[0].toFixed(1)}" y2="${pt[1].toFixed(1)}" stroke="${neg ? "#ff6b57" : "#f2b705"}" stroke-width="2.6" stroke-linecap="round"/>`;
+  }).join("");
+  const profitIdx = rows.map((r, i) => i).filter((i) => rows[i].profit !== 0);
+  const extremeIdx = new Set();
+  if (profitIdx.length) {
+    extremeIdx.add(profitIdx.reduce((a, b) => rows[b].profit < rows[a].profit ? b : a));
+    extremeIdx.add(profitIdx.reduce((a, b) => rows[b].profit > rows[a].profit ? b : a));
+    extremeIdx.add(rows.length - 1);
+  }
+  const groups = rows.map((r, i) => {
+    const cx = pts[i][0];
+    const top = y(Math.max(r.revenue, 0));
+    const h = r.revenue > 0 ? Math.max(2, y(0) - top) : 0;
+    const tip = combinedTip(r, opts.profitLabel);
+    const dotColor = r.profit < 0 ? "#ff6b57" : "#f2b705";
+    const showProfitLabel = opts.labelAll || extremeIdx.has(i);
+    const profitLabel = showProfitLabel && r.profit !== 0
+      ? `<text class="value-label ${r.profit < 0 ? "neg" : "profit"}" x="${cx.toFixed(1)}" y="${(pts[i][1] + (r.profit < 0 ? 18 : -10)).toFixed(1)}" text-anchor="middle">${fmtAxis(r.profit)}</text>` : "";
+    const revenueLabel = (opts.labelAll || rows.length <= 7) && r.revenue > 0
+      ? `<text class="value-label" x="${cx.toFixed(1)}" y="${(top - 6).toFixed(1)}" text-anchor="middle">${fmtAxis(r.revenue)}</text>` : "";
+    return `<g class="chart-group">
+    <rect class="chart-hit chart-hover" x="${(padL + groupW * i).toFixed(1)}" y="${padT}" width="${groupW.toFixed(1)}" height="${plotH}" fill="transparent"${tipAttr(tip)}><title>${esc(tip.replace(/\n/g, " — "))}</title></rect>
+    ${h ? `<rect class="col-bar" data-cx="${cx.toFixed(1)}" x="${(cx - barW / 2).toFixed(1)}" y="${top.toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" rx="4" fill="#35c759" style="animation-delay:${i * 50}ms"/>` : ""}
+    ${revenueLabel}
+    <circle class="profit-dot${r.noCost ? " no-cost" : ""}" data-point-cx="${cx.toFixed(1)}" cx="${cx.toFixed(1)}" cy="${pts[i][1].toFixed(1)}" r="${r.revenue > 0 || r.profit !== 0 ? 4.4 : 3}" fill="${r.noCost ? "#07130d" : dotColor}" stroke="${dotColor}" stroke-width="2" style="animation-delay:${i * 50 + 100}ms"/>
+    ${profitLabel}
+    <text class="day-label" data-label-x="${cx.toFixed(1)}" x="${cx.toFixed(1)}" y="${H - 12}" text-anchor="middle">${esc(r.shortLabel)}</text>
+  </g>`;
+  }).join("");
+  const legendItems = [{ color: "#35c759", label: "Doanh thu" }, { color: "#f2b705", label: opts.profitLabel || "Lãi ngày" }];
+  if (rows.some((r) => r.profit < 0)) legendItems.push({ color: "#ff6b57", label: "Lỗ" });
+  if (rows.some((r) => r.noCost)) legendItems.push({ color: "#07130d", label: "Chưa ghi tiền nhập/chi phí", ring: "#f2b705" });
   return `<svg class="svg-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(opts.ariaLabel || "Biểu đồ doanh thu và lãi")}">
     ${grid}
     <line class="zero-line" x1="${padL}" y1="${y(0).toFixed(1)}" x2="${W - padR}" y2="${y(0).toFixed(1)}"/>
-    ${bars}${line}${dots}
+    ${segments}${groups}
   </svg>
-  ${legendHTML([{ color: "#35c759", label: "Doanh thu" }, { color: "#f2b705", label: opts.profitLabel || "Lãi ngày" }])}`;
+  ${legendHTML(legendItems)}`;
 }
 function columnChart(rows, opts = {}) { return revenueProfitChart(rows, opts); }
 
@@ -615,10 +659,12 @@ function wrapLabel(label, maxChars = 15) {
   if (lines.length === 2 && lines[1].length > maxChars + 3) lines[1] = lines[1].slice(0, maxChars + 2) + "…";
   return lines;
 }
-/* Biểu đồ ngang 1 dãy: rau bán chạy, doanh thu theo khách, hao hụt */
+/* Biểu đồ ngang 1 dãy: rau bán chạy, doanh thu theo khách, hao hụt.
+   Số hiện thẳng ở cuối cột; hover chỉ để xem thêm chi tiết. */
 function hBarChart(rows, opts = {}) {
   if (!rows.length) return `<p class="empty">Chưa có dữ liệu.</p>`;
-  const W = 560, rowH = 34, padL = 118, padR = 16, padT = 8, padB = 30;
+  const W = 560, padL = 118, padR = opts.valuePad || 92, padT = 8, padB = 32;
+  const rowH = rows.some((r) => r.flag) ? 42 : 36;
   const H = padT + rows.length * rowH + padB;
   const plotW = W - padL - padR;
   const maxV = Math.max(...rows.map((r) => r.value), 1);
@@ -627,100 +673,144 @@ function hBarChart(rows, opts = {}) {
   const fmtTick = opts.fmtTick || fmtAxis;
   const grid = ticks.map((t) => `
     <line class="grid-line" x1="${x(t).toFixed(1)}" y1="${padT}" x2="${x(t).toFixed(1)}" y2="${H - padB}"/>
-    <text class="axis-label" x="${x(t).toFixed(1)}" y="${H - 10}" text-anchor="middle">${fmtTick(t)}</text>`).join("");
+    <text class="axis-label" x="${x(t).toFixed(1)}" y="${H - 12}" text-anchor="middle">${fmtTick(t)}${opts.unit && t === ticks[ticks.length - 1] ? " " + opts.unit : ""}</text>`).join("");
   const bars = rows.map((r, i) => {
-    const cy = padT + i * rowH + rowH / 2;
+    const cy = padT + i * rowH + rowH / 2 - (r.flag ? 5 : 0);
     const lines = wrapLabel(r.label);
     const label = lines.map((ln, j) => `<text class="bar-name" x="${padL - 10}" y="${(cy + (lines.length === 1 ? 4 : j === 0 ? -1 : 13)).toFixed(1)}" text-anchor="end">${esc(ln)}</text>`).join("");
     const w = Math.max(3, x(Math.max(r.value, 0)) - padL);
     const tip = opts.tip ? opts.tip(r) : `${r.label}\n${r.text}`;
-    return `${label}<rect class="h-bar chart-hover" x="${padL}" y="${(cy - 9).toFixed(1)}" width="${w.toFixed(1)}" height="18" rx="3" fill="${r.color || opts.color || "#35c759"}" style="animation-delay:${i * 60}ms"${tipAttr(tip)}><title>${esc(tip.replace("\n", " — "))}</title></rect>`;
+    const valueText = r.valueText || r.text || "";
+    const risk = r.risk ? `<tspan fill="${r.risk === "red" ? "#ff6b57" : "#ff9f43"}"> ⚠</tspan>` : "";
+    return `${label}<rect class="h-bar chart-hover" x="${padL}" y="${(cy - 9).toFixed(1)}" width="${w.toFixed(1)}" height="18" rx="3" fill="${r.color || opts.color || "#35c759"}" style="animation-delay:${i * 50}ms"${tipAttr(tip)}><title>${esc(tip.replace(/\n/g, " — "))}</title></rect>
+    <text class="value-label" x="${(padL + w + 7).toFixed(1)}" y="${(cy + 4).toFixed(1)}">${esc(valueText)}${risk}</text>
+    ${r.flag ? `<text class="flag-label" x="${padL}" y="${(cy + 22).toFixed(1)}">⚠ ${esc(r.flag)}</text>` : ""}`;
   }).join("");
   return `<svg class="svg-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(opts.ariaLabel || "Biểu đồ ngang")}">${grid}${bars}</svg>` +
     (opts.legend ? legendHTML(opts.legend) : "");
 }
-/* Còn nợ theo khách: cặp cột ngang Còn nợ (cam/đỏ) + Hạn mức (nhạt) */
+/* Còn nợ theo khách, xếp theo rủi ro: vượt hạn mức trước, rồi % hạn mức / tuổi nợ.
+   Trục rút gọn theo khoản nợ lớn nhất để hạn mức rất lớn không ép các khoản nợ;
+   số nợ / hạn mức / % hiện thẳng ở cột phải, hạn mức bị cắt có dấu ›. */
+function debtRisk(c) {
+  const pct = c.limit > 0 ? c.debt / c.limit : 0;
+  if (c.limit > 0 && c.debt > c.limit) return { level: "red", pct, label: "Vượt hạn mức" };
+  if ((c.limit > 0 && pct >= 0.85 && c.debt > 0) || c.age >= 30) return { level: "amber", pct, label: c.age >= 45 ? "Quá hạn 45 ngày" : c.age >= 30 ? "Nhắc nợ 30 ngày" : "Sắp chạm hạn mức" };
+  return { level: "safe", pct, label: "An toàn" };
+}
 function debtPairChart(customers) {
-  const rows = customers.filter((c) => c.debt > 0 || c.limit > 0).sort((a, b) => b.debt - a.debt);
+  const rows = customers.filter((c) => c.debt > 0 || c.limit > 0)
+    .map((c) => ({ ...c, risk: debtRisk(c) }))
+    .sort((a, b) => (b.risk.level === "red") - (a.risk.level === "red") || b.risk.pct - a.risk.pct || b.age - a.age || b.debt - a.debt);
   if (!rows.length) return `<p class="empty">Chưa có khách còn nợ.</p>`;
-  const W = 560, rowH = 38, padL = 118, padR = 16, padT = 8, padB = 30;
+  const W = 560, rowH = 46, padL = 112, plotR = 352, padT = 8, padB = 34;
   const H = padT + rows.length * rowH + padB;
-  const plotW = W - padL - padR;
-  const maxV = Math.max(...rows.flatMap((c) => [c.debt, c.limit]), 1);
-  const { hi, ticks } = niceScale(0, maxV, 4);
-  const x = (v) => padL + Math.max(v, 0) / hi * plotW;
+  const plotW = plotR - padL;
+  const maxDebt = Math.max(...rows.map((c) => c.debt), 1);
+  const { hi, ticks } = niceScale(0, maxDebt * 1.08, 4);
+  const x = (v) => padL + Math.min(Math.max(v, 0), hi) / hi * plotW;
   const grid = ticks.map((t) => `
     <line class="grid-line" x1="${x(t).toFixed(1)}" y1="${padT}" x2="${x(t).toFixed(1)}" y2="${H - padB}"/>
-    <text class="axis-label" x="${x(t).toFixed(1)}" y="${H - 10}" text-anchor="middle">${fmtAxis(t)}</text>`).join("");
+    <text class="axis-label" x="${x(t).toFixed(1)}" y="${H - 14}" text-anchor="middle">${fmtAxis(t)}</text>`).join("");
+  const debtColors = { red: "#e64533", amber: "#ff9f43", safe: "#35c759" };
   const bars = rows.map((c, i) => {
     const cy = padT + i * rowH + rowH / 2;
-    const lines = wrapLabel(c.name);
-    const label = lines.map((ln, j) => `<text class="bar-name" x="${padL - 10}" y="${(cy + (lines.length === 1 ? 4 : j === 0 ? -1 : 13)).toFixed(1)}" text-anchor="end">${esc(ln)}</text>`).join("");
-    const over = c.limit > 0 && c.debt > c.limit;
-    const debtColor = over ? "#e64533" : "#ff9f43";
-    const debtTip = `${c.name}\nCòn nợ: ${money(c.debt)}${over ? ` (vượt hạn mức ${money(c.debt - c.limit)})` : ""}`;
-    const limitTip = `${c.name}\nHạn mức: ${c.limit ? money(c.limit) : "chưa đặt"}`;
+    const lines = wrapLabel(c.name, 14);
+    const label = lines.map((ln, j) => `<text class="bar-name" x="${padL - 10}" y="${(cy + (lines.length === 1 ? 4 : j === 0 ? -2 : 12)).toFixed(1)}" text-anchor="end">${esc(ln)}</text>`).join("");
+    const pct = c.limit > 0 ? Math.round(c.risk.pct * 100) + "%" : "chưa đặt hạn mức";
+    const tip = `${c.name}\nCòn nợ: ${money(c.debt)}\nHạn mức: ${c.limit ? money(c.limit) : "chưa đặt"} (${pct})\nNợ cũ nhất: ${c.debt > 0 && c.oldest ? `${dmy(c.oldest)} (${c.age} ngày)` : "không còn nợ"}\n${c.risk.label}${c.risk.level === "red" ? ` — vượt ${money(c.debt - c.limit)}` : ""}`;
+    const clipped = c.limit > hi;
     return `${label}
-    <rect class="h-bar chart-hover" x="${padL}" y="${(cy - 11.5).toFixed(1)}" width="${Math.max(3, x(c.debt) - padL).toFixed(1)}" height="10" rx="3" fill="${debtColor}" style="animation-delay:${i * 60}ms"${tipAttr(debtTip)}><title>${esc(debtTip.replace("\n", " — "))}</title></rect>
-    <rect class="h-bar chart-hover" x="${padL}" y="${(cy + 1.5).toFixed(1)}" width="${Math.max(c.limit > 0 ? 3 : 0, x(c.limit) - padL).toFixed(1)}" height="10" rx="3" fill="#cfe3cf" style="animation-delay:${i * 60 + 40}ms"${tipAttr(limitTip)}><title>${esc(limitTip.replace("\n", " — "))}</title></rect>`;
+    <rect class="h-bar chart-hover" x="${padL}" y="${(cy - 13).toFixed(1)}" width="${Math.max(c.debt > 0 ? 3 : 0, x(c.debt) - padL).toFixed(1)}" height="11" rx="3" fill="${debtColors[c.risk.level]}" style="animation-delay:${i * 50}ms"${tipAttr(tip)}><title>${esc(tip.replace(/\n/g, " — "))}</title></rect>
+    <rect class="h-bar chart-hover" x="${padL}" y="${(cy + 1).toFixed(1)}" width="${Math.max(c.limit > 0 ? 3 : 0, x(c.limit) - padL).toFixed(1)}" height="11" rx="3" fill="#cfe3cf" style="animation-delay:${i * 50 + 40}ms"${tipAttr(tip)}><title>${esc(tip.replace(/\n/g, " — "))}</title></rect>
+    ${clipped ? `<text class="clip-mark" x="${(plotR + 2).toFixed(1)}" y="${(cy + 10).toFixed(1)}">›</text>` : ""}
+    <text class="direct-label" x="${plotR + 16}" y="${(cy - 2).toFixed(1)}">${money(c.debt)} / ${c.limit ? money(c.limit) : "—"}</text>
+    <text class="direct-sub ${c.risk.level}" x="${plotR + 16}" y="${(cy + 14).toFixed(1)}">${pct}${c.debt > 0 && c.age ? ` · ${c.age} ngày` : ""} · ${esc(c.risk.label)}</text>`;
   }).join("");
-  return `<svg class="svg-chart debt-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Biểu đồ còn nợ và hạn mức theo khách">${grid}${bars}</svg>` +
-    legendHTML([{ color: "#ff9f43", label: "Còn nợ" }, { color: "#cfe3cf", label: "Hạn mức" }]);
+  return `<svg class="svg-chart debt-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Biểu đồ còn nợ và hạn mức theo khách, xếp theo rủi ro">${grid}${bars}</svg>` +
+    legendHTML([
+      { color: "#e64533", label: "Vượt hạn mức" }, { color: "#ff9f43", label: "Sắp chạm / nhắc nợ" },
+      { color: "#35c759", label: "An toàn" }, { color: "#cfe3cf", label: "Hạn mức" }
+    ]) +
+    `<p class="chart-note">Xếp theo rủi ro, trục rút gọn đến ${fmtAxis(hi)}; hạn mức lớn hơn có dấu › và số đầy đủ ở cột phải.</p>`;
 }
-/* Lãi từng ngày: cột dọc xanh/đỏ quanh trục 0 */
+/* Lãi từng ngày: cột dọc xanh/đỏ quanh trục 0, số hiện ở đầu cột */
 function profitColumnChart(rows) {
   if (!rows.length) return `<p class="empty">Chưa có dữ liệu.</p>`;
-  const W = 560, H = 240, padL = 52, padR = 14, padT = 14, padB = 34;
+  const W = 560, H = 252, padL = 56, padR = 16, padT = 24, padB = 36;
   const plotW = W - padL - padR, plotH = H - padT - padB;
-  const { lo, hi, ticks } = niceScale(Math.min(...rows.map((r) => r.value), 0), Math.max(...rows.map((r) => r.value), 1), 4);
+  const { lo, hi, ticks } = niceScale(Math.min(...rows.map((r) => r.value), 0), Math.max(...rows.map((r) => r.value), 1), 5);
   const y = (v) => padT + (hi - v) / (hi - lo) * plotH;
   const groupW = plotW / rows.length;
-  const barW = Math.min(56, groupW * 0.55);
+  const barW = Math.min(52, groupW * 0.58);
   const grid = ticks.map((t) => `
     <line class="grid-line" x1="${padL}" y1="${y(t).toFixed(1)}" x2="${W - padR}" y2="${y(t).toFixed(1)}"/>
     <text class="axis-label" x="${padL - 8}" y="${(y(t) + 4).toFixed(1)}" text-anchor="end">${fmtAxis(t)}</text>`).join("");
   const bars = rows.map((r, i) => {
     const cx = padL + groupW * i + groupW / 2;
     const top = r.value >= 0 ? y(r.value) : y(0);
-    const h = Math.max(2, Math.abs(y(r.value) - y(0)));
-    const tip = `${r.label}\n${r.value < 0 ? "Lỗ" : "Lãi"}: ${money(r.value)}`;
-    return `<rect class="col-bar chart-hover${r.value < 0 ? " down" : ""}" x="${(cx - barW / 2).toFixed(1)}" y="${top.toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" rx="4" fill="${r.value < 0 ? "#e64533" : "#35c759"}" style="animation-delay:${i * 60}ms"${tipAttr(tip)}><title>${esc(tip.replace("\n", " — "))}</title></rect>
-    <text class="day-label" x="${cx.toFixed(1)}" y="${H - 10}" text-anchor="middle">${esc(r.label.slice(0, 5))}</text>`;
+    const h = r.value !== 0 ? Math.max(2, Math.abs(y(r.value) - y(0))) : 0;
+    const tip = r.tip || `${r.label}\n${r.value < 0 ? "Lỗ" : "Lãi"}: ${money(r.value)}`;
+    return `<g class="chart-group">
+    <rect class="chart-hit chart-hover" x="${(padL + groupW * i).toFixed(1)}" y="${padT}" width="${groupW.toFixed(1)}" height="${plotH}" fill="transparent"${tipAttr(tip)}><title>${esc(tip.replace(/\n/g, " — "))}</title></rect>
+    ${h ? `<rect class="col-bar${r.value < 0 ? " down" : ""}" x="${(cx - barW / 2).toFixed(1)}" y="${top.toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" rx="4" fill="${r.value < 0 ? "#e64533" : "#35c759"}" style="animation-delay:${i * 50}ms"/>` : ""}
+    ${r.value !== 0 ? `<text class="value-label ${r.value < 0 ? "neg" : "pos"}" x="${cx.toFixed(1)}" y="${(r.value < 0 ? y(r.value) + 16 : y(r.value) - 6).toFixed(1)}" text-anchor="middle">${fmtAxis(r.value)}</text>` : ""}
+    <text class="day-label" x="${cx.toFixed(1)}" y="${H - 12}" text-anchor="middle">${esc(r.label.slice(0, 5))}</text></g>`;
   }).join("");
   return `<svg class="svg-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Biểu đồ lãi từng ngày">${grid}
     <line class="zero-line" x1="${padL}" y1="${y(0).toFixed(1)}" x2="${W - padR}" y2="${y(0).toFixed(1)}"/>${bars}</svg>` +
     legendHTML([{ color: "#35c759", label: "Lãi" }, { color: "#e64533", label: "Lỗ" }]);
 }
-/* Tooltip biểu đồ: rê chuột / chạm / focus đều hiện số chính xác */
+/* Tooltip biểu đồ: trượt mượt theo chuột, tự lật phía khi gần mép để không che cột bên cạnh,
+   cột/điểm đang xem sáng lên; chạm trên điện thoại và focus bằng phím đều xem được. */
 function bindChartTips(root) {
   const tip = $("#chartTip");
   if (!tip) return;
-  const show = (el, clientX, clientY) => {
+  let activeEl = null, raf = 0, tx = 0, ty = 0;
+  const place = () => {
+    raf = 0;
+    const rect = tip.getBoundingClientRect();
+    const pad = 16;
+    let left = tx + pad, top = ty + pad;
+    if (left + rect.width > innerWidth - 8) left = tx - rect.width - pad;
+    if (top + rect.height > innerHeight - 8) top = ty - rect.height - pad;
+    left = Math.max(8, Math.min(left, innerWidth - rect.width - 8));
+    top = Math.max(8, Math.min(top, innerHeight - rect.height - 8));
+    tip.style.transform = `translate3d(${left.toFixed(1)}px, ${top.toFixed(1)}px, 0)`;
+  };
+  const queuePlace = (x, y) => { tx = x; ty = y; if (!raf) raf = requestAnimationFrame(place); };
+  const show = (el, x, y) => {
+    if (activeEl && activeEl !== el) activeEl.classList.remove("tip-active");
+    activeEl = el;
+    el.classList.add("tip-active");
+    const wasHidden = tip.hidden;
     tip.textContent = el.dataset.tip || "";
     tip.hidden = false;
-    const pad = 14;
-    const rect = tip.getBoundingClientRect();
-    let left = clientX + pad, top = clientY + pad;
-    if (left + rect.width > innerWidth - 8) left = clientX - rect.width - pad;
-    if (top + rect.height > innerHeight - 8) top = clientY - rect.height - pad;
-    tip.style.left = Math.max(8, left) + "px";
-    tip.style.top = Math.max(8, top) + "px";
+    if (wasHidden) { tip.classList.add("tip-no-anim"); tx = x; ty = y; place(); requestAnimationFrame(() => tip.classList.remove("tip-no-anim")); }
+    else queuePlace(x, y);
+  };
+  const hide = (el) => {
+    if (activeEl && el && activeEl !== el) return;
+    if (activeEl) activeEl.classList.remove("tip-active");
+    activeEl = null;
+    tip.hidden = true;
   };
   root.querySelectorAll("[data-tip]").forEach((el) => {
     el.addEventListener("mouseenter", (e) => show(el, e.clientX, e.clientY));
-    el.addEventListener("mousemove", (e) => show(el, e.clientX, e.clientY));
-    el.addEventListener("mouseleave", () => { tip.hidden = true; });
-    el.addEventListener("click", (e) => show(el, e.clientX, e.clientY));
+    el.addEventListener("mousemove", (e) => { if (activeEl === el) queuePlace(e.clientX, e.clientY); else show(el, e.clientX, e.clientY); });
+    el.addEventListener("mouseleave", () => hide(el));
+    el.addEventListener("click", (e) => { e.stopPropagation(); show(el, e.clientX, e.clientY); });
     el.addEventListener("focus", () => { const r = el.getBoundingClientRect(); show(el, r.left + r.width / 2, r.top); });
-    el.addEventListener("blur", () => { tip.hidden = true; });
+    el.addEventListener("blur", () => hide(el));
   });
+  document.addEventListener("click", () => hide(null), { once: true });
 }
 /* Biểu đồ + bảng tổng hợp doanh thu/lãi theo tháng */
 function monthlySummaryHTML(months) {
   const rows = [...months].reverse().map((r) => `
     <div class="month-row">
-      <span class="month-name">${esc(r.label)}</span>
-      <span class="month-orders">${r.orders} đơn</span>
+      <span class="month-name">${esc(r.displayLabel || r.label)}</span>
+      <span class="month-orders">${r.orders} đơn${r.noCost ? " · chưa ghi tiền nhập" : ""}</span>
       <span class="month-revenue">${money(r.revenue)}</span>
       <span class="month-profit ${r.profit < 0 ? "neg" : "pos"}">${money(r.profit)}</span>
     </div>`).join("");
@@ -730,8 +820,14 @@ function monthlySummaryHTML(months) {
   </div>`;
 }
 function monthlyChartCard(months) {
-  return `<div class="card monthly-full"><h3>Doanh thu theo tháng</h3>${revenueProfitChart(months.map((r) => ({ label: r.label, shortLabel: r.label, revenue: r.revenue, profit: r.profit })), { ariaLabel: "Biểu đồ doanh thu và lãi theo tháng", profitLabel: "Lãi tháng", wide: true })}${monthlySummaryHTML(months)}<p class="chart-note">Doanh thu tháng là tổng phải thu bán sỉ; lãi tháng cộng lãi từng ngày trong tháng, tiền nhập tính vào ngày mua.</p></div>`;
+  const rows = months.map((r) => ({
+    label: r.displayLabel || r.label, shortLabel: r.label, revenue: r.revenue, profit: r.profit, orders: r.orders,
+    noCost: r.noCost,
+    note: [r.partial ? `Tháng chưa hết, số liệu đến ${dmy(r.lastDate)}` : "", r.noCost ? "Chưa ghi tiền nhập/chi phí tháng này nên lãi chưa đúng" : ""].filter(Boolean).join("\n")
+  }));
+  return `<div class="card monthly-full"><h3>Doanh thu theo tháng</h3>${revenueProfitChart(rows, { ariaLabel: "Biểu đồ doanh thu và lãi theo tháng", profitLabel: "Lãi tháng", wide: true, labelAll: true })}${monthlySummaryHTML(months)}<p class="chart-note">Doanh thu tháng là tổng phải thu bán sỉ; lãi tháng cộng lãi từng ngày trong tháng, tiền nhập tính vào ngày mua. Tháng ghi "(đến ...)" là tháng chưa hết, chưa so trực tiếp với tháng đủ.</p></div>`;
 }
+
 
 function tableHTML(headers, rowsHTML, totalHTML) {
   if (!rowsHTML) return `<p class="empty">Chưa có dữ liệu. Bấm nút Thêm để nhập dòng đầu tiên.</p>`;
@@ -796,14 +892,49 @@ function viewDashboard() {
   const warns = debtWarnings();
   const negativeStock = stockRows().filter((r) => r.stock < 0);
   const delivery = DB.sales.filter((s) => s.date === latest);
-  const profitDates = uniq([...DB.sales.map((s) => s.date), ...DB.dayCosts.map((d) => d.date)]).slice(-7);
+  /* Biểu đồ ngày: 14 ngày liên tục kết thúc ở ngày dữ liệu mới nhất (hoặc hôm nay nếu mới hơn),
+     ngày không bán hiện 0 — đơn nợ cũ cách xa không bị nối thành xu hướng giả. */
+  const latestAll = uniq([...DB.sales.map((s) => s.date), ...DB.purchases.map((s) => s.date), ...DB.dayCosts.map((d) => d.date)]).slice(-1)[0] || todayISO();
+  const rangeEnd = todayISO() > latestAll ? todayISO() : latestAll;
+  const rangeStart = addDaysISO(rangeEnd, -13);
+  const dailyRows = Array.from({ length: 14 }, (_, i) => {
+    const date = addDaysISO(rangeStart, i);
+    const f = dayFigures(date);
+    const orders = DB.sales.filter((x) => x.date === date).length;
+    const noCost = f.revenue > 0 && f.importCost === 0 && f.costs === 0;
+    return { label: dmy(date), shortLabel: dmy(date).slice(0, 5), revenue: f.revenue, profit: f.profit, orders, noCost,
+      note: noCost ? "Chưa ghi tiền nhập/chi phí ngày này nên lãi chưa đúng" : (orders === 0 ? "Không có đơn bán ngày này" : "") };
+  });
   const customers = allCustomers();
-  const revenueByCustomer = customers.map((c) => ({ label: c.name, value: c.total, text: money(c.total), color: "#f2b705" }))
+  /* Xếp hạng theo tháng hiện tại (theo dữ liệu mới nhất) để quyết định nhập hàng / chăm khách */
+  const periodKey = monthKeyOf(latestAll);
+  const periodLabel = `Tháng ${monthLabel(periodKey)} đến ${dmy(latestAll).slice(0, 5)}`;
+  const monthSales = DB.sales.filter((x) => monthKeyOf(x.date) === periodKey);
+  const monthRevenue = sum(monthSales, saleTotal);
+  const revenueByCustomer = customers.map((c) => {
+      const rows = monthSales.filter((x) => x.customer === c.name);
+      const value = sum(rows, saleTotal);
+      const risk = debtRisk(c);
+      return { label: c.name, value, text: money(value), valueText: `${fmtAxis(value)} · ${pctText(value, monthRevenue)}`, color: "#f2b705",
+        orders: rows.length, share: pctText(value, monthRevenue), debt: c.debt, risk: risk.level === "safe" ? "" : risk.level, riskLabel: risk.label };
+    })
     .filter((r) => r.value > 0).sort((a, b) => b.value - a.value);
+  const stockMap = Object.fromEntries(stockRows().map((r) => [r.product, r]));
   const byProduct = {};
-  for (const s of DB.sales) byProduct[s.product] = (byProduct[s.product] || 0) + num(s.kgReal);
-  const topProducts = Object.entries(byProduct).sort((a, b) => b[1] - a[1]).slice(0, 6)
-    .map(([label, value]) => ({ label, value, text: kg(value) }));
+  for (const x of monthSales) {
+    if (!byProduct[x.product]) byProduct[x.product] = { kgSold: 0, revenue: 0 };
+    byProduct[x.product].kgSold += num(x.kgReal);
+    byProduct[x.product].revenue += saleTotal(x);
+  }
+  const monthKg = sum(Object.values(byProduct), (r) => r.kgSold);
+  const topProducts = Object.entries(byProduct).sort((a, b) => b[1].kgSold - a[1].kgSold).slice(0, 6)
+    .map(([label, r]) => {
+      const stock = stockMap[label] ? stockMap[label].stock : 0;
+      return { label, value: Math.round(r.kgSold * 10) / 10, text: kg(r.kgSold),
+        valueText: `${kg(r.kgSold)} · ${pctText(r.kgSold, monthKg)}`,
+        share: pctText(r.kgSold, monthKg), revenue: r.revenue, stock,
+        flag: stock < 0 ? `Tồn âm ${kg(stock)} — kiểm tra phiếu nhập` : "" };
+    });
 
   return `
   <div class="grid kpis">
@@ -814,10 +945,10 @@ function viewDashboard() {
   </div>
   ${(warns.length || negativeStock.length) ? `<div class="card" style="margin-top:14px"><h3>Cần chú ý ngay</h3><div class="alert-list">${warns.map((w) => `<div class="alert-row ${w.level}"><span class="alert-icon">⚠</span><span class="alert-text"><b>${esc(w.customer)}:</b> còn nợ ${money(w.debt)}${w.limit ? ` / hạn mức ${money(w.limit)}` : ""}&nbsp;&nbsp;<span class="alert-reason">${esc(w.shortReasons.join(" · "))}</span></span></div>`).join("")}${negativeStock.map((r) => `<div class="alert-row red"><span class="alert-icon">⚠</span><span class="alert-text"><b>${esc(r.product)}:</b> tồn âm ${kg(r.stock)}&nbsp;&nbsp;<span class="alert-reason">Bán nhiều hơn nhập</span></span></div>`).join("")}</div></div>` : ""}
   <div class="grid two" style="margin-top:14px">
-    <div class="card chart-card"><h3>Doanh thu &amp; lãi theo ngày</h3>${revenueProfitChart(profitDates.map((d) => { const f = dayFigures(d); return { label: dmy(d), shortLabel: dmy(d).slice(0, 5), revenue: f.revenue, profit: f.profit }; }))}<p class="chart-note">Cột xanh là doanh thu, đường vàng là lãi ngày. Tiền nhập tính vào ngày mua nên lãi từng ngày có thể dao động mạnh.</p></div>
-    <div class="card chart-card"><h3>Loại rau bán chạy (kg cân thực)</h3>${hBarChart(topProducts, { color: "#35c759", ariaLabel: "Biểu đồ loại rau bán chạy theo kg cân thực", fmtTick: (v) => String(Math.round(v)), tip: (r) => `${r.label}\nĐã bán: ${kg(r.value)}` })}</div>
-    <div class="card chart-card"><h3>Còn nợ theo khách</h3>${debtPairChart(customers)}</div>
-    <div class="card chart-card"><h3>Doanh thu theo khách</h3>${hBarChart(revenueByCustomer, { color: "#f2b705", ariaLabel: "Biểu đồ doanh thu theo khách", tip: (r) => `${r.label}\nDoanh thu: ${money(r.value)}` })}</div>
+    <div class="card chart-card"><h3>Doanh thu &amp; lãi theo ngày</h3><p class="chart-sub">14 ngày gần nhất · ${dmy(rangeStart).slice(0, 5)}–${dmy(rangeEnd)}</p>${revenueProfitChart(dailyRows)}<p class="chart-note">Cột xanh là doanh thu, đường vàng là lãi, đoạn đỏ là lỗ. Tiền nhập tính vào ngày mua nên lãi từng ngày có thể dao động mạnh; chấm rỗng là ngày chưa ghi tiền nhập/chi phí.</p></div>
+    <div class="card chart-card"><h3>Loại rau bán chạy (kg cân thực)</h3><p class="chart-sub">${esc(periodLabel)} · tỷ trọng theo kg đã bán</p>${hBarChart(topProducts, { color: "#35c759", ariaLabel: "Biểu đồ loại rau bán chạy theo kg cân thực", unit: "kg", fmtTick: (v) => String(Math.round(v)), tip: (r) => `${r.label} — ${periodLabel}\nĐã bán: ${kg(r.value)} (${r.share} tổng kg)\nDoanh thu loại này: ${money(r.revenue)}\nTồn hiện tại: ${kg(r.stock)}${r.stock < 0 ? " ⚠ tồn âm, kiểm tra phiếu nhập" : ""}` })}</div>
+    <div class="card chart-card"><h3>Còn nợ theo khách</h3><p class="chart-sub">Hiện tại · xếp theo rủi ro, vượt hạn mức lên trước</p>${debtPairChart(customers)}</div>
+    <div class="card chart-card"><h3>Doanh thu theo khách</h3><p class="chart-sub">${esc(periodLabel)} · ⚠ là khách đang có rủi ro công nợ</p>${hBarChart(revenueByCustomer, { color: "#f2b705", ariaLabel: "Biểu đồ doanh thu theo khách", tip: (r) => `${r.label} — ${periodLabel}\nDoanh thu: ${money(r.value)} (${r.share} tổng tháng)\nSố đơn: ${r.orders}\nCòn nợ hiện tại: ${money(Math.max(0, r.debt))}${r.risk ? ` ⚠ ${r.riskLabel}` : ""}` })}</div>
   </div>
   <div style="margin-top:14px">${monthlyChartCard(monthlyFigures())}</div>
   <div class="card today-full" style="margin-top:14px"><h3>Việc hôm nay</h3>
@@ -1100,7 +1231,7 @@ function viewStock() {
     ${tableHTML([{ label: "Loại rau củ" }, { label: "Tổng nhập", num: true }, { label: "Tổng bán", num: true }, { label: "Kg hỏng/héo", num: true }, { label: "Tồn ước tính", num: true }, { label: "Hao hụt", num: true }], body)}
     <div class="chart-next-grid">
       <div class="card chart-card chart-card-half"><h3>Hao hụt theo loại (kg)</h3>
-        ${hBarChart(rows.filter((r) => r.damaged > 0).sort((a, b) => b.damaged - a.damaged).map((r) => ({ label: r.product, value: r.damaged, text: kg(r.damaged), color: "#b5c65c" })), { color: "#b5c65c", ariaLabel: "Biểu đồ hao hụt theo loại rau", fmtTick: (v) => v.toLocaleString("vi-VN", { maximumFractionDigits: 1 }), tip: (r) => `${r.label}\nHao hụt: ${kg(r.value)}` })}
+        ${hBarChart(rows.filter((r) => r.damaged > 0).sort((a, b) => b.damaged - a.damaged).map((r) => ({ label: r.product, value: r.damaged, text: kg(r.damaged), valueText: kg(r.damaged), color: "#b5c65c", stock: r.stock, lossPct: r.lossPct })), { color: "#b5c65c", ariaLabel: "Biểu đồ hao hụt theo loại rau", fmtTick: (v) => v.toLocaleString("vi-VN", { maximumFractionDigits: 1 }), tip: (r) => `${r.label}\nHao hụt: ${kg(r.value)} (${r.lossPct.toLocaleString("vi-VN", { maximumFractionDigits: 1 })}% lượng nhập)\nTồn hiện tại: ${kg(r.stock)}` })}
       </div>
       ${stockNextActionsHTML(rows)}
     </div>`;
@@ -1127,12 +1258,20 @@ function viewProfit() {
       { label: "Lãi ngày", num: true, pri: 2, html: `<b class="${f.profit < 0 ? "neg" : "pos"}">${money(f.profit)}</b>` }
     ])}${actions}</tr>`;
   }).join("");
-  const chartRows = [...dates].sort().slice(-7).map((d) => { const f = dayFigures(d); return { label: dmy(d), value: f.profit, text: money(f.profit), color: "#f2b705" }; });
+  const profitEnd = uniq([...DB.sales.map((x) => x.date), ...DB.dayCosts.map((x) => x.date)]).slice(-1)[0] || todayISO();
+  const chartRows = Array.from({ length: 7 }, (_, i) => {
+    const d = addDaysISO(profitEnd, i - 6);
+    const f = dayFigures(d);
+    const orders = DB.sales.filter((x) => x.date === d).length;
+    const noCost = f.revenue > 0 && f.importCost === 0 && f.costs === 0;
+    return { label: dmy(d), value: f.profit, text: money(f.profit),
+      tip: `${dmy(d)}\nDoanh thu: ${money(f.revenue)}\n${f.profit < 0 ? "Lỗ" : "Lãi"}: ${money(f.profit)}${f.revenue > 0 ? `\nTỷ lệ lãi: ${pctText(f.profit, f.revenue)}` : ""}\nSố đơn: ${orders}${noCost ? "\nChưa ghi tiền nhập/chi phí ngày này" : ""}` };
+  });
   return `<div class="note">Lãi ngày = doanh thu bán sỉ − tiền nhập hàng − bao bì, vận chuyển, nhân viên thuê theo ngày, bốc xếp và phí chợ. <b>Tiền nhập tính vào ngày mua</b> nên ngày nhập nhiều hàng lãi có thể âm, ngày sau bán tiếp lại lãi cao; hãy xem nhiều ngày liên tiếp. Nhớ nhập chi phí mỗi ngày thì số lãi mới đúng.</div>
     ${toolbarHTML("dayCosts", "Nhập chi phí ngày", "Tìm theo ngày…")}
     ${tableHTML([{ label: "Ngày" }, { label: "Doanh thu", num: true }, { label: "Tiền nhập", num: true }, { label: "Bao bì", num: true }, { label: "Vận chuyển", num: true }, { label: "Nhân viên", num: true }, { label: "Bốc xếp & phí chợ", num: true }, { label: "Tổng chi phí", num: true }, { label: "Lãi ngày", num: true }], body)}
     <div class="chart-next-grid">
-      <div class="card chart-card chart-card-half"><h3>Lãi 7 ngày gần nhất</h3>${profitColumnChart(chartRows)}<p class="chart-note">Cột xanh trên trục 0 là lãi, cột đỏ dưới trục 0 là lỗ. Tiền nhập tính vào ngày mua nên lãi từng ngày dao động mạnh.</p></div>
+      <div class="card chart-card chart-card-half"><h3>Lãi 7 ngày gần nhất</h3><p class="chart-sub">7 ngày liên tục, ngày không bán hiện 0</p>${profitColumnChart(chartRows)}<p class="chart-note">Cột xanh trên trục 0 là lãi, cột đỏ dưới trục 0 là lỗ. Tiền nhập tính vào ngày mua nên lãi từng ngày dao động mạnh.</p></div>
       ${profitNextActionsHTML()}
     </div>
     <div class="card" style="margin-top:14px"><h3>Tổng hợp theo tháng</h3>${monthlySummaryHTML(monthlyFigures())}<p class="chart-note">Lãi tháng cộng lãi từng ngày trong tháng; biểu đồ doanh thu theo tháng ở mục Tổng quan.</p></div>`;
