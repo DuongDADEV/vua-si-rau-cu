@@ -85,16 +85,16 @@ let deliveryDate = "";
 let editing = null; // {collection, id|null}
 
 const SECTIONS = [
-  { key: "dashboard", label: "Tổng quan", accent: "#2e9e4f", sub: "Doanh thu, lãi, công nợ và đơn giao trong ngày" },
-  { key: "quotes", label: "Báo giá tuần", accent: "#0e8a7b", sub: "Giá chốt theo tuần cho từng khách, so sánh tuần trước" },
-  { key: "purchases", label: "Nhập hàng", accent: "#b45f06", sub: "Hàng nhập về vựa và tiền còn nợ nhà cung cấp" },
-  { key: "sales", label: "Bán sỉ", accent: "#1f7a3d", sub: "Đơn bán cho khách sỉ, tính theo kg cân thực" },
-  { key: "delivery", label: "Giao hàng hôm nay", accent: "#2b6cb0", sub: "Tổng hợp đơn cần giao và hàng cần soạn" },
-  { key: "debt", label: "Công nợ khách", accent: "#d64533", sub: "Khách còn nợ bao nhiêu, nợ bao lâu rồi" },
-  { key: "stock", label: "Tồn & hao hụt", accent: "#7a8b2a", sub: "Hàng còn trong vựa và phần hỏng, héo" },
-  { key: "profit", label: "Lãi lỗ theo ngày", accent: "#c99300", sub: "Doanh thu trừ tiền nhập và chi phí trong ngày" },
-  { key: "catalog", label: "Danh mục & Giá", accent: "#7b5ea7", sub: "Loại rau củ và giá bán hiện tại" },
-  { key: "guide", label: "Hướng dẫn sử dụng", accent: "#5b7183", sub: "Cách dùng đơn giản cho người mới" }
+  { key: "dashboard", label: "Tổng quan", accent: "#35c759", sub: "Doanh thu, lãi, công nợ và đơn giao trong ngày" },
+  { key: "quotes", label: "Báo giá tuần", accent: "#12a594", sub: "Giá chốt theo tuần cho từng khách, so sánh tuần trước" },
+  { key: "purchases", label: "Nhập hàng", accent: "#e07b1a", sub: "Hàng nhập về vựa và tiền còn nợ nhà cung cấp" },
+  { key: "sales", label: "Bán sỉ", accent: "#2e9e4f", sub: "Đơn bán cho khách sỉ, tính theo kg cân thực" },
+  { key: "delivery", label: "Giao hàng hôm nay", accent: "#3b82c4", sub: "Tổng hợp đơn cần giao và hàng cần soạn" },
+  { key: "debt", label: "Công nợ khách", accent: "#e64533", sub: "Khách còn nợ bao nhiêu, nợ bao lâu rồi" },
+  { key: "stock", label: "Tồn & hao hụt", accent: "#8a9b34", sub: "Hàng còn trong vựa và phần hỏng, héo" },
+  { key: "profit", label: "Lãi lỗ theo ngày", accent: "#d9a400", sub: "Doanh thu trừ tiền nhập và chi phí trong ngày" },
+  { key: "catalog", label: "Danh mục & Giá", accent: "#8b6fc7", sub: "Loại rau củ và giá bán hiện tại" },
+  { key: "guide", label: "Hướng dẫn sử dụng", accent: "#6b8296", sub: "Cách dùng đơn giản cho người mới" }
 ];
 
 /* Icon SVG tự vẽ cho từng mục (nét, không dùng thư viện ngoài) */
@@ -174,21 +174,26 @@ function debtWarnings() {
   for (const c of allCustomers()) {
     if (c.debt <= 0) continue;
     const reasons = [];
+    const shortReasons = [];
     let level = "orange";
     if (c.age >= 45) {
       level = "red";
       reasons.push(`quá hạn 45 ngày (nợ cũ nhất ${dmy(c.oldest)}, ${c.age} ngày) — thông báo ngay`);
+      shortReasons.push("QUÁ HẠN 45 NGÀY");
     } else if (c.age >= 30) {
       reasons.push(`đã ${c.age} ngày — cần nhắc nợ`);
+      shortReasons.push(`Cần nhắc nợ (${c.age} ngày)`);
     }
     if (c.limit > 0 && c.debt > c.limit) {
       level = "red";
       reasons.push(`vượt hạn mức ${money(c.debt - c.limit)} (hạn mức ${money(c.limit)})`);
+      shortReasons.push("VƯỢT HẠN MỨC");
     } else if (c.limit > 0 && c.debt > c.limit * 0.85) {
       reasons.push(`sắp chạm hạn mức ${money(c.limit)}`);
+      shortReasons.push("Sắp chạm hạn mức");
     }
     if (reasons.length) {
-      out.push({ level, customer: c.name, reasons, text: `${c.name} nợ ${money(c.debt)}: ${reasons.join("; ")}.` });
+      out.push({ level, customer: c.name, debt: c.debt, limit: c.limit, age: c.age, reasons, shortReasons, text: `${c.name} nợ ${money(c.debt)}: ${reasons.join("; ")}.` });
     }
   }
   return out;
@@ -470,6 +475,8 @@ function renderNav() {
       ${s.key === "debt" && warnCount ? `<span class="badge">${warnCount}</span>` : ""}
     </button>`).join("");
   $("#nav").querySelectorAll("[data-section]").forEach((b) => b.addEventListener("click", () => go(b.dataset.section)));
+  const burgerBadge = $("#burgerBadge");
+  if (burgerBadge) { burgerBadge.textContent = warnCount; burgerBadge.hidden = !warnCount; }
 }
 function go(key) {
   section = key; searchText = "";
@@ -499,6 +506,49 @@ function barChart(rows, accent, opts = {}) {
   }).join("");
   return `<div class="chart">${body}</div>` +
     (diverging ? `<div class="chart-axis-note"><span>← Lỗ</span><span>0</span><span>Lãi →</span></div>` : "");
+}
+
+const fmtAxis = (v) => {
+  const a = Math.abs(v);
+  if (a >= 1000000) return (v / 1000000).toLocaleString("vi-VN", { maximumFractionDigits: 1 }) + "tr";
+  if (a >= 1000) return Math.round(v / 1000).toLocaleString("vi-VN") + "k";
+  return String(Math.round(v));
+};
+/* Biểu đồ cột Doanh thu & lãi theo ngày (kiểu bản Muse: cột xanh lá, nhãn trục xám) */
+function columnChart(rows) {
+  if (!rows.length) return `<p class="empty">Chưa có dữ liệu.</p>`;
+  const W = 560, H = 258, padL = 54, padR = 12, padT = 16, padB = 36;
+  const plotW = W - padL - padR, plotH = H - padT - padB;
+  let maxV = Math.max(...rows.flatMap((r) => [r.revenue, r.profit]), 1);
+  let minV = Math.min(...rows.map((r) => r.profit), 0);
+  maxV *= 1.12; if (minV < 0) minV *= 1.12;
+  const y = (v) => padT + (maxV - v) / (maxV - minV) * plotH;
+  const ticks = [0, 1, 2, 3].map((i) => minV + (maxV - minV) * i / 3);
+  const groupW = plotW / rows.length;
+  const barW = Math.min(34, groupW * 0.32);
+  const grid = ticks.map((t) => `
+    <line class="grid-line" x1="${padL}" y1="${y(t).toFixed(1)}" x2="${W - padR}" y2="${y(t).toFixed(1)}"/>
+    <text class="axis-label" x="${padL - 8}" y="${(y(t) + 4).toFixed(1)}" text-anchor="end">${fmtAxis(t)}</text>`).join("");
+  const bars = rows.map((r, i) => {
+    const cx = padL + groupW * i + groupW / 2;
+    const revH = Math.max(2, y(0) - y(r.revenue));
+    const profTop = r.profit >= 0 ? y(r.profit) : y(0);
+    const profH = Math.max(2, Math.abs(y(r.profit) - y(0)));
+    return `
+    <rect class="col-bar" x="${(cx - barW - 2).toFixed(1)}" y="${y(r.revenue).toFixed(1)}" width="${barW.toFixed(1)}" height="${revH.toFixed(1)}" rx="5" fill="#35c759" style="animation-delay:${i * 60}ms"><title>${esc(r.label)} — Doanh thu ${money(r.revenue)}</title></rect>
+    <rect class="col-bar${r.profit < 0 ? " down" : ""}" x="${(cx + 2).toFixed(1)}" y="${profTop.toFixed(1)}" width="${barW.toFixed(1)}" height="${profH.toFixed(1)}" rx="5" fill="${r.profit < 0 ? "#ff6b57" : "#f2b705"}" style="animation-delay:${i * 60 + 40}ms"><title>${esc(r.label)} — Lãi ${money(r.profit)}</title></rect>
+    <text class="day-label" x="${cx.toFixed(1)}" y="${H - 12}" text-anchor="middle">${esc(r.shortLabel)}</text>`;
+  }).join("");
+  return `<svg class="col-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Biểu đồ doanh thu và lãi theo ngày">
+    ${grid}
+    <line class="zero-line" x1="${padL}" y1="${y(0).toFixed(1)}" x2="${W - padR}" y2="${y(0).toFixed(1)}"/>
+    ${bars}
+  </svg>
+  <div class="chart-legend">
+    <span><span class="dot-legend" style="background:#35c759"></span>Doanh thu</span>
+    <span><span class="dot-legend" style="background:#f2b705"></span>Lãi</span>
+    <span><span class="dot-legend" style="background:#ff6b57"></span>Lỗ</span>
+  </div>`;
 }
 
 function tableHTML(headers, rowsHTML, totalHTML) {
@@ -562,7 +612,7 @@ function viewDashboard() {
   const delivery = DB.sales.filter((s) => s.date === latest);
   const profitDates = uniq([...DB.sales.map((s) => s.date), ...DB.dayCosts.map((d) => d.date)]).slice(-7);
   const byCustomer = allCustomers().filter((c) => c.debt > 0).sort((a, b) => b.debt - a.debt)
-    .map((c) => ({ label: c.name, value: c.debt, text: money(c.debt), color: "#d64533" }));
+    .map((c) => ({ label: c.name, value: c.debt, text: money(c.debt), color: "#ff6b57" }));
   const byProduct = {};
   for (const s of DB.sales) byProduct[s.product] = (byProduct[s.product] || 0) + num(s.kgReal);
   const topProducts = Object.entries(byProduct).sort((a, b) => b[1] - a[1]).slice(0, 6)
@@ -570,21 +620,21 @@ function viewDashboard() {
 
   return `
   <div class="grid kpis">
-    <div class="card kpi" style="--accent:#2e9e4f"><div class="label">${sectionIcon("sales", "kpi-icon")}Doanh thu ngày ${dmy(latest)}</div><div class="value">${money(fig.revenue)}</div><div class="hint">${delivery.length} đơn bán trong ngày</div></div>
-    <div class="card kpi" style="--accent:#c99300"><div class="label">${sectionIcon("profit", "kpi-icon")}Lãi ngày ${dmy(latest)}</div><div class="value ${fig.profit < 0 ? "neg" : "pos"}">${money(fig.profit)}</div><div class="hint">Sau tiền nhập và chi phí ngày</div></div>
-    <div class="card kpi" style="--accent:#d64533"><div class="label">${sectionIcon("debt", "kpi-icon")}Tổng khách còn nợ</div><div class="value">${money(totalDebt)}</div><div class="hint">${warns.length} khách cần chú ý công nợ</div></div>
-    <div class="card kpi" style="--accent:#2b6cb0"><div class="label">${sectionIcon("delivery", "kpi-icon")}Đơn giao ngày ${dmy(latest)}</div><div class="value">${delivery.length} đơn</div><div class="hint">${kg(sum(delivery, (s) => num(s.kgReal)))} cân thực</div></div>
+    <div class="card kpi" style="--accent:#35c759"><div class="label">${sectionIcon("sales", "kpi-icon")}Doanh thu ngày ${dmy(latest)}</div><div class="value">${money(fig.revenue)}</div><div class="hint">${delivery.length} đơn bán trong ngày</div></div>
+    <div class="card kpi" style="--accent:#f2b705"><div class="label">${sectionIcon("profit", "kpi-icon")}Lãi ngày ${dmy(latest)}</div><div class="value ${fig.profit < 0 ? "neg" : "pos"}">${money(fig.profit)}</div><div class="hint">Sau tiền nhập và chi phí ngày</div></div>
+    <div class="card kpi" style="--accent:#ff6b57"><div class="label">${sectionIcon("debt", "kpi-icon")}Tổng khách còn nợ</div><div class="value debt-value">${money(totalDebt)}</div><div class="hint">${warns.length} khách cần chú ý công nợ</div></div>
+    <div class="card kpi" style="--accent:#5aa9e6"><div class="label">${sectionIcon("delivery", "kpi-icon")}Đơn giao ngày ${dmy(latest)}</div><div class="value">${delivery.length} đơn · ${kg(sum(delivery, (s) => num(s.kgReal)))}</div><div class="hint">Kg cân thực cần giao</div></div>
   </div>
-  ${(warns.length || negativeStock.length) ? `<div class="card" style="margin-top:14px"><h3>⚠ Cần chú ý</h3><ul class="warn-list">${warns.map((w) => `<li><span class="pill ${w.level}">${w.level === "red" ? "Gấp" : "Nhắc nợ"}</span> ${esc(w.text)}</li>`).join("")}${negativeStock.map((r) => `<li><span class="pill red">Tồn âm</span> <b class="neg">${esc(r.product)}: ${kg(r.stock)}</b> — đã bán nhiều hơn lượng nhập, cần kiểm tra lại phiếu nhập/đơn bán.</li>`).join("")}</ul></div>` : ""}
+  ${(warns.length || negativeStock.length) ? `<div class="card" style="margin-top:14px"><h3>Cần chú ý ngay</h3><div class="alert-list">${warns.map((w) => `<div class="alert-row ${w.level}"><span class="alert-icon">⚠</span><span class="alert-text"><b>${esc(w.customer)}:</b> còn nợ ${money(w.debt)}${w.limit ? ` / hạn mức ${money(w.limit)}` : ""}&nbsp;&nbsp;<span class="alert-reason">${esc(w.shortReasons.join(" · "))}</span></span></div>`).join("")}${negativeStock.map((r) => `<div class="alert-row red"><span class="alert-icon">⚠</span><span class="alert-text"><b>${esc(r.product)}:</b> tồn âm ${kg(r.stock)}&nbsp;&nbsp;<span class="alert-reason">Bán nhiều hơn nhập</span></span></div>`).join("")}</div></div>` : ""}
   <div class="grid two" style="margin-top:14px">
-    <div class="card"><h3>Lãi theo ngày</h3>${barChart(profitDates.map((d) => { const f = dayFigures(d); return { label: dmy(d), value: f.profit, text: money(f.profit), color: "#c99300" }; }), "#c99300", { diverging: true })}<p class="chart-note">Tiền nhập tính vào ngày mua nên lãi từng ngày có thể dao động mạnh; xem nhiều ngày để đánh giá đúng hơn.</p></div>
-    <div class="card"><h3>Khách còn nợ nhiều nhất</h3>${barChart(byCustomer, "#d64533")}</div>
-    <div class="card"><h3>Rau củ bán chạy (kg cân thực)</h3>${barChart(topProducts, "#2e9e4f")}</div>
+    <div class="card"><h3>Doanh thu &amp; lãi theo ngày</h3>${columnChart(profitDates.map((d) => { const f = dayFigures(d); return { label: dmy(d), shortLabel: dmy(d).slice(0, 5), revenue: f.revenue, profit: f.profit }; }))}<p class="chart-note">Tiền nhập tính vào ngày mua nên lãi từng ngày có thể dao động mạnh; xem nhiều ngày để đánh giá đúng hơn.</p></div>
+    <div class="card"><h3>Khách còn nợ nhiều nhất</h3>${barChart(byCustomer, "#ff6b57")}</div>
+    <div class="card"><h3>Rau củ bán chạy (kg cân thực)</h3>${barChart(topProducts, "#35c759")}</div>
     <div class="card"><h3>Việc hôm nay</h3>
-      <p>1. Nhập hàng buổi sáng ở mục <button class="jump" data-go="purchases" style="color:var(--green);font-weight:700;background:none;border:0;cursor:pointer;text-decoration:underline">Nhập hàng</button>.</p>
-      <p>2. Khách đặt hàng thì ghi ở <button class="jump" data-go="sales" style="color:var(--green);font-weight:700;background:none;border:0;cursor:pointer;text-decoration:underline">Bán sỉ</button>, cân xong sửa kg cân thực.</p>
-      <p>3. Soạn hàng theo mục <button class="jump" data-go="delivery" style="color:var(--green);font-weight:700;background:none;border:0;cursor:pointer;text-decoration:underline">Giao hàng hôm nay</button>.</p>
-      <p>4. Cuối ngày nhập chi phí ở <button class="jump" data-go="profit" style="color:var(--green);font-weight:700;background:none;border:0;cursor:pointer;text-decoration:underline">Lãi lỗ theo ngày</button> để xem lãi thật.</p>
+      <p>1. Nhập hàng buổi sáng ở mục <button class="jump" data-go="purchases">Nhập hàng</button>.</p>
+      <p>2. Khách đặt hàng thì ghi ở <button class="jump" data-go="sales">Bán sỉ</button>, cân xong sửa kg cân thực.</p>
+      <p>3. Soạn hàng theo mục <button class="jump" data-go="delivery">Giao hàng hôm nay</button>.</p>
+      <p>4. Cuối ngày nhập chi phí ở <button class="jump" data-go="profit">Lãi lỗ theo ngày</button> để xem lãi thật.</p>
     </div>
   </div>`;
 }
@@ -743,7 +793,7 @@ function viewDebt() {
     <p><b>Tổng khách còn nợ: ${money(totalDebt)}</b></p>
     ${tableHTML([{ label: "Khách sỉ" }, { label: "Hạn mức nợ", num: true }, { label: "Tổng phải thu", num: true }, { label: "Đã thu", num: true }, { label: "Còn nợ", num: true }, { label: "Còn được nợ thêm", num: true }, { label: "Nợ cũ nhất" }, { label: "Cảnh báo" }], body)}
     <div class="card" style="margin-top:14px"><h3>Còn nợ theo khách</h3>
-      ${barChart(customers.filter((c) => c.debt > 0).map((c) => ({ label: c.name, value: c.debt, text: money(c.debt), color: "#d64533" })), "#d64533")}
+      ${barChart(customers.filter((c) => c.debt > 0).map((c) => ({ label: c.name, value: c.debt, text: money(c.debt), color: "#ff6b57" })), "#ff6b57")}
     </div>`;
 }
 
@@ -766,7 +816,7 @@ function viewStock() {
     ${toolbarHTML("spoilage", "Ghi hao hụt", "Tìm loại rau…")}
     ${tableHTML([{ label: "Loại rau củ" }, { label: "Tổng nhập", num: true }, { label: "Tổng bán", num: true }, { label: "Kg hỏng/héo", num: true }, { label: "Tồn ước tính", num: true }, { label: "Hao hụt", num: true }], body)}
     <div class="card" style="margin-top:14px"><h3>Hao hụt theo loại (kg)</h3>
-      ${barChart(rows.filter((r) => r.damaged > 0).sort((a, b) => b.damaged - a.damaged).map((r) => ({ label: r.product, value: r.damaged, text: kg(r.damaged), color: "#7a8b2a" })), "#7a8b2a")}
+      ${barChart(rows.filter((r) => r.damaged > 0).sort((a, b) => b.damaged - a.damaged).map((r) => ({ label: r.product, value: r.damaged, text: kg(r.damaged), color: "#b5c65c" })), "#b5c65c")}
     </div>`;
 }
 
@@ -791,11 +841,11 @@ function viewProfit() {
       { label: "Lãi ngày", num: true, pri: 2, html: `<b class="${f.profit < 0 ? "neg" : "pos"}">${money(f.profit)}</b>` }
     ])}${actions}</tr>`;
   }).join("");
-  const chartRows = [...dates].sort().slice(-7).map((d) => { const f = dayFigures(d); return { label: dmy(d), value: f.profit, text: money(f.profit), color: "#c99300" }; });
+  const chartRows = [...dates].sort().slice(-7).map((d) => { const f = dayFigures(d); return { label: dmy(d), value: f.profit, text: money(f.profit), color: "#f2b705" }; });
   return `<div class="note">Lãi ngày = doanh thu bán sỉ − tiền nhập hàng − bao bì, vận chuyển, nhân viên thuê theo ngày, bốc xếp và phí chợ. <b>Tiền nhập tính vào ngày mua</b> nên ngày nhập nhiều hàng lãi có thể âm, ngày sau bán tiếp lại lãi cao; hãy xem nhiều ngày liên tiếp. Nhớ nhập chi phí mỗi ngày thì số lãi mới đúng.</div>
     ${toolbarHTML("dayCosts", "Nhập chi phí ngày", "Tìm theo ngày…")}
     ${tableHTML([{ label: "Ngày" }, { label: "Doanh thu", num: true }, { label: "Tiền nhập", num: true }, { label: "Bao bì", num: true }, { label: "Vận chuyển", num: true }, { label: "Nhân viên", num: true }, { label: "Bốc xếp & phí chợ", num: true }, { label: "Tổng chi phí", num: true }, { label: "Lãi ngày", num: true }], body)}
-    <div class="card" style="margin-top:14px"><h3>Lãi 7 ngày gần nhất</h3>${barChart(chartRows, "#c99300", { diverging: true })}<p class="chart-note">Cột sang trái trục 0 là lỗ, sang phải là lãi. Tiền nhập tính vào ngày mua nên lãi từng ngày dao động mạnh.</p></div>`;
+    <div class="card" style="margin-top:14px"><h3>Lãi 7 ngày gần nhất</h3>${barChart(chartRows, "#f2b705", { diverging: true })}<p class="chart-note">Cột sang trái trục 0 là lỗ, sang phải là lãi. Tiền nhập tính vào ngày mua nên lãi từng ngày dao động mạnh.</p></div>`;
 }
 
 /* Danh mục & Giá */
@@ -882,6 +932,8 @@ function render() {
   const meta = SECTIONS.find((s) => s.key === section);
   $("#pageTitle").textContent = meta.label;
   $("#pageSub").textContent = meta.sub;
+  const mobileSection = $("#mobileSection");
+  if (mobileSection) mobileSection.textContent = meta.label;
   renderNav();
   const content = $("#content");
   content.dataset.section = section;
