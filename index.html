@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Quản lý vựa sỉ rau củ</title>
+<meta name="description" content="Quản lý nhập hàng, bán sỉ, giao hàng, công nợ và lãi lỗ cho vựa sỉ rau củ.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath d='M32 8c4 8 2 16-4 22C22 24 22 14 32 8z' fill='%232e9e4f'/%3E%3Cpath d='M14 18c8 1 14 6 16 14C22 32 15 27 14 18z' fill='%2357b96a'/%3E%3Cpath d='M50 18c-1 9-8 14-16 14 2-8 8-13 16-14z' fill='%231f7a3d'/%3E%3Cpath d='M24 34h16l-3 22a5 5 0 0 1-10 0z' fill='%23f2b705'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="assets/app.css">
+</head>
+<body>
+<div class="layout">
+  <aside class="sidebar" id="sidebar">
+    <div class="brand">
+      <span class="logo" aria-hidden="true">
+        <svg viewBox="0 0 96 96" role="img" aria-label="Mớ rau hoạt hình">
+          <g stroke="#f2b705" stroke-width="4" stroke-linecap="round">
+            <line x1="78" y1="8" x2="82" y2="16"/><line x1="88" y1="18" x2="82" y2="22"/><line x1="70" y1="6" x2="71" y2="15"/>
+          </g>
+          <path d="M48 6c7 13 4 26-7 36C31 32 32 15 48 6z" fill="#2e9e4f"/>
+          <path d="M18 20c14 1 24 10 27 24C31 45 20 35 18 20z" fill="#57b96a"/>
+          <path d="M78 22c-2 15-13 24-27 23 3-14 13-22 27-23z" fill="#1f7a3d"/>
+          <path d="M34 44h28l-5 38a7 7 0 0 1-14 0z" fill="#f6c90e"/>
+          <path d="M38 58h20M40 70h16" stroke="#e09f00" stroke-width="4" stroke-linecap="round"/>
+          <circle cx="28" cy="66" r="13" fill="#e64533"/>
+          <path d="M22 55c3-4 9-5 13-2-3 4-9 5-13 2z" fill="#2e9e4f"/>
+          <circle cx="24" cy="63" r="2" fill="#fff"/><circle cx="33" cy="63" r="2" fill="#fff"/>
+          <path d="M24 70c3 3 7 3 10 0" stroke="#fff" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+          <path d="M68 52l14 26c1 3-3 6-6 4L58 64z" fill="#f07d1a"/>
+          <path d="M66 50c-2-7 2-13 8-15 1 7-2 13-8 15z" fill="#57b96a"/>
+        </svg>
+      </span>
+      <div>
+        <strong>Quản lý vựa sỉ rau củ</strong>
+        <small id="brandSub">Bán sỉ dễ dàng, nợ nần rõ ràng</small>
+      </div>
+    </div>
+    <nav id="nav" aria-label="Mục chính"></nav>
+    <div class="side-foot">
+      <span id="saveStatus" class="save-status">Đã lưu</span>
+    </div>
+  </aside>
+  <div class="scrim" id="scrim"></div>
+
+  <main class="main">
+    <header class="topbar">
+      <button class="icon-btn burger" id="burger" aria-label="Mở menu">☰</button>
+      <div class="top-title">
+        <h1 id="pageTitle">Tổng quan</h1>
+        <p id="pageSub"></p>
+      </div>
+      <span id="saveStatusTop" class="save-status">Đã lưu</span>
+    </header>
+    <section id="content" class="content"></section>
+  </main>
+</div>
+
+<div class="modal-wrap" id="modalWrap" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-head">
+      <h2 id="modalTitle"></h2>
+      <button class="icon-btn" id="modalClose" aria-label="Đóng">✕</button>
+    </div>
+    <form id="modalForm" novalidate>
+      <div id="formFields" class="form-grid"></div>
+      <div id="formPreview" class="form-preview"></div>
+      <p id="formError" class="form-error" role="alert"></p>
+      <div class="modal-actions">
+        <button type="button" class="btn ghost" id="modalCancel">Huỷ</button>
+        <button type="submit" class="btn primary" id="modalSave">Lưu</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="toast" id="toast" hidden></div>
+
+<script src="config.js"></script>
+<script src="assets/app.js"></script>
+</body>
+</html>
