@@ -117,10 +117,10 @@ const sum = (arr, f) => arr.reduce((s, x) => s + f(x), 0);
 const uniq = (arr) => [...new Set(arr.filter(Boolean))].sort((a, b) => a.localeCompare(b, "vi"));
 
 function setStatus(text, kind) {
-  for (const el of [$("#saveStatus"), $("#saveStatusTop")]) {
-    el.textContent = text;
-    el.className = "save-status" + (kind ? " " + kind : "");
-  }
+  const el = $("#saveStatusTop");
+  if (!el) return;
+  el.textContent = text;
+  el.className = "save-status" + (kind ? " " + kind : "");
 }
 let toastTimer = null;
 function toast(msg) {
@@ -131,13 +131,13 @@ function toast(msg) {
 /* ---------- Tính toán ---------- */
 const saleGoods = (s) => num(s.kgReal) * num(s.price);
 const saleTotal = (s) => saleGoods(s) + num(s.packFee) + num(s.shipFee);
-const saleDebt = (s) => saleTotal(s) - num(s.paid);
+const saleDebt = (s) => Math.round(saleTotal(s) - num(s.paid));
 const buyTotal = (p) => num(p.kgReal) * num(p.price);
-const buyDebt = (p) => buyTotal(p) - num(p.paid);
+const buyDebt = (p) => Math.round(buyTotal(p) - num(p.paid));
 
 function customerDebt(name) {
   const rows = DB.sales.filter((s) => s.customer === name);
-  const total = sum(rows, saleTotal), paid = sum(rows, (s) => num(s.paid)), debt = total - paid;
+  const total = Math.round(sum(rows, saleTotal)), paid = Math.round(sum(rows, (s) => num(s.paid))), debt = total - paid;
   const unpaid = rows.filter((s) => saleDebt(s) > 0).sort((a, b) => a.date.localeCompare(b.date));
   const oldest = unpaid.length ? unpaid[0].date : "";
   const age = oldest ? Math.max(0, daysBetween(oldest, todayISO())) : 0;
@@ -154,10 +154,24 @@ function allCustomers() {
 function debtWarnings() {
   const out = [];
   for (const c of allCustomers()) {
-    if (c.debt > 0 && c.age >= 45) out.push({ level: "red", text: `${c.name} nợ ${money(c.debt)}, quá hạn 45 ngày (nợ cũ nhất ${dmy(c.oldest)}, ${c.age} ngày) — thông báo ngay.` });
-    else if (c.debt > 0 && c.age >= 30) out.push({ level: "orange", text: `${c.name} nợ ${money(c.debt)}, đã ${c.age} ngày — cần nhắc nợ.` });
-    if (c.limit > 0 && c.debt > c.limit) out.push({ level: "red", text: `${c.name} nợ ${money(c.debt)}, vượt hạn mức ${money(c.limit)}.` });
-    else if (c.limit > 0 && c.debt > c.limit * 0.85 && c.debt > 0) out.push({ level: "orange", text: `${c.name} nợ ${money(c.debt)}, sắp chạm hạn mức ${money(c.limit)}.` });
+    if (c.debt <= 0) continue;
+    const reasons = [];
+    let level = "orange";
+    if (c.age >= 45) {
+      level = "red";
+      reasons.push(`quá hạn 45 ngày (nợ cũ nhất ${dmy(c.oldest)}, ${c.age} ngày) — thông báo ngay`);
+    } else if (c.age >= 30) {
+      reasons.push(`đã ${c.age} ngày — cần nhắc nợ`);
+    }
+    if (c.limit > 0 && c.debt > c.limit) {
+      level = "red";
+      reasons.push(`vượt hạn mức ${money(c.debt - c.limit)} (hạn mức ${money(c.limit)})`);
+    } else if (c.limit > 0 && c.debt > c.limit * 0.85) {
+      reasons.push(`sắp chạm hạn mức ${money(c.limit)}`);
+    }
+    if (reasons.length) {
+      out.push({ level, customer: c.name, reasons, text: `${c.name} nợ ${money(c.debt)}: ${reasons.join("; ")}.` });
+    }
   }
   return out;
 }
@@ -177,7 +191,7 @@ function stockRows() {
     const sold = sum(DB.sales.filter((s) => s.product === product), (s) => num(s.kgReal));
     const sp = DB.spoilage.find((h) => h.product === product);
     const damaged = sp ? num(sp.damaged) : 0;
-    const stock = bought - sold - damaged;
+    const stock = Math.round((bought - sold - damaged) * 10) / 10;
     return { id: sp ? sp.id : "", product, bought, sold, damaged, stock, lossPct: bought > 0 ? (damaged / bought) * 100 : 0, note: sp ? sp.note : "" };
   }).filter((r) => r.bought || r.sold || r.damaged);
 }
@@ -307,8 +321,8 @@ const SCHEMAS = {
     title: "đơn bán sỉ",
     fields: [
       { key: "date", label: "Ngày bán", type: "date", required: true },
-      { key: "customer", label: "Khách sỉ", type: "text", required: true, list: customerOptions },
-      { key: "product", label: "Loại rau củ", type: "text", required: true, list: productOptions },
+      { key: "customer", label: "Khách sỉ", type: "text", required: true, list: customerOptions, placeholder: "Ví dụ: Nhà hàng Sen Vàng" },
+      { key: "product", label: "Loại rau củ", type: "text", required: true, list: productOptions, placeholder: "Ví dụ: Cải ngọt" },
       { key: "kgOrder", label: "Kg khách đặt", type: "number", min: 0, step: "0.1" },
       { key: "kgReal", label: "Kg cân thực", type: "number", min: 0, step: "0.1", required: true },
       { key: "price", label: "Giá bán (đ/kg)", type: "number", min: 0, required: true },
@@ -361,10 +375,12 @@ function openForm(collection, record) {
     const listId = f.list ? `list-${collection}-${f.key}` : "";
     const list = f.list ? `<datalist id="${listId}">${f.list().map((o) => `<option value="${esc(o)}">`).join("")}</datalist>` : "";
     return `<div class="field${f.full ? " full" : ""}">
-      <label for="f-${f.key}">${esc(f.label)}${f.required ? " *" : ""}</label>
+      <label for="f-${f.key}">${esc(f.label)}${f.type === "date" ? " (ngày/tháng/năm)" : ""}${f.required ? " *" : ""}</label>
       <input id="f-${f.key}" name="${f.key}" type="${f.type}" value="${esc(val)}"
         ${f.min !== undefined ? `min="${f.min}"` : ""} ${f.step ? `step="${f.step}"` : ""}
+        ${f.placeholder ? `placeholder="${esc(f.placeholder)}"` : ""}
         ${listId ? `list="${listId}"` : ""} ${f.required ? "required" : ""}>
+      ${f.type === "date" ? `<small class="date-hint" data-date-hint="f-${f.key}">Ngày đã chọn: <b>${esc(dmy(val) || "—")}</b> (DD/MM/YYYY)</small>` : ""}
       ${list}
     </div>`;
   }).join("");
@@ -374,7 +390,13 @@ function openForm(collection, record) {
     box.className = "form-preview show";
     box.innerHTML = schema.preview(readForm(collection));
   };
-  wrap.oninput = updatePreview;
+  wrap.oninput = (ev) => {
+    if (ev.target && ev.target.type === "date") {
+      const hint = wrap.querySelector(`[data-date-hint="${ev.target.id}"]`);
+      if (hint) hint.innerHTML = `Ngày đã chọn: <b>${esc(dmy(ev.target.value) || "—")}</b> (DD/MM/YYYY)`;
+    }
+    updatePreview();
+  };
   updatePreview();
   $("#modalWrap").hidden = false;
   const first = wrap.querySelector("input"); if (first) first.focus();
@@ -439,15 +461,24 @@ function go(key) {
 }
 function accentOf(key) { return (SECTIONS.find((s) => s.key === key) || {}).accent || "#2e9e4f"; }
 
-function barChart(rows, accent) {
+function barChart(rows, accent, opts = {}) {
   if (!rows.length) return `<p class="empty">Chưa có dữ liệu.</p>`;
   const max = Math.max(...rows.map((r) => Math.abs(r.value)), 1);
-  return `<div class="chart">` + rows.map((r) => `
+  const diverging = !!opts.diverging;
+  const body = rows.map((r) => {
+    const width = Math.max(1.5, Math.abs(r.value) / max * (diverging ? 50 : 100));
+    const fill = diverging
+      ? `<span class="bar-fill diverging-fill ${r.value < 0 ? "neg left" : "pos right"}" style="width:${width}%;--accent:${r.color || accent}"></span>`
+      : `<span class="bar-fill${r.value < 0 ? " neg" : ""}" style="display:block;width:${width}%;--accent:${r.color || accent}"></span>`;
+    return `
     <div class="bar-row">
       <span class="bar-label" title="${esc(r.label)}">${esc(r.label)}</span>
-      <span class="bar-track"><span class="bar-fill${r.value < 0 ? " neg" : ""}" style="display:block;width:${Math.max(2, Math.abs(r.value) / max * 100)}%;--accent:${r.color || accent}"></span></span>
-      <span class="bar-val">${esc(r.text)}</span>
-    </div>`).join("") + `</div>`;
+      <span class="bar-track${diverging ? " diverging" : ""}">${diverging ? `<span class="zero-axis" aria-hidden="true"></span>` : ""}${fill}</span>
+      <span class="bar-val ${r.value < 0 ? "neg" : ""}">${esc(r.text)}</span>
+    </div>`;
+  }).join("");
+  return `<div class="chart">${body}</div>` +
+    (diverging ? `<div class="chart-axis-note"><span>← Lỗ</span><span>0</span><span>Lãi →</span></div>` : "");
 }
 
 function tableHTML(headers, rowsHTML, totalHTML) {
@@ -456,7 +487,11 @@ function tableHTML(headers, rowsHTML, totalHTML) {
     <tbody>${rowsHTML}${totalHTML || ""}</tbody></table></div>`;
 }
 function cells(values) {
-  return values.map((v) => `<td data-label="${esc(v.label)}" class="${v.num ? "num" : ""}${v.wrap ? " wrap" : ""}">${v.html}</td>`).join("");
+  return values.map((v) => {
+    const classes = [v.num ? "num" : "", v.wrap ? "wrap" : "", v.pri ? `pri pri-${v.pri}` : "", v.hideEmpty ? "hide-empty" : ""].filter(Boolean).join(" ");
+    const style = v.pri ? ` style="--mobile-order:${v.pri}"` : "";
+    return `<td data-label="${esc(v.label)}" class="${classes}"${style}>${v.html}</td>`;
+  }).join("");
 }
 function rowActions(collection, id) {
   return `<td class="actions-cell"><div class="actions">
@@ -503,6 +538,7 @@ function viewDashboard() {
   const fig = dayFigures(latest);
   const totalDebt = sum(allCustomers(), (c) => Math.max(0, c.debt));
   const warns = debtWarnings();
+  const negativeStock = stockRows().filter((r) => r.stock < 0);
   const delivery = DB.sales.filter((s) => s.date === latest);
   const profitDates = uniq([...DB.sales.map((s) => s.date), ...DB.dayCosts.map((d) => d.date)]).slice(-7);
   const byCustomer = allCustomers().filter((c) => c.debt > 0).sort((a, b) => b.debt - a.debt)
@@ -516,12 +552,12 @@ function viewDashboard() {
   <div class="grid kpis">
     <div class="card kpi" style="--accent:#2e9e4f"><div class="label">Doanh thu ngày ${dmy(latest)}</div><div class="value">${money(fig.revenue)}</div><div class="hint">${delivery.length} đơn bán trong ngày</div></div>
     <div class="card kpi" style="--accent:#c99300"><div class="label">Lãi ngày ${dmy(latest)}</div><div class="value ${fig.profit < 0 ? "neg" : "pos"}">${money(fig.profit)}</div><div class="hint">Sau tiền nhập và chi phí ngày</div></div>
-    <div class="card kpi" style="--accent:#d64533"><div class="label">Tổng khách còn nợ</div><div class="value">${money(totalDebt)}</div><div class="hint">${warns.length} cảnh báo công nợ</div></div>
+    <div class="card kpi" style="--accent:#d64533"><div class="label">Tổng khách còn nợ</div><div class="value">${money(totalDebt)}</div><div class="hint">${warns.length} khách cần chú ý công nợ</div></div>
     <div class="card kpi" style="--accent:#2b6cb0"><div class="label">Đơn giao ngày ${dmy(latest)}</div><div class="value">${delivery.length} đơn</div><div class="hint">${kg(sum(delivery, (s) => num(s.kgReal)))} cân thực</div></div>
   </div>
-  ${warns.length ? `<div class="card" style="margin-top:14px"><h3>⚠ Cảnh báo công nợ</h3><ul class="warn-list">${warns.map((w) => `<li><span class="pill ${w.level}">${w.level === "red" ? "Gấp" : "Nhắc nợ"}</span> ${esc(w.text)}</li>`).join("")}</ul></div>` : ""}
+  ${(warns.length || negativeStock.length) ? `<div class="card" style="margin-top:14px"><h3>⚠ Cần chú ý</h3><ul class="warn-list">${warns.map((w) => `<li><span class="pill ${w.level}">${w.level === "red" ? "Gấp" : "Nhắc nợ"}</span> ${esc(w.text)}</li>`).join("")}${negativeStock.map((r) => `<li><span class="pill red">Tồn âm</span> <b class="neg">${esc(r.product)}: ${kg(r.stock)}</b> — đã bán nhiều hơn lượng nhập, cần kiểm tra lại phiếu nhập/đơn bán.</li>`).join("")}</ul></div>` : ""}
   <div class="grid two" style="margin-top:14px">
-    <div class="card"><h3>Lãi theo ngày</h3>${barChart(profitDates.map((d) => { const f = dayFigures(d); return { label: dmy(d), value: f.profit, text: money(f.profit), color: "#c99300" }; }), "#c99300")}</div>
+    <div class="card"><h3>Lãi theo ngày</h3>${barChart(profitDates.map((d) => { const f = dayFigures(d); return { label: dmy(d), value: f.profit, text: money(f.profit), color: "#c99300" }; }), "#c99300", { diverging: true })}<p class="chart-note">Tiền nhập tính vào ngày mua nên lãi từng ngày có thể dao động mạnh; xem nhiều ngày để đánh giá đúng hơn.</p></div>
     <div class="card"><h3>Khách còn nợ nhiều nhất</h3>${barChart(byCustomer, "#d64533")}</div>
     <div class="card"><h3>Rau củ bán chạy (kg cân thực)</h3>${barChart(topProducts, "#2e9e4f")}</div>
     <div class="card"><h3>Việc hôm nay</h3>
@@ -542,17 +578,17 @@ function viewQuotes() {
     const trend = diff > 0 ? `<span class="pill orange">▲ Tăng</span>` : diff < 0 ? `<span class="pill green">▼ Giảm</span>` : `<span class="pill grey">— Không đổi</span>`;
     return `<tr>${cells([
       { label: "Tuần", html: `${dmy(q.from)} – ${dmy(q.to)}` },
-      { label: "Khách sỉ", html: `<b>${esc(q.customer)}</b>`, wrap: true },
-      { label: "Loại rau củ", html: esc(q.product) },
-      { label: "Giá tuần trước", num: true, html: money(q.prevPrice) },
-      { label: "Giá tuần này", num: true, html: `<b>${money(q.price)}</b>` },
+      { label: "Khách sỉ", html: `<b>${esc(q.customer)}</b>`, wrap: true, pri: 1 },
+      { label: "Loại rau củ", html: esc(q.product), pri: 2 },
+      { label: "Giá tuần trước (đ/kg)", num: true, pri: 5, html: money(q.prevPrice) },
+      { label: "Giá tuần này (đ/kg)", num: true, pri: 3, html: `<b>${money(q.price)}</b>` },
       { label: "Chênh lệch", num: true, html: `<span class="${diff > 0 ? "neg" : diff < 0 ? "pos" : ""}">${diff > 0 ? "+" : ""}${money(diff)} (${pct > 0 ? "+" : ""}${pct.toLocaleString("vi-VN", { maximumFractionDigits: 1 })}%)</span>` },
-      { label: "Xu hướng", html: trend }
+      { label: "Xu hướng", html: trend, pri: 4 }
     ])}${rowActions("quotes", q.id)}</tr>`;
   }).join("");
   return `<div class="note">Báo giá chốt theo tuần cho từng khách. Giá tăng hiện màu cam, giá giảm màu xanh để dễ nhìn khi báo lại cho khách.</div>
     ${toolbarHTML("quotes", "Thêm báo giá", "Tìm khách, loại rau…")}
-    ${tableHTML([{ label: "Tuần" }, { label: "Khách sỉ" }, { label: "Loại rau củ" }, { label: "Giá tuần trước", num: true }, { label: "Giá tuần này", num: true }, { label: "Chênh lệch", num: true }, { label: "Xu hướng" }], body)}`;
+    ${tableHTML([{ label: "Tuần" }, { label: "Khách sỉ" }, { label: "Loại rau củ" }, { label: "Giá tuần trước (đ/kg)", num: true }, { label: "Giá tuần này (đ/kg)", num: true }, { label: "Chênh lệch", num: true }, { label: "Xu hướng" }], body)}`;
 }
 
 /* Nhập hàng */
@@ -560,14 +596,14 @@ function viewPurchases() {
   const rows = DB.purchases.filter(matchSearch).sort((a, b) => b.date.localeCompare(a.date));
   const body = rows.map((p) => `<tr>${cells([
     { label: "Ngày", html: dmy(p.date) },
-    { label: "Loại rau củ", html: `<b>${esc(p.product)}</b>` },
-    { label: "Nhà cung cấp", html: esc(p.supplier), wrap: true },
+    { label: "Loại rau củ", html: `<b>${esc(p.product)}</b>`, pri: 1 },
+    { label: "Nhà cung cấp", html: esc(p.supplier), wrap: true, pri: 2 },
     { label: "Kg đặt", num: true, html: kg(p.kgOrder) },
-    { label: "Kg nhận thực", num: true, html: kg(p.kgReal) },
+    { label: "Kg nhận thực", num: true, pri: 5, html: kg(p.kgReal) },
     { label: "Giá vốn/kg", num: true, html: money(p.price) },
-    { label: "Thành tiền", num: true, html: `<b>${money(buyTotal(p))}</b>` },
+    { label: "Thành tiền", num: true, pri: 3, html: `<b>${money(buyTotal(p))}</b>` },
     { label: "Đã trả", num: true, html: money(p.paid) },
-    { label: "Còn nợ NCC", num: true, html: buyDebt(p) > 0 ? `<span class="debt">${money(buyDebt(p))}</span>` : money(0) }
+    { label: "Còn nợ NCC", num: true, pri: 4, html: buyDebt(p) > 0 ? `<span class="debt">${money(buyDebt(p))}</span>` : `<span class="pill green">Đã trả đủ</span>` }
   ])}${rowActions("purchases", p.id)}</tr>`).join("");
   const total = rows.length ? `<tr class="total-row">${cells([
     { label: "Tổng", html: "Tổng" }, { label: "", html: "" }, { label: "", html: "" },
@@ -591,16 +627,16 @@ function viewSales() {
     const cust = limits[s.customer];
     const over = cust && cust.limit > 0 && cust.debt > cust.limit;
     return `<tr>${cells([
-      { label: "Ngày", html: dmy(s.date) },
-      { label: "Khách sỉ", html: `<b>${esc(s.customer)}</b>`, wrap: true },
-      { label: "Loại rau củ", html: esc(s.product) },
+      { label: "Ngày", html: dmy(s.date), pri: 6 },
+      { label: "Khách sỉ", html: `<b>${esc(s.customer)}</b>`, wrap: true, pri: 1 },
+      { label: "Loại rau củ", html: esc(s.product), pri: 2 },
       { label: "Kg đặt", num: true, html: kg(s.kgOrder) },
-      { label: "Kg cân thực", num: true, html: kg(s.kgReal) },
+      { label: "Kg cân thực", num: true, pri: 5, html: kg(s.kgReal) },
       { label: "Giá/kg", num: true, html: money(s.price) },
       { label: "Bao bì + VC", num: true, html: money(num(s.packFee) + num(s.shipFee)) },
-      { label: "Tổng phải thu", num: true, html: `<b>${money(saleTotal(s))}</b>` },
+      { label: "Tổng phải thu", num: true, pri: 4, html: `<b>${money(saleTotal(s))}</b>` },
       { label: "Đã thu", num: true, html: money(s.paid) },
-      { label: "Còn nợ", num: true, html: debt > 0 ? `<span class="debt${over ? " over" : ""}">${money(debt)}</span>` : `<span class="pill green">Đã trả đủ</span>` }
+      { label: "Còn nợ", num: true, pri: 3, html: debt > 0 ? `<span class="debt${over ? " over" : ""}">${money(debt)}</span>` : `<span class="pill green">Đã trả đủ</span>` }
     ])}${rowActions("sales", s.id)}</tr>`;
   }).join("");
   const total = rows.length ? `<tr class="total-row">${cells([
@@ -637,16 +673,17 @@ function viewDelivery() {
     { label: "Kg cân thực", num: true, html: kg(v.kgReal) }
   ])}<td class="actions-cell"></td></tr>`).join("");
   const orders = rows.map((s) => `<tr>${cells([
-    { label: "Khách sỉ", html: `<b>${esc(s.customer)}</b>`, wrap: true },
-    { label: "Loại rau củ", html: esc(s.product) },
+    { label: "Khách sỉ", html: `<b>${esc(s.customer)}</b>`, wrap: true, pri: 1 },
+    { label: "Loại rau củ", html: esc(s.product), pri: 2 },
     { label: "Kg đặt", num: true, html: kg(s.kgOrder) },
-    { label: "Kg cân thực", num: true, html: kg(s.kgReal) },
-    { label: "Tổng phải thu", num: true, html: money(saleTotal(s)) },
-    { label: "Còn nợ", num: true, html: saleDebt(s) > 0 ? `<span class="debt">${money(saleDebt(s))}</span>` : money(0) }
+    { label: "Kg cân thực", num: true, pri: 5, html: kg(s.kgReal) },
+    { label: "Tổng phải thu", num: true, pri: 4, html: money(saleTotal(s)) },
+    { label: "Còn nợ", num: true, pri: 3, html: saleDebt(s) > 0 ? `<span class="debt">${money(saleDebt(s))}</span>` : `<span class="pill green">Đã trả đủ</span>` }
   ])}${rowActions("sales", s.id)}</tr>`).join("");
   return `<div class="toolbar">
-      <label for="deliveryDate"><b>Ngày giao</b></label>
+      <label for="deliveryDate"><b>Ngày giao (ngày/tháng/năm)</b></label>
       <input type="date" id="deliveryDate" value="${esc(deliveryDate)}">
+      <span class="date-display">Đang xem: <b>${dmy(deliveryDate)}</b></span>
       <button class="btn ghost" id="deliveryToday">Hôm nay</button>
       <span class="pill green">${rows.length} đơn · ${kg(sum(rows, (s) => num(s.kgReal)))} cân thực</span>
     </div>
@@ -670,14 +707,14 @@ function viewDebt() {
     const actions = c.id ? rowActions("customers", c.id)
       : `<td class="actions-cell"><div class="actions"><button class="btn small edit" data-add="customers">Đặt hạn mức</button></div></td>`;
     return `<tr>${cells([
-      { label: "Khách sỉ", html: `<b>${esc(c.name)}</b>`, wrap: true },
+      { label: "Khách sỉ", html: `<b>${esc(c.name)}</b>`, wrap: true, pri: 1 },
       { label: "Hạn mức nợ", num: true, html: c.limit ? money(c.limit) : "—" },
       { label: "Tổng phải thu", num: true, html: money(c.total) },
       { label: "Đã thu", num: true, html: money(c.paid) },
-      { label: "Còn nợ", num: true, html: c.debt > 0 ? `<span class="debt${c.limit && c.debt > c.limit ? " over" : ""}">${money(c.debt)}</span>` : money(0) },
-      { label: "Còn được nợ thêm", num: true, html: c.limit ? money(Math.max(0, c.limit - c.debt)) : "—" },
-      { label: "Nợ cũ nhất", html: c.oldest ? `${dmy(c.oldest)} (${c.age} ngày)` : "—" },
-      { label: "Cảnh báo", html: warn }
+      { label: "Còn nợ", num: true, pri: 2, html: c.debt > 0 ? `<span class="debt${c.limit && c.debt > c.limit ? " over" : ""}">${money(c.debt)}</span>` : `<span class="pill green">Không còn nợ</span>` },
+      { label: "Còn được nợ thêm", num: true, pri: 4, html: !c.limit ? "—" : c.debt > c.limit ? `<span class="neg">Vượt hạn mức ${money(c.debt - c.limit)}</span>` : money(Math.max(0, c.limit - c.debt)) },
+      { label: "Nợ cũ nhất", pri: 5, html: c.debt > 0 && c.oldest ? `${dmy(c.oldest)} (${c.age} ngày)` : "—" },
+      { label: "Cảnh báo", html: warn, pri: 3 }
     ])}${actions}</tr>`;
   }).join("");
   const totalDebt = sum(customers, (c) => Math.max(0, c.debt));
@@ -697,15 +734,15 @@ function viewStock() {
     const actions = r.id ? rowActions("spoilage", r.id)
       : `<td class="actions-cell"><div class="actions"><button class="btn small edit" data-add="spoilage">Ghi hao hụt</button></div></td>`;
     return `<tr>${cells([
-      { label: "Loại rau củ", html: `<b>${esc(r.product)}</b>` },
+      { label: "Loại rau củ", html: `<b>${esc(r.product)}</b>`, pri: 1 },
       { label: "Tổng nhập", num: true, html: kg(r.bought) },
       { label: "Tổng bán", num: true, html: kg(r.sold) },
-      { label: "Kg hỏng/héo", num: true, html: kg(r.damaged) },
-      { label: "Tồn ước tính", num: true, html: `<b class="${r.stock < 0 ? "neg" : ""}">${kg(r.stock)}</b>` },
+      { label: "Kg hỏng/héo", num: true, pri: 3, html: kg(r.damaged) },
+      { label: "Tồn ước tính", num: true, pri: 2, html: r.stock < 0 ? `<span class="neg">${kg(r.stock)}</span> <span class="pill red">Tồn âm — bán nhiều hơn nhập</span>` : `<b>${kg(r.stock)}</b>` },
       { label: "Hao hụt", num: true, html: r.lossPct.toLocaleString("vi-VN", { maximumFractionDigits: 1 }) + "%" }
     ])}${actions}</tr>`;
   }).join("");
-  return `<div class="note">Tồn ước tính = tổng nhập − tổng bán − kg hỏng/héo. Cuối ngày hàng nào hỏng, héo thì ghi vào đây để biết hao hụt thật.</div>
+  return `<div class="note">Tồn ước tính = tổng nhập − tổng bán − kg hỏng/héo. Cuối ngày hàng nào hỏng, héo thì ghi vào đây để biết hao hụt thật. <b>Tồn âm (màu đỏ)</b> nghĩa là lượng bán đang nhiều hơn lượng nhập đã ghi, cần kiểm tra lại phiếu nhập hoặc đơn bán. Tỷ lệ hao hụt là kg hỏng/héo chia cho tổng kg nhập.</div>
     ${toolbarHTML("spoilage", "Ghi hao hụt", "Tìm loại rau…")}
     ${tableHTML([{ label: "Loại rau củ" }, { label: "Tổng nhập", num: true }, { label: "Tổng bán", num: true }, { label: "Kg hỏng/héo", num: true }, { label: "Tồn ước tính", num: true }, { label: "Hao hụt", num: true }], body)}
     <div class="card" style="margin-top:14px"><h3>Hao hụt theo loại (kg)</h3>
@@ -723,37 +760,37 @@ function viewProfit() {
     const actions = cost ? rowActions("dayCosts", cost.id)
       : `<td class="actions-cell"><div class="actions"><button class="btn small edit" data-add="dayCosts">Nhập chi phí</button></div></td>`;
     return `<tr>${cells([
-      { label: "Ngày", html: `<b>${dmy(date)}</b>` },
-      { label: "Doanh thu", num: true, html: money(f.revenue) },
+      { label: "Ngày", html: `<b>${dmy(date)}</b>`, pri: 1 },
+      { label: "Doanh thu", num: true, pri: 3, html: money(f.revenue) },
       { label: "Tiền nhập", num: true, html: money(f.importCost) },
       { label: "Bao bì", num: true, html: money(f.pack) },
       { label: "Vận chuyển", num: true, html: money(f.ship) },
       { label: "Nhân viên", num: true, html: money(f.staff) },
       { label: "Bốc xếp & phí chợ", num: true, html: money(f.other) },
       { label: "Tổng chi phí", num: true, html: money(f.costs) },
-      { label: "Lãi ngày", num: true, html: `<b class="${f.profit < 0 ? "neg" : "pos"}">${money(f.profit)}</b>` }
+      { label: "Lãi ngày", num: true, pri: 2, html: `<b class="${f.profit < 0 ? "neg" : "pos"}">${money(f.profit)}</b>` }
     ])}${actions}</tr>`;
   }).join("");
   const chartRows = [...dates].sort().slice(-7).map((d) => { const f = dayFigures(d); return { label: dmy(d), value: f.profit, text: money(f.profit), color: "#c99300" }; });
-  return `<div class="note">Lãi ngày = doanh thu bán sỉ − tiền nhập hàng − bao bì, vận chuyển, nhân viên thuê theo ngày, bốc xếp và phí chợ. Nhớ nhập chi phí mỗi ngày thì số lãi mới đúng.</div>
+  return `<div class="note">Lãi ngày = doanh thu bán sỉ − tiền nhập hàng − bao bì, vận chuyển, nhân viên thuê theo ngày, bốc xếp và phí chợ. <b>Tiền nhập tính vào ngày mua</b> nên ngày nhập nhiều hàng lãi có thể âm, ngày sau bán tiếp lại lãi cao; hãy xem nhiều ngày liên tiếp. Nhớ nhập chi phí mỗi ngày thì số lãi mới đúng.</div>
     ${toolbarHTML("dayCosts", "Nhập chi phí ngày", "Tìm theo ngày…")}
     ${tableHTML([{ label: "Ngày" }, { label: "Doanh thu", num: true }, { label: "Tiền nhập", num: true }, { label: "Bao bì", num: true }, { label: "Vận chuyển", num: true }, { label: "Nhân viên", num: true }, { label: "Bốc xếp & phí chợ", num: true }, { label: "Tổng chi phí", num: true }, { label: "Lãi ngày", num: true }], body)}
-    <div class="card" style="margin-top:14px"><h3>Lãi 7 ngày gần nhất</h3>${barChart(chartRows, "#c99300")}</div>`;
+    <div class="card" style="margin-top:14px"><h3>Lãi 7 ngày gần nhất</h3>${barChart(chartRows, "#c99300", { diverging: true })}<p class="chart-note">Cột sang trái trục 0 là lỗ, sang phải là lãi. Tiền nhập tính vào ngày mua nên lãi từng ngày dao động mạnh.</p></div>`;
 }
 
 /* Danh mục & Giá */
 function viewCatalog() {
   const rows = DB.catalog.filter(matchSearch).sort((a, b) => a.name.localeCompare(b.name, "vi"));
   const body = rows.map((c) => `<tr>${cells([
-    { label: "Loại rau củ", html: `<b>${esc(c.name)}</b>` },
+    { label: "Loại rau củ", html: `<b>${esc(c.name)}</b>`, pri: 1 },
     { label: "Đơn vị", html: esc(c.unit || "kg") },
-    { label: "Giá nhập tham khảo", num: true, html: money(c.importPrice) },
-    { label: "Giá bán tuần này", num: true, html: `<b>${money(c.price)}</b>` },
-    { label: "Giá khách VIP", num: true, html: money(c.vipPrice) },
-    { label: "Ghi chú", html: esc(c.note || ""), wrap: true }
+    { label: "Giá nhập tham khảo (đ/kg)", num: true, pri: 3, html: money(c.importPrice) },
+    { label: "Giá bán tuần này (đ/kg)", num: true, pri: 2, html: `<b>${money(c.price)}</b>` },
+    { label: "Giá khách VIP (đ/kg)", num: true, pri: 4, html: money(c.vipPrice) },
+    { label: "Ghi chú", html: esc(c.note || ""), wrap: true, hideEmpty: !c.note }
   ])}${rowActions("catalog", c.id)}</tr>`).join("");
   return `${toolbarHTML("catalog", "Thêm loại rau củ", "Tìm loại rau…")}
-    ${tableHTML([{ label: "Loại rau củ" }, { label: "Đơn vị" }, { label: "Giá nhập tham khảo", num: true }, { label: "Giá bán tuần này", num: true }, { label: "Giá khách VIP", num: true }, { label: "Ghi chú" }], body)}`;
+    ${tableHTML([{ label: "Loại rau củ" }, { label: "Đơn vị" }, { label: "Giá nhập tham khảo (đ/kg)", num: true }, { label: "Giá bán tuần này (đ/kg)", num: true }, { label: "Giá khách VIP (đ/kg)", num: true }, { label: "Ghi chú" }], body)}`;
 }
 
 /* Hướng dẫn */
