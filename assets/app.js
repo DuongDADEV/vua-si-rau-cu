@@ -5,6 +5,7 @@
 const CFG = window.APP_CONFIG || { GAS_URL: "", APP_TOKEN: "" };
 const DEMO = !CFG.GAS_URL;
 const LS_KEY = "vua-si-rau-cu.v1";
+const LS_CACHE_KEY = "vua-si-rau-cu.cache.v1"; /* dữ liệu thật lần tải thành công gần nhất */
 
 /* ---------- Dữ liệu mẫu (chế độ demo) ---------- */
 function seed() {
@@ -138,16 +139,26 @@ const uniq = (arr) => [...new Set(arr.filter(Boolean))].sort((a, b) => a.localeC
 
 /* Không hiện trạng thái "Đã lưu" thường trực; chỉ khi lỗi mới hiện nút thử lại. */
 let retryAction = null;
+function setRefreshing(on) {
+  const el = $("#refreshStatus");
+  if (el) el.hidden = !on;
+}
 function setStatus(text, kind, retry) {
   const btn = $("#saveRetry");
   if (!btn) return;
   if (kind === "error") {
+    setRefreshing(false);
     retryAction = typeof retry === "function" ? retry : null;
     btn.textContent = "⚠ " + text.charAt(0).toUpperCase() + text.slice(1);
     btn.hidden = false;
+  } else if (kind === "busy") {
+    retryAction = null;
+    btn.hidden = true;
+    setRefreshing(true);
   } else {
     retryAction = null;
     btn.hidden = true;
+    setRefreshing(false);
   }
 }
 let toastTimer = null;
@@ -281,8 +292,33 @@ function stockRows() {
 }
 
 /* ---------- Lưu trữ ---------- */
+function readCache() {
+  try {
+    const raw = localStorage.getItem(LS_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    const data = parsed && parsed.data ? parsed.data : parsed;
+    if (!data || typeof data !== "object") return null;
+    const db = normalize(data);
+    /* Cache rỗng hoàn toàn coi như không có, tránh hiện giao diện trống thay skeleton */
+    const total = Object.values(db).reduce((n, rows) => n + rows.length, 0);
+    return total > 0 ? db : null;
+  } catch (e) { return null; }
+}
+function writeCache() {
+  if (DEMO || !DB) return;
+  try { localStorage.setItem(LS_CACHE_KEY, JSON.stringify({ savedAt: Date.now(), data: DB })); } catch (e) { /* bỏ qua */ }
+}
+async function fetchFresh() {
+  const res = await fetch(CFG.GAS_URL + "?action=list&token=" + encodeURIComponent(CFG.APP_TOKEN || ""));
+  const data = await res.json();
+  if (!data.ok) throw new Error(data.error || "Không đọc được dữ liệu");
+  DB = normalize(data.data);
+  writeCache();
+}
+/* Tải dữ liệu: có cache thì hiện ngay dữ liệu lần trước rồi cập nhật nền;
+   không cache thì giữ skeleton trong lúc chờ Apps Script (không hiện dữ liệu mẫu). */
 async function loadData() {
-  setStatus("Đang tải dữ liệu…", "busy");
   if (DEMO) {
     try {
       const raw = localStorage.getItem(LS_KEY);
@@ -292,11 +328,19 @@ async function loadData() {
     setStatus("Đã lưu");
     return;
   }
-  const res = await fetch(CFG.GAS_URL + "?action=list&token=" + encodeURIComponent(CFG.APP_TOKEN || ""));
-  const data = await res.json();
-  if (!data.ok) throw new Error(data.error || "Không đọc được dữ liệu");
-  DB = normalize(data.data);
-  setStatus("Đã lưu");
+  const cached = !DB ? readCache() : null;
+  if (cached) {
+    DB = cached;
+    render();
+  }
+  setStatus("Đang cập nhật…", "busy");
+  try {
+    await fetchFresh();
+    setStatus("Đã lưu");
+  } catch (e) {
+    setRefreshing(false);
+    throw e;
+  }
 }
 /* Google Sheet có thể trả ngày dạng số serial Excel/Sheets (ví dụ "46364")
    thay vì chuỗi ISO, tuỳ cách ô ngày được nhập/định dạng trong Sheet.
@@ -397,6 +441,7 @@ async function saveRecord(collection, record, isNew) {
     } else {
       const data = await gasPost({ action: isNew ? "append" : "update", collection, record });
       DB = normalize(data.data);
+      writeCache();
     }
     setStatus("Đã lưu");
     toast("Đã lưu xong.");
@@ -415,6 +460,7 @@ async function deleteRecord(collection, record) {
     } else {
       const data = await gasPost({ action: "delete", collection, record });
       DB = normalize(data.data);
+      writeCache();
     }
     setStatus("Đã lưu");
     toast("Đã xoá.");
@@ -600,7 +646,7 @@ async function confirmDelete(collection, id) {
 
 /* ---------- Hiển thị ---------- */
 function renderNav() {
-  const warnCount = debtWarnings().length;
+  const warnCount = DB ? debtWarnings().length : 0;
   $("#nav").innerHTML = SECTIONS.map((s) => `
     <button class="nav-item${section === s.key ? " active" : ""}" data-section="${s.key}" style="--accent:${s.accent}">
       ${sectionIcon(s.key)}<span>${esc(s.label)}</span>
@@ -1474,6 +1520,8 @@ function render() {
   renderNav();
   const content = $("#content");
   content.dataset.section = section;
+  if (!DB) return; /* giữ skeleton tĩnh trong lúc chờ dữ liệu thật */
+  content.removeAttribute("aria-busy");
   content.innerHTML = VIEWS[section]();
   bindRowActions(content);
   bindChartTips(content);
@@ -1505,12 +1553,15 @@ $("#modalForm").addEventListener("submit", submitForm);
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeForm(); });
 
 (async function init() {
+  render(); /* khung giao diện + menu hiện ngay, skeleton/cache trong vùng nội dung */
   try {
     await loadData();
   } catch (e) {
-    DB = normalize(null);
+    if (!DB) DB = normalize(null);
     setStatus("Chưa tải được dữ liệu — Thử lại", "error", async () => { await loadData(); render(); });
-    toast("Chưa tải được dữ liệu: " + e.message);
+    toast(DB && Object.values(DB).some((rows) => rows.length)
+      ? "Chưa cập nhật được dữ liệu mới, đang hiện dữ liệu lần trước."
+      : "Chưa tải được dữ liệu: " + e.message);
   }
   render();
   /* Tự làm mới khi quay lại tab (chỉ khi đã nối dữ liệu thật) */
@@ -1519,7 +1570,7 @@ document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeForm(
     document.addEventListener("visibilitychange", async () => {
       if (document.visibilityState !== "visible" || Date.now() - lastLoad < 60000 || editing) return;
       lastLoad = Date.now();
-      try { await loadData(); render(); } catch (e) { setStatus("Chưa tải được dữ liệu — Thử lại", "error", async () => { await loadData(); render(); }); }
+      try { await loadData(); render(); } catch (e) { setStatus("Chưa cập nhật được — Thử lại", "error", async () => { await loadData(); render(); }); }
     });
   }
 })();

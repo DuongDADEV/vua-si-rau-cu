@@ -9,6 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>html{background:#07130d}body{margin:0;background:#07130d;color:#f2f7ee;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}.layout{display:flex;min-height:100vh}.sidebar{width:252px;flex:0 0 252px;background:#081a0f}.main{flex:1;min-width:0}@media(max-width:760px){.sidebar{position:fixed;left:0;top:0;transform:translateX(-105%)}}</style>
 <link rel="stylesheet" href="assets/app.css">
 </head>
 <body>
@@ -112,9 +113,17 @@
         <h1 id="pageTitle">Tổng quan</h1>
         <p id="pageSub"></p>
       </div>
+      <span id="refreshStatus" class="refresh-status" role="status" aria-live="polite" hidden><span class="refresh-dot" aria-hidden="true"></span>Đang cập nhật…</span>
       <button type="button" id="saveRetry" class="save-retry" hidden>⚠ Chưa lưu được — Thử lại</button>
     </header>
-    <section id="content" class="content"></section>
+    <section id="content" class="content" aria-busy="true">
+      <div class="loading-shell" role="status" aria-label="Đang tải dữ liệu">
+        <div class="loading-head"><span class="loading-pulse" aria-hidden="true"></span><span>Đang tải dữ liệu…</span></div>
+        <div class="grid kpis skeleton-kpis" aria-hidden="true"><div class="skeleton-card"></div><div class="skeleton-card"></div><div class="skeleton-card"></div><div class="skeleton-card"></div></div>
+        <div class="skeleton-card skeleton-wide" aria-hidden="true"></div>
+        <div class="grid two" aria-hidden="true"><div class="skeleton-card skeleton-chart"></div><div class="skeleton-card skeleton-chart"></div></div>
+      </div>
+    </section>
   </main>
 </div>
 
