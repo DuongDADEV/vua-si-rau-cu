@@ -386,3 +386,28 @@ tr:last-child td{border-bottom:0}
   .guide-section-grid{grid-template-columns:1fr}
   .guide-section-card{padding:14px}
 }
+
+/* Biểu đồ nửa chiều ngang + thẻ việc cần làm tiếp theo lấp khoảng trống bên phải */
+.chart-next-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px;align-items:stretch}
+.chart-next-grid .chart-card-half{width:100%}
+.next-actions{display:flex;flex-direction:column}
+.next-summary{margin:0 0 12px;color:var(--muted);font-size:14px}
+.next-summary b{color:#fff}
+.next-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:11px}
+.next-item{display:flex;gap:10px;align-items:flex-start;font-size:14.5px;line-height:1.5;color:#dcebdd}
+.next-item b{color:#fff}
+.next-dot{flex:0 0 10px;width:10px;height:10px;border-radius:50%;margin-top:6px;background:var(--muted)}
+.next-item.red .next-dot{background:#e64533;box-shadow:0 0 0 3px rgba(230,69,51,.18)}
+.next-item.orange .next-dot{background:#ff9f43;box-shadow:0 0 0 3px rgba(255,159,67,.16)}
+.next-item.blue .next-dot{background:#5aa9e6;box-shadow:0 0 0 3px rgba(90,169,230,.16)}
+.next-item.green .next-dot{background:#35c759;box-shadow:0 0 0 3px rgba(53,199,89,.16)}
+.next-btn{margin-top:auto;align-self:flex-start;padding-top:8px}
+.next-actions .next-btn{margin-top:16px}
+#debtTable{scroll-margin-top:84px}
+@media(max-width:900px){
+  .chart-next-grid{grid-template-columns:1fr}
+}
+@media(max-width:760px){
+  .next-item{font-size:14px}
+  #debtTable{scroll-margin-top:70px}
+}

@@ -757,6 +757,10 @@ function bindRowActions(root) {
   }));
   root.querySelectorAll("[data-add]").forEach((b) => b.addEventListener("click", () => openForm(b.dataset.add, null)));
   root.querySelectorAll("[data-go]").forEach((b) => b.addEventListener("click", () => go(b.dataset.go)));
+  root.querySelectorAll("[data-scroll]").forEach((b) => b.addEventListener("click", () => {
+    const el = document.getElementById(b.dataset.scroll);
+    if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+  }));
 }
 function toolbarHTML(collection, addLabel, placeholder) {
   return `<div class="toolbar">
@@ -944,6 +948,97 @@ function viewDelivery() {
     </div>`;
 }
 
+
+/* Thẻ "Việc cần làm tiếp theo" cạnh biểu đồ nửa chiều ngang: chốt việc từ dữ liệu thật */
+function nextActionsCard(title, summaryHTML, itemsHTML, buttonHTML = "") {
+  return `<div class="card next-actions"><h3>${esc(title)}</h3>
+    <p class="next-summary">${summaryHTML}</p>
+    <ul class="next-list">${itemsHTML}</ul>
+    ${buttonHTML}</div>`;
+}
+const nextItem = (level, name, text) =>
+  `<li class="next-item ${level}"><span class="next-dot" aria-hidden="true"></span><span><b>${esc(name)}:</b> ${text}</span></li>`;
+
+function debtNextActionsHTML() {
+  const customers = allCustomers().filter((c) => c.debt > 0);
+  const totalDebt = sum(customers, (c) => c.debt);
+  const scored = customers.map((c) => {
+    const over = c.limit > 0 && c.debt > c.limit;
+    const near = !over && c.limit > 0 && c.debt > c.limit * 0.85;
+    const score = (over ? 100 : 0) + (c.age >= 45 ? 90 : c.age >= 30 ? 70 : 0) + (near ? 50 : 0);
+    return { ...c, over, near, score };
+  }).sort((a, b) => b.score - a.score || b.debt - a.debt);
+  const needRemind = scored.filter((c) => c.score > 0);
+  let items;
+  if (needRemind.length) {
+    items = needRemind.slice(0, 4).map((c) => {
+      if (c.over) return nextItem("red", c.name,
+        `nợ ${money(c.debt)}, vượt hạn mức ${money(c.debt - c.limit)}${c.age >= 30 ? `, nợ cũ ${c.age} ngày` : ""} — nhắc trả ngay, chưa giao thêm.`);
+      if (c.age >= 45) return nextItem("red", c.name,
+        `nợ ${money(c.debt)}, quá hạn ${c.age} ngày — thông báo ngay.`);
+      if (c.age >= 30) return nextItem("orange", c.name,
+        `nợ ${money(c.debt)}, đã ${c.age} ngày${c.near ? ", sắp chạm hạn mức" : ""} — nhắc nợ.`);
+      return nextItem("orange", c.name,
+        `nợ ${money(c.debt)} / hạn mức ${money(c.limit)} — sắp chạm hạn mức, cân nhắc trước khi giao thêm.`);
+    }).join("");
+    const shown = needRemind.slice(0, 4).map((c) => c.name);
+    const nextLargest = [...customers].sort((a, b) => b.debt - a.debt).find((c) => !shown.includes(c.name));
+    if (nextLargest) {
+      items += nextItem("blue", nextLargest.name, `còn nợ ${money(nextLargest.debt)} — theo dõi hạn mức, chưa cần nhắc gấp.`);
+    }
+  } else if (customers.length) {
+    const largest = [...customers].sort((a, b) => b.debt - a.debt)[0];
+    items = nextItem("green", "Chưa có khách quá hạn", "tiếp tục theo dõi hạn mức.")
+      + nextItem("blue", largest.name, `nợ nhiều nhất ${money(largest.debt)} — theo dõi sát.`);
+  } else {
+    items = nextItem("green", "Không còn khách nợ", "tiếp tục theo dõi hạn mức khi bán chịu.");
+  }
+  const summary = `Tổng còn nợ <b>${money(totalDebt)}</b> · <b>${needRemind.length}</b> khách cần nhắc`;
+  const button = `<button class="btn small ghost next-btn" data-scroll="debtTable">Xem bảng công nợ</button>`;
+  return nextActionsCard("Việc cần làm tiếp theo", summary, items, button);
+}
+
+function stockNextActionsHTML(rows) {
+  const all = stockRows();
+  const totalStock = sum(all, (r) => Math.max(0, r.stock));
+  const totalDamaged = sum(all, (r) => r.damaged);
+  const items = [];
+  for (const r of all.filter((r) => r.stock < 0).sort((a, b) => a.stock - b.stock).slice(0, 2)) {
+    items.push(nextItem("red", r.product, `tồn âm ${kg(r.stock)} — kiểm tra lại phiếu nhập hoặc đơn bán.`));
+  }
+  const worst = [...all].filter((r) => r.damaged > 0).sort((a, b) => b.lossPct - a.lossPct)[0];
+  if (worst) items.push(nextItem("orange", worst.product,
+    `hao hụt ${kg(worst.damaged)} (${worst.lossPct.toLocaleString("vi-VN", { maximumFractionDigits: 1 })}% lượng nhập) — ghi hao hụt cuối ngày để số tồn đúng.`));
+  const most = [...all].filter((r) => r.stock > 0).sort((a, b) => b.stock - a.stock)[0];
+  if (most) items.push(nextItem("blue", most.product, `còn tồn nhiều nhất ${kg(most.stock)} — ưu tiên bán trước.`));
+  if (!items.length) items.push(nextItem("green", "Tồn kho ổn", "cuối ngày ghi hàng hỏng/héo nếu có."));
+  const summary = `Tổng tồn <b>${kg(totalStock)}</b> · đã ghi hao hụt <b>${kg(totalDamaged)}</b>`;
+  return nextActionsCard("Việc cần làm tiếp theo", summary, items.slice(0, 4).join(""));
+}
+
+function profitNextActionsHTML() {
+  const dates = uniq([...DB.dayCosts.map((d) => d.date), ...DB.sales.map((s) => s.date)]).sort();
+  const items = [];
+  const missingCost = dates.filter((d) => DB.sales.some((s) => s.date === d) && !DB.dayCosts.some((c) => c.date === d));
+  if (missingCost.length) {
+    items.push(nextItem("orange", "Thiếu chi phí ngày",
+      `${missingCost.length} ngày có bán chưa nhập chi phí (${missingCost.slice(-3).map(dmy).join(", ")}) — nhập bổ sung để lãi đúng.`));
+  }
+  const lossDays = dates.filter((d) => dayFigures(d).profit < 0);
+  if (lossDays.length) {
+    const worst = [...lossDays].sort((a, b) => dayFigures(a).profit - dayFigures(b).profit)[0];
+    items.push(nextItem("red", `Ngày ${dmy(worst)}`, `lỗ ${money(Math.abs(dayFigures(worst).profit))} — xem lại tiền nhập và chi phí ngày này.`));
+  }
+  const months = monthlyFigures();
+  const cur = months[months.length - 1];
+  if (cur) items.push(nextItem(cur.profit < 0 ? "orange" : "green", `Tháng ${cur.label}`,
+    `doanh thu ${money(cur.revenue)}, ${cur.profit < 0 ? "lỗ" : "lãi"} ${money(Math.abs(cur.profit))}.`));
+  if (!items.length) items.push(nextItem("green", "Lãi lỗ ổn", "cuối ngày nhớ nhập chi phí."));
+  const totalProfit = sum(dates, (d) => dayFigures(d).profit);
+  const summary = `Lãi/lỗ cộng dồn <b>${money(totalProfit)}</b> · ${lossDays.length} ngày lỗ`;
+  return nextActionsCard("Việc cần làm tiếp theo", summary, items.slice(0, 4).join(""));
+}
+
 /* Công nợ khách */
 function viewDebt() {
   const customers = allCustomers().filter((c) => matchSearch(c)).sort((a, b) => b.debt - a.debt);
@@ -970,9 +1065,12 @@ function viewDebt() {
   return `<div class="note">Khách nợ từ <b>30 ngày</b> cần nhắc, từ <b>45 ngày</b> là quá hạn. Cảnh báo hiện tại đây khi mở web, chưa tự gửi tin nhắn cho khách.</div>
     ${toolbarHTML("customers", "Thêm khách / hạn mức", "Tìm khách…")}
     <p><b>Tổng khách còn nợ: ${money(totalDebt)}</b></p>
-    ${tableHTML([{ label: "Khách sỉ" }, { label: "Hạn mức nợ", num: true }, { label: "Tổng phải thu", num: true }, { label: "Đã thu", num: true }, { label: "Còn nợ", num: true }, { label: "Còn được nợ thêm", num: true }, { label: "Nợ cũ nhất" }, { label: "Cảnh báo" }], body)}
-    <div class="card chart-card chart-card-half" style="margin-top:14px"><h3>Còn nợ theo khách</h3>
-      ${debtPairChart(allCustomers())}
+    <div id="debtTable">${tableHTML([{ label: "Khách sỉ" }, { label: "Hạn mức nợ", num: true }, { label: "Tổng phải thu", num: true }, { label: "Đã thu", num: true }, { label: "Còn nợ", num: true }, { label: "Còn được nợ thêm", num: true }, { label: "Nợ cũ nhất" }, { label: "Cảnh báo" }], body)}</div>
+    <div class="chart-next-grid">
+      <div class="card chart-card chart-card-half"><h3>Còn nợ theo khách</h3>
+        ${debtPairChart(allCustomers())}
+      </div>
+      ${debtNextActionsHTML()}
     </div>`;
 }
 
@@ -994,8 +1092,11 @@ function viewStock() {
   return `<div class="note">Tồn ước tính = tổng nhập − tổng bán − kg hỏng/héo. Cuối ngày hàng nào hỏng, héo thì ghi vào đây để biết hao hụt thật. <b>Tồn âm (màu đỏ)</b> nghĩa là lượng bán đang nhiều hơn lượng nhập đã ghi, cần kiểm tra lại phiếu nhập hoặc đơn bán. Tỷ lệ hao hụt là kg hỏng/héo chia cho tổng kg nhập.</div>
     ${toolbarHTML("spoilage", "Ghi hao hụt", "Tìm loại rau…")}
     ${tableHTML([{ label: "Loại rau củ" }, { label: "Tổng nhập", num: true }, { label: "Tổng bán", num: true }, { label: "Kg hỏng/héo", num: true }, { label: "Tồn ước tính", num: true }, { label: "Hao hụt", num: true }], body)}
-    <div class="card chart-card chart-card-half" style="margin-top:14px"><h3>Hao hụt theo loại (kg)</h3>
-      ${hBarChart(rows.filter((r) => r.damaged > 0).sort((a, b) => b.damaged - a.damaged).map((r) => ({ label: r.product, value: r.damaged, text: kg(r.damaged), color: "#b5c65c" })), { color: "#b5c65c", ariaLabel: "Biểu đồ hao hụt theo loại rau", fmtTick: (v) => v.toLocaleString("vi-VN", { maximumFractionDigits: 1 }), tip: (r) => `${r.label}\nHao hụt: ${kg(r.value)}` })}
+    <div class="chart-next-grid">
+      <div class="card chart-card chart-card-half"><h3>Hao hụt theo loại (kg)</h3>
+        ${hBarChart(rows.filter((r) => r.damaged > 0).sort((a, b) => b.damaged - a.damaged).map((r) => ({ label: r.product, value: r.damaged, text: kg(r.damaged), color: "#b5c65c" })), { color: "#b5c65c", ariaLabel: "Biểu đồ hao hụt theo loại rau", fmtTick: (v) => v.toLocaleString("vi-VN", { maximumFractionDigits: 1 }), tip: (r) => `${r.label}\nHao hụt: ${kg(r.value)}` })}
+      </div>
+      ${stockNextActionsHTML(rows)}
     </div>`;
 }
 
@@ -1024,7 +1125,10 @@ function viewProfit() {
   return `<div class="note">Lãi ngày = doanh thu bán sỉ − tiền nhập hàng − bao bì, vận chuyển, nhân viên thuê theo ngày, bốc xếp và phí chợ. <b>Tiền nhập tính vào ngày mua</b> nên ngày nhập nhiều hàng lãi có thể âm, ngày sau bán tiếp lại lãi cao; hãy xem nhiều ngày liên tiếp. Nhớ nhập chi phí mỗi ngày thì số lãi mới đúng.</div>
     ${toolbarHTML("dayCosts", "Nhập chi phí ngày", "Tìm theo ngày…")}
     ${tableHTML([{ label: "Ngày" }, { label: "Doanh thu", num: true }, { label: "Tiền nhập", num: true }, { label: "Bao bì", num: true }, { label: "Vận chuyển", num: true }, { label: "Nhân viên", num: true }, { label: "Bốc xếp & phí chợ", num: true }, { label: "Tổng chi phí", num: true }, { label: "Lãi ngày", num: true }], body)}
-    <div class="card chart-card chart-card-half" style="margin-top:14px"><h3>Lãi 7 ngày gần nhất</h3>${profitColumnChart(chartRows)}<p class="chart-note">Cột xanh trên trục 0 là lãi, cột đỏ dưới trục 0 là lỗ. Tiền nhập tính vào ngày mua nên lãi từng ngày dao động mạnh.</p></div>
+    <div class="chart-next-grid">
+      <div class="card chart-card chart-card-half"><h3>Lãi 7 ngày gần nhất</h3>${profitColumnChart(chartRows)}<p class="chart-note">Cột xanh trên trục 0 là lãi, cột đỏ dưới trục 0 là lỗ. Tiền nhập tính vào ngày mua nên lãi từng ngày dao động mạnh.</p></div>
+      ${profitNextActionsHTML()}
+    </div>
     <div class="card" style="margin-top:14px"><h3>Tổng hợp theo tháng</h3>${monthlySummaryHTML(monthlyFigures())}<p class="chart-note">Lãi tháng cộng lãi từng ngày trong tháng; biểu đồ doanh thu theo tháng ở mục Tổng quan.</p></div>`;
 }
 
