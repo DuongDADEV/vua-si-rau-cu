@@ -134,12 +134,18 @@ const uid = () => "r" + Date.now().toString(36) + Math.random().toString(36).sli
 const sum = (arr, f) => arr.reduce((s, x) => s + f(x), 0);
 const uniq = (arr) => [...new Set(arr.filter(Boolean))].sort((a, b) => a.localeCompare(b, "vi"));
 
-function setStatus(text, kind) {
-  for (const id of ["#saveStatusTop", "#saveStatusSide"]) {
-    const el = $(id);
-    if (!el) continue;
-    el.textContent = text;
-    el.className = "save-status" + (kind ? " " + kind : "");
+/* Không hiện trạng thái "Đã lưu" thường trực; chỉ khi lỗi mới hiện nút thử lại. */
+let retryAction = null;
+function setStatus(text, kind, retry) {
+  const btn = $("#saveRetry");
+  if (!btn) return;
+  if (kind === "error") {
+    retryAction = typeof retry === "function" ? retry : null;
+    btn.textContent = "⚠ " + text.charAt(0).toUpperCase() + text.slice(1);
+    btn.hidden = false;
+  } else {
+    retryAction = null;
+    btn.hidden = true;
   }
 }
 let toastTimer = null;
@@ -311,7 +317,7 @@ async function saveRecord(collection, record, isNew) {
     setStatus("Đã lưu");
     toast("Đã lưu xong.");
   } catch (e) {
-    setStatus("Chưa lưu được — thử lại", "error");
+    setStatus("Chưa lưu được — Thử lại", "error", async () => { await saveRecord(collection, record, isNew); closeForm(); render(); });
     toast("Chưa lưu được: " + e.message);
     throw e;
   }
@@ -329,7 +335,7 @@ async function deleteRecord(collection, record) {
     setStatus("Đã lưu");
     toast("Đã xoá.");
   } catch (e) {
-    setStatus("Chưa lưu được — thử lại", "error");
+    setStatus("Chưa lưu được — Thử lại", "error", async () => { await deleteRecord(collection, record); render(); });
     toast("Chưa xoá được: " + e.message);
   }
 }
@@ -1289,6 +1295,11 @@ $("#burger").addEventListener("click", () => {
 $("#scrim").addEventListener("click", () => {
   $("#sidebar").classList.remove("open"); $("#scrim").classList.remove("show");
 });
+$("#saveRetry").addEventListener("click", async () => {
+  if (!retryAction) return;
+  const action = retryAction;
+  try { await action(); } catch (e) { /* setStatus trong action đã hiện lại nút thử lại */ }
+});
 $("#modalClose").addEventListener("click", closeForm);
 $("#modalCancel").addEventListener("click", closeForm);
 $("#modalWrap").addEventListener("click", (e) => { if (e.target === e.currentTarget) closeForm(); });
@@ -1300,10 +1311,9 @@ document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeForm(
     await loadData();
   } catch (e) {
     DB = normalize(null);
-    setStatus("Chưa tải được dữ liệu — thử lại", "error");
+    setStatus("Chưa tải được dữ liệu — Thử lại", "error", async () => { await loadData(); render(); });
     toast("Chưa tải được dữ liệu: " + e.message);
   }
-  if (DEMO) $("#brandSub").textContent = "Bản dùng thử — dữ liệu mẫu";
   render();
   /* Tự làm mới khi quay lại tab (chỉ khi đã nối dữ liệu thật) */
   if (!DEMO) {
@@ -1311,7 +1321,7 @@ document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeForm(
     document.addEventListener("visibilitychange", async () => {
       if (document.visibilityState !== "visible" || Date.now() - lastLoad < 60000 || editing) return;
       lastLoad = Date.now();
-      try { await loadData(); render(); } catch (e) { setStatus("Chưa tải được dữ liệu — thử lại", "error"); }
+      try { await loadData(); render(); } catch (e) { setStatus("Chưa tải được dữ liệu — Thử lại", "error", async () => { await loadData(); render(); }); }
     });
   }
 })();
