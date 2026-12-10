@@ -207,6 +207,46 @@ function dayFigures(date) {
   const costs = pack + ship + staff + other;
   return { revenue, importCost, pack, ship, staff, other, costs, profit: revenue - importCost - costs };
 }
+/* Tổng hợp theo tháng: doanh thu = tổng phải thu Bán sỉ trong tháng;
+   lãi tháng = cộng lãi từng ngày (doanh thu − tiền nhập − chi phí ngày) trong tháng,
+   đúng cách tính của dayFigures/Lãi lỗ theo ngày. */
+const monthKeyOf = (iso) => (/^\d{4}-\d{2}/.test(String(iso || "")) ? String(iso).slice(0, 7) : "");
+const monthIndex = (key) => { const [y, m] = key.split("-").map(Number); return y * 12 + (m - 1); };
+const monthKeyAt = (idx) => Math.floor(idx / 12) + "-" + String(idx % 12 + 1).padStart(2, "0");
+const monthLabel = (key) => { const [y, m] = key.split("-"); return `${m}/${y}`; };
+function monthlyFigures() {
+  const byMonth = new Map();
+  const ensure = (key) => {
+    if (!byMonth.has(key)) byMonth.set(key, { key, label: monthLabel(key), revenue: 0, importCost: 0, costs: 0, profit: 0, orders: 0 });
+    return byMonth.get(key);
+  };
+  for (const s of DB.sales) { const k = monthKeyOf(s.date); if (k) { const r = ensure(k); r.revenue += saleTotal(s); r.orders += 1; } }
+  for (const p of DB.purchases) { const k = monthKeyOf(p.date); if (k) ensure(k).importCost += buyTotal(p); }
+  for (const d of DB.dayCosts) {
+    const k = monthKeyOf(d.date); if (!k) continue;
+    ensure(k).costs += num(d.packCost) + num(d.shipCost) + num(d.staffCount) * num(d.staffWage) + num(d.otherCost);
+  }
+  for (const r of byMonth.values()) r.profit = r.revenue - r.importCost - r.costs;
+  const dataKeys = [...byMonth.keys()].sort();
+  const currentKey = monthKeyOf(todayISO());
+  if (!dataKeys.length) return [ensure(currentKey)];
+  /* Cửa sổ 6 tháng liên tục kết thúc ở tháng mới nhất (dữ liệu hoặc tháng hiện tại),
+     tháng trống trong cửa sổ hiện 0; nếu dữ liệu cũ hơn 6 tháng so với hiện tại
+     thì giữ 6 tháng dữ liệu gần nhất và thêm tháng hiện tại. */
+  const lastData = monthIndex(dataKeys[dataKeys.length - 1]);
+  const current = monthIndex(currentKey);
+  let keys;
+  if (current - lastData <= 5) {
+    const end = Math.max(lastData, current);
+    const start = Math.max(monthIndex(dataKeys[0]), end - 5);
+    keys = [];
+    for (let i = start; i <= end; i++) keys.push(monthKeyAt(i));
+  } else {
+    keys = dataKeys.slice(-6);
+    if (!keys.includes(currentKey)) keys.push(currentKey);
+  }
+  return keys.map((k) => ensure(k));
+}
 function stockRows() {
   const products = uniq([...DB.catalog.map((c) => c.name), ...DB.purchases.map((p) => p.product), ...DB.sales.map((s) => s.product)]);
   return products.map((product) => {
@@ -515,7 +555,7 @@ const fmtAxis = (v) => {
   return String(Math.round(v));
 };
 /* Biểu đồ cột Doanh thu & lãi theo ngày (kiểu bản Muse: cột xanh lá, nhãn trục xám) */
-function columnChart(rows) {
+function columnChart(rows, opts = {}) {
   if (!rows.length) return `<p class="empty">Chưa có dữ liệu.</p>`;
   const W = 560, H = 258, padL = 54, padR = 12, padT = 16, padB = 36;
   const plotW = W - padL - padR, plotH = H - padT - padB;
@@ -536,10 +576,10 @@ function columnChart(rows) {
     const profH = Math.max(2, Math.abs(y(r.profit) - y(0)));
     return `
     <rect class="col-bar" x="${(cx - barW - 2).toFixed(1)}" y="${y(r.revenue).toFixed(1)}" width="${barW.toFixed(1)}" height="${revH.toFixed(1)}" rx="5" fill="#35c759" style="animation-delay:${i * 60}ms"><title>${esc(r.label)} — Doanh thu ${money(r.revenue)}</title></rect>
-    <rect class="col-bar${r.profit < 0 ? " down" : ""}" x="${(cx + 2).toFixed(1)}" y="${profTop.toFixed(1)}" width="${barW.toFixed(1)}" height="${profH.toFixed(1)}" rx="5" fill="${r.profit < 0 ? "#ff6b57" : "#f2b705"}" style="animation-delay:${i * 60 + 40}ms"><title>${esc(r.label)} — Lãi ${money(r.profit)}</title></rect>
+    <rect class="col-bar${r.profit < 0 ? " down" : ""}" x="${(cx + 2).toFixed(1)}" y="${profTop.toFixed(1)}" width="${barW.toFixed(1)}" height="${profH.toFixed(1)}" rx="5" fill="${r.profit < 0 ? "#ff6b57" : "#f2b705"}" style="animation-delay:${i * 60 + 40}ms"><title>${esc(r.label)} — ${r.profit < 0 ? "Lỗ" : "Lãi"} ${money(r.profit)}</title></rect>
     <text class="day-label" x="${cx.toFixed(1)}" y="${H - 12}" text-anchor="middle">${esc(r.shortLabel)}</text>`;
   }).join("");
-  return `<svg class="col-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Biểu đồ doanh thu và lãi theo ngày">
+  return `<svg class="col-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(opts.ariaLabel || "Biểu đồ doanh thu và lãi theo ngày")}">
     ${grid}
     <line class="zero-line" x1="${padL}" y1="${y(0).toFixed(1)}" x2="${W - padR}" y2="${y(0).toFixed(1)}"/>
     ${bars}
@@ -549,6 +589,23 @@ function columnChart(rows) {
     <span><span class="dot-legend" style="background:#f2b705"></span>Lãi</span>
     <span><span class="dot-legend" style="background:#ff6b57"></span>Lỗ</span>
   </div>`;
+}
+/* Biểu đồ + bảng tổng hợp doanh thu/lãi theo tháng */
+function monthlySummaryHTML(months) {
+  const rows = [...months].reverse().map((r) => `
+    <div class="month-row">
+      <span class="month-name">${esc(r.label)}</span>
+      <span class="month-orders">${r.orders} đơn</span>
+      <span class="month-revenue">${money(r.revenue)}</span>
+      <span class="month-profit ${r.profit < 0 ? "neg" : "pos"}">${money(r.profit)}</span>
+    </div>`).join("");
+  return `<div class="month-summary" role="table" aria-label="Tổng hợp doanh thu và lãi theo tháng">
+    <div class="month-row month-head" role="row"><span>Tháng</span><span>Số đơn</span><span>Doanh thu</span><span>Lãi/lỗ</span></div>
+    ${rows}
+  </div>`;
+}
+function monthlyChartCard(months) {
+  return `<div class="card"><h3>Doanh thu theo tháng</h3>${columnChart(months.map((r) => ({ label: r.label, shortLabel: r.label, revenue: r.revenue, profit: r.profit })), { ariaLabel: "Biểu đồ doanh thu và lãi theo tháng" })}${monthlySummaryHTML(months)}<p class="chart-note">Doanh thu tháng là tổng phải thu bán sỉ; lãi tháng cộng lãi từng ngày trong tháng, tiền nhập tính vào ngày mua.</p></div>`;
 }
 
 function tableHTML(headers, rowsHTML, totalHTML) {
@@ -628,6 +685,7 @@ function viewDashboard() {
   ${(warns.length || negativeStock.length) ? `<div class="card" style="margin-top:14px"><h3>Cần chú ý ngay</h3><div class="alert-list">${warns.map((w) => `<div class="alert-row ${w.level}"><span class="alert-icon">⚠</span><span class="alert-text"><b>${esc(w.customer)}:</b> còn nợ ${money(w.debt)}${w.limit ? ` / hạn mức ${money(w.limit)}` : ""}&nbsp;&nbsp;<span class="alert-reason">${esc(w.shortReasons.join(" · "))}</span></span></div>`).join("")}${negativeStock.map((r) => `<div class="alert-row red"><span class="alert-icon">⚠</span><span class="alert-text"><b>${esc(r.product)}:</b> tồn âm ${kg(r.stock)}&nbsp;&nbsp;<span class="alert-reason">Bán nhiều hơn nhập</span></span></div>`).join("")}</div></div>` : ""}
   <div class="grid two" style="margin-top:14px">
     <div class="card"><h3>Doanh thu &amp; lãi theo ngày</h3>${columnChart(profitDates.map((d) => { const f = dayFigures(d); return { label: dmy(d), shortLabel: dmy(d).slice(0, 5), revenue: f.revenue, profit: f.profit }; }))}<p class="chart-note">Tiền nhập tính vào ngày mua nên lãi từng ngày có thể dao động mạnh; xem nhiều ngày để đánh giá đúng hơn.</p></div>
+    ${monthlyChartCard(monthlyFigures())}
     <div class="card"><h3>Khách còn nợ nhiều nhất</h3>${barChart(byCustomer, "#ff6b57")}</div>
     <div class="card"><h3>Rau củ bán chạy (kg cân thực)</h3>${barChart(topProducts, "#35c759")}</div>
     <div class="card"><h3>Việc hôm nay</h3>
@@ -845,7 +903,8 @@ function viewProfit() {
   return `<div class="note">Lãi ngày = doanh thu bán sỉ − tiền nhập hàng − bao bì, vận chuyển, nhân viên thuê theo ngày, bốc xếp và phí chợ. <b>Tiền nhập tính vào ngày mua</b> nên ngày nhập nhiều hàng lãi có thể âm, ngày sau bán tiếp lại lãi cao; hãy xem nhiều ngày liên tiếp. Nhớ nhập chi phí mỗi ngày thì số lãi mới đúng.</div>
     ${toolbarHTML("dayCosts", "Nhập chi phí ngày", "Tìm theo ngày…")}
     ${tableHTML([{ label: "Ngày" }, { label: "Doanh thu", num: true }, { label: "Tiền nhập", num: true }, { label: "Bao bì", num: true }, { label: "Vận chuyển", num: true }, { label: "Nhân viên", num: true }, { label: "Bốc xếp & phí chợ", num: true }, { label: "Tổng chi phí", num: true }, { label: "Lãi ngày", num: true }], body)}
-    <div class="card" style="margin-top:14px"><h3>Lãi 7 ngày gần nhất</h3>${barChart(chartRows, "#f2b705", { diverging: true })}<p class="chart-note">Cột sang trái trục 0 là lỗ, sang phải là lãi. Tiền nhập tính vào ngày mua nên lãi từng ngày dao động mạnh.</p></div>`;
+    <div class="card" style="margin-top:14px"><h3>Lãi 7 ngày gần nhất</h3>${barChart(chartRows, "#f2b705", { diverging: true })}<p class="chart-note">Cột sang trái trục 0 là lỗ, sang phải là lãi. Tiền nhập tính vào ngày mua nên lãi từng ngày dao động mạnh.</p></div>
+    <div class="card" style="margin-top:14px"><h3>Tổng hợp theo tháng</h3>${monthlySummaryHTML(monthlyFigures())}<p class="chart-note">Lãi tháng cộng lãi từng ngày trong tháng; biểu đồ doanh thu theo tháng ở mục Tổng quan.</p></div>`;
 }
 
 /* Danh mục & Giá */

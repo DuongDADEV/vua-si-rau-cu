@@ -170,6 +170,18 @@ tr:last-child td{border-bottom:0}
 @keyframes colGrow{from{transform:scaleY(0)}to{transform:scaleY(1)}}
 .chart-legend{display:flex;gap:16px;flex-wrap:wrap;margin-top:8px;color:var(--muted);font-size:12.5px}
 .chart-legend .dot-legend{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+/* Bảng tổng hợp theo tháng dưới biểu đồ */
+.month-summary{margin-top:12px;border-top:1px solid var(--line)}
+.month-row{display:grid;grid-template-columns:minmax(64px,.8fr) minmax(52px,.6fr) minmax(0,1.2fr) minmax(0,1.2fr);gap:8px;align-items:center;padding:7px 2px;border-bottom:1px solid rgba(255,255,255,.05);font-size:13.5px}
+.month-row:last-child{border-bottom:0}
+.month-head{color:var(--muted);font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.02em}
+.month-row span{min-width:0;overflow-wrap:anywhere}
+.month-name{font-weight:800;color:#fff}
+.month-orders{color:var(--muted);white-space:nowrap}
+.month-revenue,.month-profit{text-align:right;font-weight:700;white-space:nowrap;color:#fff}
+.month-head span:nth-child(3),.month-head span:nth-child(4){text-align:right}
+.month-profit.pos{color:#8fe388}
+.month-profit.neg{color:#ff9d8f}
 
 /* Modal form */
 .modal-wrap{position:fixed;inset:0;background:rgba(2,8,4,.68);backdrop-filter:blur(3px);display:flex;align-items:flex-end;justify-content:center;z-index:50;padding:0}
@@ -300,6 +312,7 @@ tr:last-child td{border-bottom:0}
   .toolbar{gap:7px}
   .bar-row{grid-template-columns:minmax(62px,88px) minmax(0,1fr) auto}
   .chart-axis-note{grid-template-columns:minmax(62px,88px) minmax(0,1fr) auto}
+  .month-row{grid-template-columns:minmax(56px,.8fr) minmax(46px,.55fr) minmax(0,1.15fr) minmax(0,1.15fr);gap:6px;font-size:12.5px}
   td{gap:10px}
   td::before{flex-basis:38%}
   .modal{padding:16px}
