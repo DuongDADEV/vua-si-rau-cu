@@ -345,9 +345,13 @@ tr:last-child td{border-bottom:0}
 @media(prefers-reduced-motion:reduce){
   *,*::before,*::after{animation-duration:.01ms !important;animation-iteration-count:1 !important;transition-duration:.01ms !important}
 }
-/* Tab Hướng dẫn tự có tiêu đề riêng như bản Muse, ẩn tiêu đề topbar trùng lặp */
+/* Tab Hướng dẫn tự có tiêu đề riêng như bản Muse, bỏ hẳn tiêu đề topbar trùng lặp
+   (visibility:hidden vẫn chiếm chiều cao, tạo khoảng trống lớn đầu trang) */
 @media(min-width:761px){
-  .main:has(> .content[data-section="guide"]) .top-title{visibility:hidden}
+  .main:has(> .content[data-section="guide"]) .top-title{display:none}
+  .main:has(> .content[data-section="guide"]) .topbar{padding-top:0;padding-bottom:0;justify-content:flex-end}
+  .main:has(> .content[data-section="guide"]) .content{padding-top:16px}
+  .guide-card{scroll-margin-top:24px}
 }
 
 /* Hướng dẫn mục 3-6 + doanh thu tháng full-width (theo ảnh bản Muse) */
