@@ -1498,7 +1498,7 @@ function viewGuide() {
           ["Khách trả một phần tiền thì ghi ở đâu?", "Mở đơn bán, ghi số tiền khách đã trả vào ô “Đã thu”. Phần còn lại tự thành còn nợ của khách."],
           ["Vì sao lãi ngày chưa đúng?", "Thường do chưa nhập chi phí ngày, hoặc tiền nhập hàng tính vào ngày mua nên ngày nhập nhiều lãi âm, ngày sau bán tiếp lãi cao. Hãy xem nhiều ngày liên tiếp và kiểm tra đã nhập đủ chi phí chưa."],
           ["Xoá nhầm có khôi phục được không?", "Không. Xoá là xoá hẳn dòng đó. Nếu lỡ xoá, hãy nhập lại dòng đó bằng nút Thêm."]
-        ].map(([q, a]) => `<details class="faq-item"><summary>${q}</summary><p>${a}</p></details>`).join("")}
+        ].map(([q, a]) => `<details class="faq-item"><summary><span>${q}</span></summary><p>${a}</p></details>`).join("")}
       </div>
       <p class="guide-footer">Thêm, sửa hay xoá trên web là tự lưu ngay, không cần bấm thêm nút nào.</p>
     </section>
