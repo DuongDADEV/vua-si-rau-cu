@@ -132,6 +132,121 @@ const dmy = (iso) => { if (!iso) return ""; const [y, m, d] = String(iso).slice(
 const todayISO = () => { const t = new Date(); return t.getFullYear() + "-" + String(t.getMonth() + 1).padStart(2, "0") + "-" + String(t.getDate()).padStart(2, "0"); };
 const daysBetween = (a, b) => Math.round((new Date(b + "T00:00:00") - new Date(a + "T00:00:00")) / 86400000);
 const addDaysISO = (iso, n) => { const d = new Date(iso + "T00:00:00"); d.setDate(d.getDate() + n); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
+
+/* Ô ngày tự vẽ theo ngày/tháng/năm (DD/MM/YYYY): ô date gốc của trình duyệt
+   hiện theo ngôn ngữ máy (có máy hiện MM/DD/YYYY) nên không dùng trực tiếp.
+   Giá trị lưu/tính toán vẫn là ISO yyyy-mm-dd như cũ. */
+const parseDMY = (str) => {
+  const m = String(str ?? "").trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (!m) return null;
+  const d = Number(m[1]), mo = Number(m[2]), y = Number(m[3]);
+  if (mo < 1 || mo > 12 || d < 1) return null;
+  const dim = new Date(y, mo, 0).getDate(); /* số ngày thật của tháng, kể cả năm nhuận */
+  if (d > dim) return null;
+  return y + "-" + String(mo).padStart(2, "0") + "-" + String(d).padStart(2, "0");
+};
+const formatDateTyping = (value) => {
+  const digits = String(value ?? "").replace(/\D/g, "").slice(0, 8);
+  if (digits.length <= 2) return digits;
+  if (digits.length <= 4) return digits.slice(0, 2) + "/" + digits.slice(2);
+  return digits.slice(0, 2) + "/" + digits.slice(2, 4) + "/" + digits.slice(4);
+};
+const CAL_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>';
+function dateInputHTML(id, iso, extra = "") {
+  return `<span class="date-field"><input id="${id}" type="text" class="date-input" data-date-input value="${esc(dmy(iso))}" placeholder="dd/mm/yyyy" inputmode="numeric" autocomplete="off" maxlength="10" aria-label="Ngày theo định dạng ngày/tháng/năm" ${extra}><button type="button" class="date-cal-btn" data-date-cal="${id}" aria-label="Mở lịch chọn ngày" title="Chọn ngày trên lịch">${CAL_ICON}</button></span>`;
+}
+/* Lịch chọn ngày tự vẽ (tháng/năm tiếng Việt), dùng chung cho mọi ô ngày */
+let calTarget = null, calYear = 0, calMonth = 0;
+function closeCalendar() { const el = $("#dateCalendar"); if (el) el.hidden = true; calTarget = null; }
+function renderCalendar() {
+  let el = $("#dateCalendar");
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "dateCalendar"; el.className = "date-calendar"; el.hidden = true;
+    document.body.appendChild(el);
+    el.addEventListener("click", (ev) => {
+      const nav = ev.target.closest("[data-cal-nav]");
+      if (nav) {
+        calMonth += Number(nav.dataset.calNav);
+        if (calMonth < 0) { calMonth = 11; calYear--; }
+        if (calMonth > 11) { calMonth = 0; calYear++; }
+        renderCalendar(); return;
+      }
+      const day = ev.target.closest("[data-cal-day]");
+      if (day && calTarget) {
+        const iso = calYear + "-" + String(calMonth + 1).padStart(2, "0") + "-" + String(day.dataset.calDay).padStart(2, "0");
+        calTarget.value = dmy(iso);
+        calTarget.classList.remove("date-invalid");
+        calTarget.removeAttribute("aria-invalid");
+        const target = calTarget;
+        closeCalendar();
+        target.dispatchEvent(new Event("change", { bubbles: true }));
+        target.focus();
+      }
+    });
+    document.addEventListener("click", (ev) => {
+      if (!el.hidden && !el.contains(ev.target) && !ev.target.closest("[data-date-cal]")) closeCalendar();
+    });
+    document.addEventListener("keydown", (ev) => { if (ev.key === "Escape") closeCalendar(); });
+    window.addEventListener("scroll", () => { if (!el.hidden) closeCalendar(); }, true);
+    window.addEventListener("resize", () => { if (!el.hidden) closeCalendar(); });
+  }
+  const first = new Date(calYear, calMonth, 1);
+  const startOffset = (first.getDay() + 6) % 7; /* tuần bắt đầu thứ Hai */
+  const dim = new Date(calYear, calMonth + 1, 0).getDate();
+  const selected = calTarget ? parseDMY(calTarget.value) : null;
+  const today = todayISO();
+  let cells = "";
+  for (let i = 0; i < startOffset; i++) cells += '<span class="cal-blank"></span>';
+  for (let d = 1; d <= dim; d++) {
+    const iso = calYear + "-" + String(calMonth + 1).padStart(2, "0") + "-" + String(d).padStart(2, "0");
+    cells += `<button type="button" class="cal-day${iso === selected ? " selected" : ""}${iso === today ? " today" : ""}" data-cal-day="${d}">${d}</button>`;
+  }
+  el.innerHTML = `<div class="cal-head"><button type="button" class="cal-nav" data-cal-nav="-1" aria-label="Tháng trước">‹</button><b>Tháng ${calMonth + 1}/${calYear}</b><button type="button" class="cal-nav" data-cal-nav="1" aria-label="Tháng sau">›</button></div>
+    <div class="cal-week">${["T2", "T3", "T4", "T5", "T6", "T7", "CN"].map((x) => `<span>${x}</span>`).join("")}</div>
+    <div class="cal-grid">${cells}</div>`;
+  el.hidden = false;
+  if (calTarget) {
+    const r = calTarget.getBoundingClientRect();
+    el.style.top = Math.min(window.innerHeight - el.offsetHeight - 8, r.bottom + 6) + "px";
+    el.style.left = Math.max(8, Math.min(window.innerWidth - el.offsetWidth - 8, r.left)) + "px";
+  }
+}
+function openCalendar(input) {
+  calTarget = input;
+  const iso = parseDMY(input.value) || todayISO();
+  calYear = Number(iso.slice(0, 4)); calMonth = Number(iso.slice(5, 7)) - 1;
+  renderCalendar();
+}
+/* Gắn hành vi cho một ô ngày: tự thêm dấu /, báo lỗi khi ngày không có thật.
+   onValid(iso) được gọi khi rời ô / Enter / chọn trên lịch với ngày hợp lệ. */
+function bindDateInput(input, onValid) {
+  if (!input || input.dataset.dateBound) return;
+  input.dataset.dateBound = "1";
+  input.addEventListener("input", () => {
+    const formatted = formatDateTyping(input.value);
+    if (formatted !== input.value) input.value = formatted;
+    const invalid = input.value.length === 10 && !parseDMY(input.value);
+    input.classList.toggle("date-invalid", invalid);
+    if (invalid) input.setAttribute("aria-invalid", "true"); else input.removeAttribute("aria-invalid");
+  });
+  const commit = () => {
+    const iso = parseDMY(input.value);
+    if (iso) {
+      input.value = dmy(iso);
+      input.classList.remove("date-invalid"); input.removeAttribute("aria-invalid");
+      if (onValid) onValid(iso);
+    } else if (input.value.trim()) {
+      input.classList.add("date-invalid"); input.setAttribute("aria-invalid", "true");
+    }
+  };
+  input.addEventListener("change", commit);
+  input.addEventListener("keydown", (ev) => { if (ev.key === "Enter") { ev.preventDefault(); commit(); input.blur(); } });
+  const btn = document.querySelector(`[data-date-cal="${input.id}"]`);
+  if (btn) btn.addEventListener("click", () => {
+    if (calTarget === input && !$("#dateCalendar")?.hidden) closeCalendar(); else openCalendar(input);
+  });
+}
 const pctText = (part, total) => total > 0 ? (part / total * 100).toLocaleString("vi-VN", { maximumFractionDigits: 1 }) + "%" : "—";
 const uid = () => "r" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const sum = (arr, f) => arr.reduce((s, x) => s + f(x), 0);
@@ -575,13 +690,15 @@ function openForm(collection, record) {
     const val = record ? record[f.key] : (f.def ?? (f.type === "date" ? todayISO() : ""));
     const listId = f.list ? `list-${collection}-${f.key}` : "";
     const list = f.list ? `<datalist id="${listId}">${f.list().map((o) => `<option value="${esc(o)}">`).join("")}</datalist>` : "";
-    return `<div class="field${f.full ? " full" : ""}">
-      <label for="f-${f.key}">${esc(f.label)}${f.type === "date" ? " (ngày/tháng/năm)" : ""}${f.required ? " *" : ""}</label>
-      <input id="f-${f.key}" name="${f.key}" type="${f.type}" value="${esc(val)}"
+    const inputHTML = f.type === "date"
+      ? dateInputHTML("f-" + f.key, val, `name="${f.key}"${f.required ? " required" : ""}`)
+      : `<input id="f-${f.key}" name="${f.key}" type="${f.type}" value="${esc(val)}"
         ${f.min !== undefined ? `min="${f.min}"` : ""} ${f.step ? `step="${f.step}"` : ""}
         ${f.placeholder ? `placeholder="${esc(f.placeholder)}"` : ""}
-        ${listId ? `list="${listId}"` : ""} ${f.required ? "required" : ""}>
-      ${f.type === "date" ? `<small class="date-hint" data-date-hint="f-${f.key}">Ngày đã chọn: <b>${esc(dmy(val) || "—")}</b> (DD/MM/YYYY)</small>` : ""}
+        ${listId ? `list="${listId}"` : ""} ${f.required ? "required" : ""}>`;
+    return `<div class="field${f.full ? " full" : ""}">
+      <label for="f-${f.key}">${esc(f.label)}${f.required ? " *" : ""}</label>
+      ${inputHTML}
       ${list}
     </div>`;
   }).join("");
@@ -591,13 +708,8 @@ function openForm(collection, record) {
     box.className = "form-preview show";
     box.innerHTML = schema.preview(readForm(collection));
   };
-  wrap.oninput = (ev) => {
-    if (ev.target && ev.target.type === "date") {
-      const hint = wrap.querySelector(`[data-date-hint="${ev.target.id}"]`);
-      if (hint) hint.innerHTML = `Ngày đã chọn: <b>${esc(dmy(ev.target.value) || "—")}</b> (DD/MM/YYYY)`;
-    }
-    updatePreview();
-  };
+  wrap.querySelectorAll("[data-date-input]").forEach((el) => bindDateInput(el, updatePreview));
+  wrap.oninput = () => updatePreview();
   updatePreview();
   $("#modalWrap").hidden = false;
   const first = wrap.querySelector("input"); if (first) first.focus();
@@ -606,7 +718,7 @@ function readForm(collection) {
   const out = {};
   for (const f of SCHEMAS[collection].fields) {
     const el = document.getElementById("f-" + f.key);
-    out[f.key] = f.type === "number" ? num(el.value) : el.value.trim();
+    out[f.key] = f.type === "number" ? num(el.value) : f.type === "date" ? (parseDMY(el.value) || "") : el.value.trim();
   }
   return out;
 }
@@ -618,6 +730,13 @@ async function submitForm(ev) {
   const { collection, id, sheetRow } = editing;
   const values = readForm(collection);
   for (const f of SCHEMAS[collection].fields) {
+    if (f.type === "date") {
+      const el = document.getElementById("f-" + f.key);
+      if (el && el.value.trim() && !parseDMY(el.value)) {
+        el.classList.add("date-invalid"); el.setAttribute("aria-invalid", "true"); el.focus();
+        $("#formError").textContent = f.label + " không hợp lệ, nhập theo ngày/tháng/năm (ví dụ 10/12/2026)."; return;
+      }
+    }
     if (f.required && (values[f.key] === "" || values[f.key] === null || values[f.key] === undefined)) {
       $("#formError").textContent = "Vui lòng nhập: " + f.label; return;
     }
@@ -1176,8 +1295,8 @@ function viewDelivery() {
     { label: "Còn nợ", num: true, pri: 3, html: saleDebt(s) > 0 ? `<span class="debt">${money(saleDebt(s))}</span>` : `<span class="pill green">Đã trả đủ</span>` }
   ])}${rowActions("sales", s.id)}</tr>`).join("");
   return `<div class="toolbar">
-      <label for="deliveryDate"><b>Ngày giao (ngày/tháng/năm)</b></label>
-      <input type="date" id="deliveryDate" value="${esc(deliveryDate)}">
+      <label for="deliveryDate"><b>Ngày giao</b></label>
+      ${dateInputHTML("deliveryDate", deliveryDate)}
       <span class="date-display">Đang xem: <b>${dmy(deliveryDate)}</b></span>
       <button class="btn ghost" id="deliveryToday">Hôm nay</button>
       <span class="pill green">${rows.length} đơn · ${kg(sum(rows, (s) => num(s.kgReal)))} cân thực</span>
@@ -1529,7 +1648,7 @@ function render() {
   const quickSale = $("#quickSaleBtn");
   if (quickSale) quickSale.addEventListener("click", () => { go("sales"); openForm("sales", null); });
   const dateInput = $("#deliveryDate");
-  if (dateInput) dateInput.addEventListener("change", () => { deliveryDate = dateInput.value; render(); });
+  if (dateInput) bindDateInput(dateInput, (iso) => { if (iso !== deliveryDate) { deliveryDate = iso; render(); } });
   const todayBtn = $("#deliveryToday");
   if (todayBtn) todayBtn.addEventListener("click", () => { deliveryDate = todayISO(); render(); });
 }
