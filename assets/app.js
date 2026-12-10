@@ -576,7 +576,8 @@ function niceScale(minV, maxV, target = 4) {
   for (let v = best.lo; v <= best.hi + best.step / 2; v += best.step) ticks.push(Math.round(v * 1000) / 1000);
   return { lo: best.lo, hi: best.hi, ticks };
 }
-const tipAttr = (text) => ` data-tip="${esc(text)}" tabindex="0"`;
+/* Chỉ tooltip tối tuỳ chỉnh (data-tip); aria-label cho trình đọc màn hình, không dùng title để tránh tooltip trắng của trình duyệt hiện trùng */
+const tipAttr = (text) => ` data-tip="${esc(text)}" tabindex="0" aria-label="${esc(text.replace(/\n/g, ", "))}"`;
 function legendHTML(items) {
   return `<div class="chart-legend">${items.map((i) => `<span><span class="dot-legend" style="background:${i.color}${i.ring ? `;box-shadow:inset 0 0 0 2px ${i.ring}` : ""}"></span>${esc(i.label)}</span>`).join("")}</div>`;
 }
@@ -620,7 +621,7 @@ function revenueProfitChart(rows, opts = {}) {
     const revenueLabel = "";
     const showDayLabel = rows.length <= 7 || i % 3 === 0 || i === rows.length - 1;
     return `<g class="chart-group">
-    <rect class="chart-hit chart-hover" x="${(padL + groupW * i).toFixed(1)}" y="${padT}" width="${groupW.toFixed(1)}" height="${plotH}" fill="transparent"${tipAttr(tip)}><title>${esc(tip.replace(/\n/g, " — "))}</title></rect>
+    <rect class="chart-hit chart-hover" x="${(padL + groupW * i).toFixed(1)}" y="${padT}" width="${groupW.toFixed(1)}" height="${plotH}" fill="transparent"${tipAttr(tip)}></rect>
     ${h ? `<rect class="col-bar" data-cx="${cx.toFixed(1)}" x="${(cx - barW / 2).toFixed(1)}" y="${top.toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" rx="4" fill="#35c759" style="animation-delay:${i * 50}ms"/>` : ""}
     ${revenueLabel}
     <circle class="profit-dot${r.noCost ? " no-cost" : ""}" data-point-cx="${cx.toFixed(1)}" cx="${cx.toFixed(1)}" cy="${pts[i][1].toFixed(1)}" r="${r.revenue > 0 || r.profit !== 0 ? 3.6 : 2.2}" fill="${r.noCost ? "#07130d" : dotColor}" stroke="${dotColor}" stroke-width="2" style="animation-delay:${i * 50 + 100}ms"/>
@@ -674,7 +675,7 @@ function hBarChart(rows, opts = {}) {
     const tip = opts.tip ? opts.tip(r) : `${r.label}\n${r.text}`;
     const valueText = r.valueText || r.text || "";
     const risk = r.risk ? `<tspan fill="${r.risk === "red" ? "#ff6b57" : "#ff9f43"}"> ⚠</tspan>` : "";
-    return `${label}<rect class="h-bar chart-hover" x="${padL}" y="${(cy - 7).toFixed(1)}" width="${w.toFixed(1)}" height="14" rx="3" fill="${r.color || opts.color || "#35c759"}" style="animation-delay:${i * 50}ms"${tipAttr(tip)}><title>${esc(tip.replace(/\n/g, " — "))}</title></rect>
+    return `${label}<rect class="h-bar chart-hover" x="${padL}" y="${(cy - 7).toFixed(1)}" width="${w.toFixed(1)}" height="14" rx="3" fill="${r.color || opts.color || "#35c759"}" style="animation-delay:${i * 50}ms"${tipAttr(tip)}></rect>
     <text class="value-label" x="${(padL + w + 7).toFixed(1)}" y="${(cy + 4).toFixed(1)}">${esc(valueText)}${risk}${r.flag ? `<tspan fill="#ff6b57"> ⚠</tspan>` : ""}</text>`;
   }).join("");
   return `<svg class="svg-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(opts.ariaLabel || "Biểu đồ ngang")}">${grid}${bars}</svg>` +
@@ -711,8 +712,8 @@ function debtPairChart(customers) {
     const pct = c.limit > 0 ? Math.round(c.risk.pct * 100) + "%" : "chưa đặt hạn mức";
     const tip = `${c.name}\nCòn nợ: ${money(c.debt)}\nHạn mức: ${c.limit ? money(c.limit) : "chưa đặt"} (${pct})\nNợ cũ nhất: ${c.debt > 0 && c.oldest ? `${dmy(c.oldest)} (${c.age} ngày)` : "không còn nợ"}\n${c.risk.label}${c.risk.level === "red" ? ` — vượt ${money(c.debt - c.limit)}` : ""}`;
     return `${label}
-    <rect class="h-bar chart-hover" x="${padL}" y="${(cy - 11).toFixed(1)}" width="${Math.max(c.debt > 0 ? 3 : 0, x(c.debt) - padL).toFixed(1)}" height="9" rx="3" fill="${debtColors[c.risk.level]}" style="animation-delay:${i * 50}ms"${tipAttr(tip)}><title>${esc(tip.replace(/\n/g, " — "))}</title></rect>
-    <rect class="h-bar chart-hover" x="${padL}" y="${(cy + 1).toFixed(1)}" width="${Math.max(c.limit > 0 ? 3 : 0, x(c.limit) - padL).toFixed(1)}" height="9" rx="3" fill="#cfe3cf" style="animation-delay:${i * 50 + 40}ms"${tipAttr(tip)}><title>${esc(tip.replace(/\n/g, " — "))}</title></rect>
+    <rect class="h-bar chart-hover" x="${padL}" y="${(cy - 11).toFixed(1)}" width="${Math.max(c.debt > 0 ? 3 : 0, x(c.debt) - padL).toFixed(1)}" height="9" rx="3" fill="${debtColors[c.risk.level]}" style="animation-delay:${i * 50}ms"${tipAttr(tip)}></rect>
+    <rect class="h-bar chart-hover" x="${padL}" y="${(cy + 1).toFixed(1)}" width="${Math.max(c.limit > 0 ? 3 : 0, x(c.limit) - padL).toFixed(1)}" height="9" rx="3" fill="#cfe3cf" style="animation-delay:${i * 50 + 40}ms"${tipAttr(tip)}></rect>
     <text class="direct-label" x="${plotR + 14}" y="${(cy + 4).toFixed(1)}">${money(c.debt)}${c.limit ? ` · ${pct}` : ""}</text>`;
   }).join("");
   return `<svg class="svg-chart debt-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Biểu đồ còn nợ và hạn mức theo khách, xếp theo rủi ro">${grid}${bars}</svg>` +
@@ -739,7 +740,7 @@ function profitColumnChart(rows) {
     const h = r.value !== 0 ? Math.max(2, Math.abs(y(r.value) - y(0))) : 0;
     const tip = r.tip || `${r.label}\n${r.value < 0 ? "Lỗ" : "Lãi"}: ${money(r.value)}`;
     return `<g class="chart-group">
-    <rect class="chart-hit chart-hover" x="${(padL + groupW * i).toFixed(1)}" y="${padT}" width="${groupW.toFixed(1)}" height="${plotH}" fill="transparent"${tipAttr(tip)}><title>${esc(tip.replace(/\n/g, " — "))}</title></rect>
+    <rect class="chart-hit chart-hover" x="${(padL + groupW * i).toFixed(1)}" y="${padT}" width="${groupW.toFixed(1)}" height="${plotH}" fill="transparent"${tipAttr(tip)}></rect>
     ${h ? `<rect class="col-bar${r.value < 0 ? " down" : ""}" x="${(cx - barW / 2).toFixed(1)}" y="${top.toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" rx="4" fill="${r.value < 0 ? "#e64533" : "#35c759"}" style="animation-delay:${i * 50}ms"/>` : ""}
     <text class="day-label" x="${cx.toFixed(1)}" y="${H - 12}" text-anchor="middle">${esc(r.label.slice(0, 5))}</text></g>`;
   }).join("");
