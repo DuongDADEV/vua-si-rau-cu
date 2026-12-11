@@ -853,6 +853,18 @@ function saveBulk(ops, successMsg) {
 const productOptions = () => uniq([...DB.catalog.map((c) => c.name), ...(DB.quoteItems || []).map((i) => i.name), ...DB.sales.map((s) => s.product)]);
 const customerOptions = () => uniq([...DB.customers.map((c) => c.name), ...DB.sales.map((s) => s.customer), ...(DB.quoteBooks || []).map((b) => b.customer)]);
 const supplierOptions = () => uniq(DB.purchases.map((p) => p.supplier));
+/* Nhóm hàng sẵn có trong bảng báo giá đang mở (để chọn nhanh khi thêm/sửa mặt hàng). */
+function quoteGroupOptions() {
+  const bookId = (typeof editing !== "undefined" && editing && editing.bookId) || selectedQuoteBookId;
+  const items = (DB.quoteItems || []).filter((i) => i.bookId === bookId)
+    .slice().sort((a, b) => num(a.sort) - num(b.sort));
+  const seen = new Map();
+  for (const i of items) {
+    const g = String(i.group || "").trim();
+    if (g && !seen.has(normGroupKey(g))) seen.set(normGroupKey(g), g);
+  }
+  return [...seen.values()];
+}
 
 const SCHEMAS = {
   catalog: {
@@ -899,7 +911,7 @@ const SCHEMAS = {
     fields: [
       { key: "code", label: "Mã HH", type: "text" },
       { key: "name", label: "Tên hàng", type: "text", required: true, list: productOptions },
-      { key: "group", label: "Nhóm hàng", type: "text" },
+      { key: "group", label: "Nhóm hàng", type: "combobox", list: quoteGroupOptions, placeholder: "Chọn nhóm có sẵn hoặc gõ nhóm mới" },
       { key: "unit", label: "ĐVT", type: "text", def: "Kg" },
       { key: "price", label: "Đơn giá (đ)", type: "number", min: 0, required: true },
       { key: "note", label: "Ghi chú", type: "text", full: true }
@@ -969,16 +981,21 @@ const SCHEMAS = {
 
 function openForm(collection, record) {
   const schema = SCHEMAS[collection];
-  editing = { collection, id: record ? record.id : null, sheetRow: record ? record.sheetRow : undefined };
+  editing = { collection, id: record ? record.id : null, sheetRow: record ? record.sheetRow : undefined, bookId: record ? record.bookId : selectedQuoteBookId };
   $("#modalTitle").textContent = (record ? "Sửa " : "Thêm ") + schema.title;
   $("#formError").textContent = "";
   const wrap = $("#formFields");
   wrap.innerHTML = schema.fields.map((f) => {
     const val = record ? record[f.key] : (f.def ?? (f.type === "date" ? todayISO() : ""));
-    const listId = f.list ? `list-${collection}-${f.key}` : "";
-    const list = f.list ? `<datalist id="${listId}">${f.list().map((o) => `<option value="${esc(o)}">`).join("")}</datalist>` : "";
+    const listId = f.list && f.type !== "combobox" ? `list-${collection}-${f.key}` : "";
+    const list = listId ? `<datalist id="${listId}">${f.list().map((o) => `<option value="${esc(o)}">`).join("")}</datalist>` : "";
     const inputHTML = f.type === "date"
       ? dateInputHTML("f-" + f.key, val, `name="${f.key}"${f.required ? " required" : ""}`)
+      : f.type === "combobox"
+      ? `<span class="combobox"><input id="f-${f.key}" name="${f.key}" type="text" value="${esc(val)}" autocomplete="off"
+          ${f.placeholder ? `placeholder="${esc(f.placeholder)}"` : ""} ${f.required ? "required" : ""}>
+          <button type="button" class="combobox-btn" data-combobox-btn="f-${f.key}" aria-label="Hiện danh sách ${esc(f.label)}">▾</button>
+          <span class="combobox-menu" data-combobox-menu="f-${f.key}" hidden>${(f.list ? f.list() : []).map((o) => `<button type="button" class="combobox-option" data-combobox-value="${esc(o)}">${esc(o)}</button>`).join("")}</span></span>`
       : f.type === "select"
       ? `<select id="f-${f.key}" name="${f.key}">${(f.options || []).map(([v, label]) => `<option value="${esc(v)}"${String(val) === String(v) ? " selected" : ""}>${esc(label)}</option>`).join("")}</select>`
       : `<input id="f-${f.key}" name="${f.key}" type="${f.type}" value="${esc(val)}"
@@ -998,11 +1015,47 @@ function openForm(collection, record) {
     box.innerHTML = schema.preview(readForm(collection));
   };
   wrap.querySelectorAll("[data-date-input]").forEach((el) => bindDateInput(el, updatePreview));
+  wrap.querySelectorAll(".combobox").forEach((box) => bindCombobox(box, updatePreview));
   wrap.oninput = () => updatePreview();
   updatePreview();
   if (collection === "sales") bindSalePriceSuggestion(record);
   $("#modalWrap").hidden = false;
   const first = wrap.querySelector("input"); if (first) first.focus();
+}
+/* Ô chọn có sẵn + gõ tay được (nhóm hàng): bấm vào ô hoặc nút ▾ hiện danh sách,
+   gõ để lọc, chạm một nhóm để chọn, gõ tên khác hẳn là tạo nhóm mới. */
+function bindCombobox(box, onChange) {
+  const input = box.querySelector("input");
+  const menu = box.querySelector(".combobox-menu");
+  const btn = box.querySelector(".combobox-btn");
+  if (!input || !menu) return;
+  const options = [...menu.querySelectorAll(".combobox-option")];
+  if (!options.length) { if (btn) btn.hidden = true; return; }
+  const show = () => {
+    const q = normGroupKey(input.value);
+    let any = false;
+    for (const o of options) {
+      const match = !q || normGroupKey(o.dataset.comboboxValue).includes(q);
+      o.hidden = !match;
+      if (match) any = true;
+    }
+    menu.hidden = !any;
+  };
+  const hide = () => { menu.hidden = true; };
+  input.addEventListener("focus", show);
+  input.addEventListener("click", show);
+  input.addEventListener("input", show);
+  input.addEventListener("blur", () => setTimeout(hide, 150));
+  if (btn) btn.addEventListener("click", () => { input.focus(); menu.hidden ? show() : hide(); });
+  for (const o of options) {
+    o.addEventListener("mousedown", (ev) => ev.preventDefault());
+    o.addEventListener("click", () => {
+      input.value = o.dataset.comboboxValue;
+      hide();
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      if (onChange) onChange();
+    });
+  }
 }
 function readForm(collection) {
   const out = {};
@@ -1038,8 +1091,15 @@ async function submitForm(ev) {
   const record = { ...(existing || {}), id: id || uid(), ...values };
   if (collection === "quoteBooks" && !record.bookId) { record.bookId = uid(); record.createdAt = todayISO(); }
   if (collection === "quoteItems" && !record.bookId && selectedQuoteBookId) record.bookId = selectedQuoteBookId;
-  if (collection === "quoteItems" && (record.sort === undefined || record.sort === "")) {
-    record.sort = Math.max(0, ...(DB.quoteItems || []).filter((i) => i.bookId === record.bookId).map((i) => num(i.sort))) + 1;
+  if (collection === "quoteItems") {
+    /* Khớp nhóm sẵn có không phân biệt hoa thường/dấu/khoảng trắng:
+       gõ "Nhóm rau chính" thì vào đúng nhóm "NHÓM RAU CHÍNH", không tạo nhóm trùng. */
+    record.group = canonicalQuoteGroup(record.bookId, record.group, existing ? existing.id : null);
+    const groupChanged = !existing || normGroupKey(existing.group) !== normGroupKey(record.group);
+    if (groupChanged || record.sort === undefined || record.sort === "") {
+      /* Mặt hàng mới/đổi nhóm nằm cuối nhóm của nó, không nằm cuối toàn bảng. */
+      record.sort = quoteItemSortAtGroupEnd(record.bookId, record.group, existing ? existing.id : null);
+    }
   }
   if (sheetRow !== undefined) record.sheetRow = sheetRow;
   /* Hiện ngay trên giao diện và đóng form; lưu lên Google Sheet chạy nền,
@@ -1616,6 +1676,56 @@ function viewDashboard() {
 
 /* ---------- Báo giá theo bảng ---------- */
 const normName = (v) => String(v ?? "").trim().toLowerCase().replace(/\s+/g, " ");
+/* Khoá so khớp nhóm hàng: bỏ dấu, thường hoá, gọn khoảng trắng. */
+function normGroupKey(v) {
+  return String(v ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .replace(/đ/g, "d").replace(/Đ/g, "D")
+    .trim().toLowerCase().replace(/\s+/g, " ");
+}
+/* Tên nhóm chuẩn: trùng nhóm sẵn có (theo khoá trên) thì lấy đúng tên sẵn có. */
+function canonicalQuoteGroup(bookId, group, excludeId) {
+  const typed = String(group ?? "").trim().replace(/\s+/g, " ");
+  if (!typed) return "";
+  const items = (DB.quoteItems || []).filter((i) => i.bookId === bookId && i.id !== excludeId)
+    .slice().sort((a, b) => num(a.sort) - num(b.sort));
+  const found = items.find((i) => normGroupKey(i.group) === normGroupKey(typed));
+  return found ? String(found.group).trim() : typed;
+}
+/* Số thứ tự để mặt hàng nằm cuối nhóm của nó (số thập phân chen giữa hai nhóm
+   kề nhau, lưu bền vững trong cột STT; STT hiển thị/xuất tự đánh lại 1..n). */
+function quoteItemSortAtGroupEnd(bookId, group, excludeId) {
+  const items = orderedQuoteItems((DB.quoteItems || []).filter((i) => i.bookId === bookId && i.id !== excludeId));
+  const maxSort = Math.max(0, ...items.map((i) => num(i.sort)));
+  const key = normGroupKey(group);
+  if (!key) return maxSort + 1;
+  const groupItems = items.filter((i) => normGroupKey(i.group) === key);
+  if (!groupItems.length) return maxSort + 1; /* nhóm mới: cuối bảng */
+  const last = groupItems[groupItems.length - 1];
+  const idx = items.indexOf(last);
+  const next = items[idx + 1];
+  if (!next) return num(last.sort) + 1;
+  if (num(next.sort) > num(last.sort)) return (num(last.sort) + num(next.sort)) / 2;
+  return num(last.sort) + 0.001;
+}
+/* Thứ tự hiển thị/xuất: theo nhóm (nhóm xuất hiện trước đứng trước),
+   trong nhóm theo số thứ tự đã lưu. Tên nhóm trùng khác hoa/dấu được gộp
+   về tên nhóm gặp đầu tiên, nên dữ liệu cũ cũng tự ngay ngắn lại. */
+function orderedQuoteItems(items) {
+  const base = (items || []).map((item, idx) => ({ item, idx, sort: num(item.sort) || idx + 1 }))
+    .sort((a, b) => a.sort - b.sort || a.idx - b.idx);
+  const groupOrder = new Map();
+  const groupName = new Map();
+  for (const { item } of base) {
+    const key = normGroupKey(item.group);
+    if (!groupOrder.has(key)) {
+      groupOrder.set(key, groupOrder.size);
+      groupName.set(key, String(item.group || "").trim());
+    }
+  }
+  return base
+    .sort((a, b) => (groupOrder.get(normGroupKey(a.item.group)) - groupOrder.get(normGroupKey(b.item.group))) || a.sort - b.sort || a.idx - b.idx)
+    .map(({ item }, i) => ({ ...item, group: groupName.get(normGroupKey(item.group)), stt: i + 1 }));
+}
 function quoteBookStatus(book) {
   if (!book) return { key: "draft", label: "Bản nháp", level: "grey" };
   if (book.status === "draft") return { key: "draft", label: "Bản nháp", level: "grey" };
@@ -1626,9 +1736,8 @@ function quoteBookStatus(book) {
 }
 function quoteItemsOf(book) {
   if (!book) return [];
-  if (book.legacy) return book.items || [];
-  return (DB.quoteItems || []).filter((i) => i.bookId === book.bookId)
-    .slice().sort((a, b) => num(a.sort) - num(b.sort) || String(a.name).localeCompare(String(b.name), "vi"));
+  if (book.legacy) return orderedQuoteItems(book.items || []);
+  return orderedQuoteItems((DB.quoteItems || []).filter((i) => i.bookId === book.bookId));
 }
 /* Báo giá cũ (từng dòng trong mục quotes) gom thành bảng theo khách + thời gian
    để vẫn xem/xuất/nhân bản được, không mất dữ liệu cũ. */
@@ -1874,7 +1983,7 @@ async function buildQuoteWorkbook(book, items) {
   headerRow.height = 20;
   let r = 6;
   let lastGroup = null;
-  const sorted = items.slice().sort((a, b) => num(a.sort) - num(b.sort));
+  const sorted = orderedQuoteItems(items);
   for (const item of sorted) {
     if (item.group && item.group !== lastGroup) {
       lastGroup = item.group;
@@ -1888,7 +1997,7 @@ async function buildQuoteWorkbook(book, items) {
       r++;
     }
     const row = ws.getRow(r);
-    const values = [num(item.sort) || "", item.code || "", item.name || "", item.unit || "Kg", num(item.price), item.note || ""];
+    const values = [item.stt, item.code || "", item.name || "", item.unit || "Kg", num(item.price), item.note || ""];
     values.forEach((v, i) => {
       const cell = row.getCell(i + 1);
       cell.value = v;
@@ -2181,7 +2290,7 @@ function viewQuotes() {
         ? `<b>${money(i.price)}</b>`
         : `<span class="quote-price-edit"><input type="number" min="0" step="500" value="${num(i.price)}" data-item-price="${esc(i.id)}" aria-label="Đơn giá ${esc(i.name)}"><span>đ</span></span>`;
       return groupRow + `<tr>${cells([
-        { label: "STT", num: true, html: esc(i.sort) },
+        { label: "STT", num: true, html: esc(i.stt) },
         { label: "Mã HH", html: esc(i.code || "—") },
         { label: "Tên hàng", html: `<b>${esc(i.name)}</b>`, wrap: true, pri: 1 },
         { label: "ĐVT", html: esc(i.unit || "Kg") },
