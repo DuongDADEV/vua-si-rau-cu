@@ -254,9 +254,11 @@ const uniq = (arr) => [...new Set(arr.filter(Boolean))].sort((a, b) => a.localeC
 
 /* Không hiện trạng thái "Đã lưu" thường trực; chỉ khi lỗi mới hiện nút thử lại. */
 let retryAction = null;
-function setRefreshing(on) {
+function setRefreshing(on, label) {
   const el = $("#refreshStatus");
-  if (el) el.hidden = !on;
+  if (!el) return;
+  if (on && label) el.innerHTML = `<span class="refresh-dot" aria-hidden="true"></span>${esc(label)}`;
+  el.hidden = !on;
 }
 function setStatus(text, kind, retry) {
   const btn = $("#saveRetry");
@@ -269,7 +271,7 @@ function setStatus(text, kind, retry) {
   } else if (kind === "busy") {
     retryAction = null;
     btn.hidden = true;
-    setRefreshing(true);
+    setRefreshing(true, text || "Đang cập nhật…");
   } else {
     retryAction = null;
     btn.hidden = true;
@@ -414,44 +416,89 @@ function readCache() {
     const parsed = JSON.parse(raw);
     const data = parsed && parsed.data ? parsed.data : parsed;
     if (!data || typeof data !== "object") return null;
-    const db = normalize(data);
-    /* Cache rỗng hoàn toàn coi như không có, tránh hiện giao diện trống thay skeleton */
-    const total = Object.values(db).reduce((n, rows) => n + rows.length, 0);
-    return total > 0 ? db : null;
+    /* Cache hợp lệ kể cả khi trống (khách mới chưa nhập gì):
+       hiện ngay giao diện trống thay vì skeleton chờ Apps Script. */
+    if (!["catalog", "quotes", "purchases", "sales", "customers", "spoilage", "dayCosts"].some((k) => Array.isArray(data[k]))) return null;
+    return normalize(data);
   } catch (e) { return null; }
 }
-function writeCache() {
-  if (DEMO || !DB) return;
-  try { localStorage.setItem(LS_CACHE_KEY, JSON.stringify({ savedAt: Date.now(), data: DB })); } catch (e) { /* bỏ qua */ }
+function writeCache(data) {
+  const target = data || DB;
+  if (DEMO || !target) return;
+  try { localStorage.setItem(LS_CACHE_KEY, JSON.stringify({ savedAt: Date.now(), data: target })); } catch (e) { /* bỏ qua */ }
 }
+/* Dữ liệu máy chủ đã xác nhận; DB hiển thị = serverDB + các thao tác đang chờ lưu.
+   Tách hai lớp này giúp thêm/sửa/xoá hiện ngay mà không mất thao tác khi
+   Apps Script trả dữ liệu về (vốn mất vài giây). */
+let serverDB = null;
+const pendingOps = [];
+let opChain = Promise.resolve();
+const cloneDB = (db) => JSON.parse(JSON.stringify(db));
+const dbSignature = (db) => JSON.stringify(db);
+
+/* Vẽ lại nhưng giữ nguyên vị trí cuộn và ô tìm kiếm đang gõ. */
+function renderPreserving() {
+  const main = document.querySelector(".main");
+  const mainTop = main ? main.scrollTop : 0;
+  const winTop = window.scrollY || 0;
+  const active = document.activeElement;
+  const searchFocused = active && active.id === "searchBox";
+  const pos = searchFocused ? active.selectionStart : null;
+  render();
+  if (main) main.scrollTop = mainTop;
+  if (winTop) window.scrollTo({ top: winTop });
+  if (searchFocused) {
+    const again = $("#searchBox");
+    if (again) { again.focus(); try { again.setSelectionRange(pos, pos); } catch (e) { /* bỏ qua */ } }
+  }
+}
+
 async function fetchFresh() {
   const res = await fetch(CFG.GAS_URL + "?action=list&token=" + encodeURIComponent(CFG.APP_TOKEN || ""));
   const data = await res.json();
   if (!data.ok) throw new Error(data.error || "Không đọc được dữ liệu");
-  DB = normalize(data.data);
-  writeCache();
+  const fresh = normalize(data.data);
+  writeCache(fresh);
+  /* Dữ liệu mới giống hệt dữ liệu đang hiện: không vẽ lại, tránh nhấp nháy/nhảy cuộn. */
+  if (serverDB && dbSignature(fresh) === dbSignature(serverDB) && DB && dbSignature(DB) === dbSignature(fresh)) {
+    serverDB = fresh;
+    return false;
+  }
+  serverDB = fresh;
+  rebuildOptimistic();
+  renderPreserving();
+  return true;
 }
 /* Tải dữ liệu: có cache thì hiện ngay dữ liệu lần trước rồi cập nhật nền;
-   không cache thì giữ skeleton trong lúc chờ Apps Script (không hiện dữ liệu mẫu). */
+   không cache thì giữ skeleton trong lúc chờ Apps Script (không hiện dữ liệu mẫu).
+   Trả về true nếu đã vẽ lại với dữ liệu mới. */
 async function loadData() {
   if (DEMO) {
     try {
       const raw = localStorage.getItem(LS_KEY);
       DB = raw ? JSON.parse(raw) : seed();
     } catch (e) { DB = seed(); }
+    serverDB = DB;
     persistDemo();
     setStatus("Đã lưu");
-    return;
+    return true;
   }
-  const cached = !DB ? readCache() : null;
-  if (cached) {
-    DB = cached;
-    render();
+  if (pendingOps.length) return false; /* đang lưu: không để lần tải nền ghi đè thao tác chờ */
+  let renderedCache = false;
+  if (!DB) {
+    const cached = readCache();
+    if (cached) {
+      serverDB = cached;
+      DB = cloneDB(cached);
+      render();
+      renderedCache = true;
+    }
   }
   setStatus("Đang cập nhật…", "busy");
   try {
-    await fetchFresh();
+    const changed = await fetchFresh();
     setStatus("Đã lưu");
+    return changed || renderedCache;
   } catch (e) {
     setRefreshing(false);
     throw e;
@@ -545,44 +592,147 @@ async function gasPost(payload) {
   if (!data.ok) throw new Error(data.error || "Lưu không thành công");
   return data;
 }
-/* Thêm/sửa/xoá một bản ghi. Xoá là xoá hẳn, các dòng sau dồn lên. */
-async function saveRecord(collection, record, isNew) {
-  setStatus("Đang lưu…", "busy");
-  try {
-    if (DEMO) {
-      if (isNew) DB[collection].push(record);
-      else DB[collection] = DB[collection].map((r) => (r.id === record.id ? record : r));
-      persistDemo();
-    } else {
-      const data = await gasPost({ action: isNew ? "append" : "update", collection, record });
-      DB = normalize(data.data);
-      writeCache();
+/* ---------- Thêm/sửa/xoá: hiện ngay, lưu nền ----------
+   Apps Script mất vài giây cho mỗi lần ghi nên giao diện cập nhật ngay
+   (optimistic), yêu cầu gửi nền theo hàng đợi tuần tự để sheetRow không
+   bị lệch khi thao tác nhanh liên tiếp. Lỗi thì hoàn tác đúng thao tác đó
+   và hiện nút Thử lại. */
+const DERIVED_FIELDS = new Set(["diff", "diffPct", "trend", "goods", "total", "debt", "warning",
+  "revenue", "importCost", "staffTotal", "totalCost", "profit"]);
+/* Tính các cột dẫn xuất ngay tại máy, khớp cách Code.gs tính, để tổng tiền,
+   còn nợ và biểu đồ cập nhật tức thì trước khi máy chủ trả lời. */
+function deriveRecord(collection, record, db) {
+  const r = { ...record };
+  if (collection === "quotes") {
+    r.diff = Math.round(num(r.price) - num(r.prevPrice));
+    r.diffPct = num(r.prevPrice) ? Math.round(r.diff / num(r.prevPrice) * 1000) / 10 : 0;
+    r.trend = r.diff > 0 ? "Tăng" : r.diff < 0 ? "Giảm" : "Không đổi";
+  } else if (collection === "purchases") {
+    r.total = Math.round(buyTotal(r));
+    r.debt = Math.round(r.total - num(r.paid));
+  } else if (collection === "sales") {
+    r.goods = Math.round(saleGoods(r));
+    r.total = Math.round(saleTotal(r));
+    r.debt = Math.round(r.total - num(r.paid));
+    if (r.warning === undefined) r.warning = "";
+  } else if (collection === "dayCosts") {
+    r.staffTotal = Math.round(num(r.staffCount) * num(r.staffWage));
+    r.totalCost = Math.round(num(r.packCost) + num(r.shipCost) + r.staffTotal + num(r.otherCost));
+    const base = db || DB;
+    r.revenue = base ? Math.round(sum(base.sales.filter((s) => s.date === r.date), saleTotal)) : 0;
+    r.importCost = base ? Math.round(sum(base.purchases.filter((p) => p.date === r.date), buyTotal)) : 0;
+    r.profit = r.revenue - r.importCost - r.totalCost;
+  }
+  return r;
+}
+/* Dấu vân tay nội dung (không gồm id/sheetRow/cột dẫn xuất) để tìm lại đúng
+   dòng trên máy chủ sau khi các dòng phía trên bị xoá làm sheetRow dịch chuyển. */
+function recordFingerprint(record) {
+  if (!record) return "";
+  const entries = Object.keys(record)
+    .filter((k) => k !== "id" && k !== "sheetRow" && !DERIVED_FIELDS.has(k))
+    .sort()
+    .map((k) => [k, record[k]]);
+  return JSON.stringify(entries);
+}
+function findRowIndex(rows, op) {
+  const fp = recordFingerprint(op.original || op.record);
+  let idx = rows.findIndex((r) => recordFingerprint(r) === fp);
+  if (idx < 0 && op.record && op.record.id) idx = rows.findIndex((r) => r.id === op.record.id);
+  return idx;
+}
+function applyOp(db, op) {
+  const rows = db[op.collection];
+  if (!rows) return;
+  if (op.type === "add") {
+    rows.push(deriveRecord(op.collection, op.record, db));
+  } else if (op.type === "edit") {
+    const idx = findRowIndex(rows, op);
+    if (idx >= 0) {
+      const merged = { ...rows[idx], ...op.record, id: rows[idx].id, sheetRow: rows[idx].sheetRow };
+      rows[idx] = deriveRecord(op.collection, merged, db);
     }
-    setStatus("Đã lưu");
-    toast("Đã lưu xong.");
-  } catch (e) {
-    setStatus("Chưa lưu được — Thử lại", "error", async () => { await saveRecord(collection, record, isNew); closeForm(); render(); });
-    toast("Chưa lưu được: " + e.message);
-    throw e;
+  } else if (op.type === "delete") {
+    const idx = findRowIndex(rows, op);
+    if (idx >= 0) rows.splice(idx, 1);
   }
 }
-async function deleteRecord(collection, record) {
-  setStatus("Đang lưu…", "busy");
+function rebuildOptimistic() {
+  DB = cloneDB(serverDB || normalize(null));
+  for (const op of pendingOps) applyOp(DB, op);
+}
+function updateSaveIndicator() {
+  if (pendingOps.length) setStatus("Đang lưu…", "busy");
+  else if (!retryAction) setStatus("Đã lưu");
+}
+async function executeOp(op) {
   try {
-    if (DEMO) {
-      DB[collection] = DB[collection].filter((r) => r.id !== record.id);
-      persistDemo();
+    let payload;
+    if (op.type === "add") {
+      const { sheetRow, ...rest } = deriveRecord(op.collection, op.record, serverDB);
+      payload = { action: "append", collection: op.collection, record: rest };
     } else {
-      const data = await gasPost({ action: "delete", collection, record });
-      DB = normalize(data.data);
-      writeCache();
+      const rows = (serverDB && serverDB[op.collection]) || [];
+      const idx = findRowIndex(rows, op);
+      if (idx < 0) throw new Error("Không tìm thấy thông tin này trên hệ thống, dữ liệu có thể đã thay đổi.");
+      const target = rows[idx];
+      payload = op.type === "edit"
+        ? { action: "update", collection: op.collection, record: { ...deriveRecord(op.collection, op.record, serverDB), id: target.id, sheetRow: target.sheetRow } }
+        : { action: "delete", collection: op.collection, record: target };
     }
-    setStatus("Đã lưu");
-    toast("Đã xoá.");
+    const data = await gasPost(payload);
+    /* Máy chủ xác nhận: bỏ thao tác khỏi hàng chờ, lấy dữ liệu máy chủ làm gốc
+       (id/sheetRow mới nhất) rồi áp lại các thao tác còn đang chờ lên trên. */
+    const i = pendingOps.indexOf(op);
+    if (i >= 0) pendingOps.splice(i, 1);
+    serverDB = normalize(data.data);
+    writeCache(serverDB);
+    rebuildOptimistic();
+    renderPreserving();
+    updateSaveIndicator();
+    toast(op.type === "delete" ? "Đã xoá." : "Đã lưu xong.");
   } catch (e) {
-    setStatus("Chưa lưu được — Thử lại", "error", async () => { await deleteRecord(collection, record); render(); });
-    toast("Chưa xoá được: " + e.message);
+    /* Hoàn tác đúng thao tác lỗi, giữ nguyên các thao tác chờ khác. */
+    const i = pendingOps.indexOf(op);
+    if (i >= 0) pendingOps.splice(i, 1);
+    rebuildOptimistic();
+    renderPreserving();
+    setStatus("Chưa lưu được — Thử lại", "error", () => enqueueOp(op));
+    toast((op.type === "delete" ? "Chưa xoá được: " : "Chưa lưu được: ") + e.message);
   }
+}
+function enqueueOp(op) {
+  pendingOps.push(op);
+  rebuildOptimistic();
+  renderPreserving();
+  updateSaveIndicator();
+  opChain = opChain.then(() => executeOp(op));
+  return opChain;
+}
+function saveRecord(collection, record, isNew) {
+  if (DEMO) {
+    const derived = deriveRecord(collection, record, DB);
+    if (isNew) DB[collection].push(derived);
+    else DB[collection] = DB[collection].map((r) => (r.id === record.id ? derived : r));
+    serverDB = DB;
+    persistDemo();
+    renderPreserving();
+    toast("Đã lưu xong.");
+    return Promise.resolve();
+  }
+  const original = isNew ? null : (DB[collection] || []).find((r) => r.id === record.id) || null;
+  return enqueueOp({ type: isNew ? "add" : "edit", collection, record: { ...record }, original: original ? { ...original } : null });
+}
+function deleteRecord(collection, record) {
+  if (DEMO) {
+    DB[collection] = DB[collection].filter((r) => r.id !== record.id);
+    serverDB = DB;
+    persistDemo();
+    renderPreserving();
+    toast("Đã xoá.");
+    return Promise.resolve();
+  }
+  return enqueueOp({ type: "delete", collection, record: { ...record }, original: { ...record } });
 }
 
 /* ---------- Định nghĩa form ---------- */
@@ -746,13 +896,10 @@ async function submitForm(ev) {
   }
   const record = { id: id || uid(), ...values };
   if (sheetRow !== undefined) record.sheetRow = sheetRow;
-  try {
-    await saveRecord(collection, record, !id);
-    closeForm();
-    render();
-  } catch (e) {
-    $("#formError").textContent = "Chưa lưu được: " + e.message;
-  }
+  /* Hiện ngay trên giao diện và đóng form; lưu lên Google Sheet chạy nền,
+     lỗi sẽ hoàn tác và hiện nút Thử lại (xem enqueueOp). */
+  saveRecord(collection, record, !id);
+  closeForm();
 }
 /* Hộp xác nhận xoá tự vẽ trong app (không dùng confirm() của trình duyệt,
    vì hộp gốc dễ bị chặn/tự đóng và nhìn như bấm Xoá không có phản ứng). */
@@ -776,12 +923,12 @@ function ensureDeleteModal() {
   document.body.appendChild(wrap);
   wrap.addEventListener("click", (e) => { if (e.target === wrap) closeDeleteModal(); });
   $("#deleteCancel").addEventListener("click", closeDeleteModal);
-  $("#deleteConfirm").addEventListener("click", async () => {
+  $("#deleteConfirm").addEventListener("click", () => {
     if (!pendingDelete) return;
     const { collection, record } = pendingDelete;
     closeDeleteModal();
-    await deleteRecord(collection, record);
-    render();
+    /* Dòng biến mất ngay; xoá trên Google Sheet chạy nền, lỗi sẽ hiện lại dòng. */
+    deleteRecord(collection, record);
   });
   return wrap;
 }
@@ -1726,22 +1873,23 @@ document.addEventListener("keydown", (e) => {
 (async function init() {
   render(); /* khung giao diện + menu hiện ngay, skeleton/cache trong vùng nội dung */
   try {
-    await loadData();
+    const changed = await loadData();
+    if (DEMO || !changed && !DB) render();
   } catch (e) {
-    if (!DB) DB = normalize(null);
-    setStatus("Chưa tải được dữ liệu — Thử lại", "error", async () => { await loadData(); render(); });
+    if (!DB) { DB = normalize(null); serverDB = DB; render(); }
+    setStatus("Chưa tải được dữ liệu — Thử lại", "error", async () => { await loadData(); });
     toast(DB && Object.values(DB).some((rows) => rows.length)
       ? "Chưa cập nhật được dữ liệu mới, đang hiện dữ liệu lần trước."
       : "Chưa tải được dữ liệu: " + e.message);
   }
-  render();
-  /* Tự làm mới khi quay lại tab (chỉ khi đã nối dữ liệu thật) */
+  /* Tự làm mới khi quay lại tab (chỉ khi đã nối dữ liệu thật);
+     dữ liệu giống hệt thì loadData không vẽ lại, tránh nhấp nháy. */
   if (!DEMO) {
     let lastLoad = Date.now();
     document.addEventListener("visibilitychange", async () => {
-      if (document.visibilityState !== "visible" || Date.now() - lastLoad < 60000 || editing) return;
+      if (document.visibilityState !== "visible" || Date.now() - lastLoad < 60000 || editing || pendingOps.length) return;
       lastLoad = Date.now();
-      try { await loadData(); render(); } catch (e) { setStatus("Chưa cập nhật được — Thử lại", "error", async () => { await loadData(); render(); }); }
+      try { await loadData(); } catch (e) { setStatus("Chưa cập nhật được — Thử lại", "error", async () => { await loadData(); }); }
     });
   }
 })();
