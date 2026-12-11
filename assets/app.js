@@ -57,12 +57,20 @@ function seed() {
       { id: "s11", date: "2026-12-10", customer: "Nhà hàng Sen Vàng", product: "Hành lá", kgOrder: 10, kgReal: 9.8, price: 24000, packFee: 4000, shipFee: 10000, paid: 249200, note: "" },
       { id: "s12", date: "2026-12-10", customer: "Tiểu thương Chị Lan", product: "Cải ngọt", kgOrder: 22, kgReal: 21.5, price: 12000, packFee: 6000, shipFee: 0, paid: 150000, note: "" }
     ],
+    quoteBooks: [
+      { id: "qb1", bookId: "demo-book-1", customer: "Nhà hàng Sen Vàng", from: "2026-12-07", to: "2026-12-13", supplier: "Nguyễn Thị Kim Ánh", status: "active", note: "", createdAt: "2026-12-07" }
+    ],
+    quoteItems: [
+      { id: "qi1", bookId: "demo-book-1", sort: 1, code: "R103", name: "Cải ngọt", group: "Nhóm rau chính", unit: "Kg", price: 12000, note: "", internalPrice: 10000, internalStatus: "" },
+      { id: "qi2", bookId: "demo-book-1", sort: 2, code: "R201", name: "Cà rốt Đà Lạt", group: "Nhóm củ, quả chính", unit: "Kg", price: 20000, note: "", internalPrice: 15000, internalStatus: "" },
+      { id: "qi3", bookId: "demo-book-1", sort: 3, code: "R202", name: "Cà chua", group: "Nhóm củ, quả chính", unit: "Kg", price: 18000, note: "", internalPrice: 12000, internalStatus: "" }
+    ],
     customers: [
-      { id: "u1", name: "Sạp chợ Bà Hoa", limit: 200000, note: "" },
-      { id: "u2", name: "Tiểu thương Chị Lan", limit: 500000, note: "" },
-      { id: "u3", name: "Nhà hàng Sen Vàng", limit: 2000000, note: "" },
-      { id: "u4", name: "Nhà hàng Mạnh Hoạch", limit: 1500000, note: "" },
-      { id: "u5", name: "Quán cơm Anh Tuấn", limit: 800000, note: "" }
+      { id: "u1", name: "Sạp chợ Bà Hoa", limit: 200000, creditDays: 30, note: "" },
+      { id: "u2", name: "Tiểu thương Chị Lan", limit: 500000, creditDays: 10, note: "" },
+      { id: "u3", name: "Nhà hàng Sen Vàng", limit: 2000000, creditDays: 20, note: "" },
+      { id: "u4", name: "Nhà hàng Mạnh Hoạch", limit: 1500000, creditDays: 45, note: "" },
+      { id: "u5", name: "Quán cơm Anh Tuấn", limit: 800000, creditDays: "", note: "" }
     ],
     spoilage: [
       { id: "h1", product: "Cải ngọt", damaged: 3.5, note: "Héo cuối ngày" },
@@ -83,15 +91,19 @@ let DB = null;
 let section = "dashboard";
 let searchText = "";
 let deliveryDate = "";
+let quoteCustomerFilter = "";
+let quoteStatusFilter = "all";
+let selectedQuoteBookId = "";
+let quoteItemSearch = "";
 let editing = null; // {collection, id|null}
 
 const SECTIONS = [
   { key: "dashboard", label: "Tổng quan", accent: "#35c759", sub: "Doanh thu, lãi, công nợ và đơn giao trong ngày" },
-  { key: "quotes", label: "Báo giá tuần", accent: "#12a594", sub: "Giá chốt theo tuần cho từng khách, so sánh tuần trước" },
+  { key: "quotes", label: "Báo giá tuần", accent: "#12a594", sub: "Bảng báo giá theo tuần cho từng khách, tải Excel lên và xuất Excel gửi khách" },
   { key: "purchases", label: "Nhập hàng", accent: "#e07b1a", sub: "Hàng nhập về vựa và tiền còn nợ nhà cung cấp" },
   { key: "sales", label: "Bán sỉ", accent: "#2e9e4f", sub: "Đơn bán cho khách sỉ, tính theo kg cân thực" },
   { key: "delivery", label: "Giao hàng hôm nay", accent: "#3b82c4", sub: "Tổng hợp đơn cần giao và hàng cần soạn" },
-  { key: "debt", label: "Công nợ khách", accent: "#e64533", sub: "Khách còn nợ bao nhiêu, nợ bao lâu rồi" },
+  { key: "debt", label: "Công nợ khách", accent: "#e64533", sub: "Khách còn nợ bao nhiêu, hạn trả và trạng thái nhắc nợ" },
   { key: "stock", label: "Tồn & hao hụt", accent: "#8a9b34", sub: "Hàng còn trong vựa và phần hỏng, héo" },
   { key: "profit", label: "Lãi lỗ theo ngày", accent: "#d9a400", sub: "Doanh thu trừ tiền nhập và chi phí trong ngày" },
   { key: "catalog", label: "Danh mục & Giá", accent: "#8b6fc7", sub: "Loại rau củ và giá bán hiện tại" },
@@ -291,20 +303,53 @@ const saleDebt = (s) => Math.round(saleTotal(s) - num(s.paid));
 const buyTotal = (p) => num(p.kgReal) * num(p.price);
 const buyDebt = (p) => Math.round(buyTotal(p) - num(p.paid));
 
-function customerDebt(name) {
-  const rows = DB.sales.filter((s) => s.customer === name);
+/* Công nợ theo hạn từng khách: tiền đã thu được trừ vào đơn nợ CŨ NHẤT trước
+   (FIFO theo ngày bán), phần còn lại của từng đơn có ngày đến hạn riêng
+   = ngày ghi nợ + số ngày được nợ của khách đó. */
+function debtStatusOf(debt, creditDays, lots, today) {
+  today = today || todayISO();
+  if (debt <= 0) return { key: "paid", label: "Đã trả đủ", level: "green", dueDate: "", daysLeft: null, overdueDays: 0 };
+  if (creditDays === "" || creditDays === null || creditDays === undefined || isNaN(Number(creditDays))) {
+    return { key: "unset", label: "Chưa đặt hạn nợ", level: "grey", dueDate: "", daysLeft: null, overdueDays: 0 };
+  }
+  const days = Math.max(0, Math.round(Number(creditDays)));
+  const open = (lots || []).filter((l) => l.remaining > 0)
+    .map((l) => ({ ...l, dueDate: addDaysISO(l.date, days) }))
+    .sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+  if (!open.length) return { key: "paid", label: "Đã trả đủ", level: "green", dueDate: "", daysLeft: null, overdueDays: 0 };
+  const nearest = open[0];
+  const daysLeft = daysBetween(today, nearest.dueDate);
+  if (daysLeft < 0) return { key: "overdue", label: `Quá hạn ${-daysLeft} ngày`, level: "red", dueDate: nearest.dueDate, daysLeft, overdueDays: -daysLeft };
+  if (daysLeft === 0) return { key: "due", label: "Đến hạn hôm nay", level: "red", dueDate: nearest.dueDate, daysLeft, overdueDays: 0 };
+  if (daysLeft <= 3) return { key: "soon", label: `Sắp đến hạn (còn ${daysLeft} ngày)`, level: "orange", dueDate: nearest.dueDate, daysLeft, overdueDays: 0 };
+  return { key: "normal", label: "Bình thường", level: "green", dueDate: nearest.dueDate, daysLeft, overdueDays: 0 };
+}
+function customerDebt(name, creditDays) {
+  const rows = DB.sales.filter((s) => s.customer === name).slice()
+    .sort((a, b) => a.date.localeCompare(b.date) || String(a.id).localeCompare(String(b.id)));
   const total = Math.round(sum(rows, saleTotal)), paid = Math.round(sum(rows, (s) => num(s.paid))), debt = total - paid;
-  const unpaid = rows.filter((s) => saleDebt(s) > 0).sort((a, b) => a.date.localeCompare(b.date));
-  const oldest = unpaid.length ? unpaid[0].date : "";
+  /* Phân bổ tổng tiền đã thu vào các đơn cũ nhất trước. */
+  let pool = paid;
+  const lots = rows.map((s) => {
+    const amount = Math.round(saleTotal(s));
+    const covered = Math.max(0, Math.min(amount, pool));
+    pool -= covered;
+    return { date: s.date, amount, remaining: amount - covered };
+  }).filter((l) => l.remaining > 0);
+  const oldest = lots.length ? lots[0].date : "";
   const age = oldest ? Math.max(0, daysBetween(oldest, todayISO())) : 0;
   const last = rows.length ? rows.map((s) => s.date).sort().slice(-1)[0] : "";
-  return { total, paid, debt, oldest, age, last };
+  const status = debtStatusOf(debt, creditDays, lots);
+  return { total, paid, debt, oldest, age, last, lots, status, dueDate: status.dueDate };
 }
 function allCustomers() {
-  const names = uniq([...DB.customers.map((c) => c.name), ...DB.sales.map((s) => s.customer), ...DB.quotes.map((q) => q.customer)]);
+  const names = uniq([...DB.customers.map((c) => c.name), ...DB.sales.map((s) => s.customer),
+    ...DB.quotes.map((q) => q.customer), ...(DB.quoteBooks || []).map((b) => b.customer)]);
   return names.map((name) => {
     const master = DB.customers.find((c) => c.name === name);
-    return { id: master ? master.id : "", name, limit: master ? num(master.limit) : 0, note: master ? master.note : "", ...customerDebt(name) };
+    const creditDays = master && master.creditDays !== undefined ? master.creditDays : "";
+    return { id: master ? master.id : "", name, limit: master ? num(master.limit) : 0,
+      creditDays, note: master ? master.note : "", ...customerDebt(name, creditDays) };
   });
 }
 function debtWarnings() {
@@ -314,12 +359,25 @@ function debtWarnings() {
     const reasons = [];
     const shortReasons = [];
     let level = "orange";
-    if (c.age >= 45) {
+    const st = c.status || {};
+    if (st.key === "overdue") {
       level = "red";
-      reasons.push(`quá hạn 45 ngày (nợ cũ nhất ${dmy(c.oldest)}, ${c.age} ngày) — thông báo ngay`);
-      shortReasons.push("QUÁ HẠN 45 NGÀY");
-    } else if (c.age >= 30) {
-      reasons.push(`đã ${c.age} ngày — cần nhắc nợ`);
+      reasons.push(`quá hạn trả ${st.overdueDays} ngày (đến hạn ${dmy(st.dueDate)}) — nhắc thu tiền ngay`);
+      shortReasons.push(`QUÁ HẠN ${st.overdueDays} NGÀY`);
+    } else if (st.key === "due") {
+      level = "red";
+      reasons.push(`đến hạn trả hôm nay (${dmy(st.dueDate)}) — nhắc thu tiền`);
+      shortReasons.push("ĐẾN HẠN HÔM NAY");
+    } else if (st.key === "soon") {
+      reasons.push(`sắp đến hạn trả, còn ${st.daysLeft} ngày (${dmy(st.dueDate)})`);
+      shortReasons.push(`Sắp đến hạn (còn ${st.daysLeft} ngày)`);
+    } else if (st.key === "unset" && c.age >= 45) {
+      /* Chưa đặt hạn nợ riêng: vẫn nhắc theo tuổi nợ cũ như trước, không tự bịa hạn. */
+      level = "red";
+      reasons.push(`nợ cũ nhất ${c.age} ngày, chưa đặt hạn nợ — thông báo ngay`);
+      shortReasons.push(`NỢ ${c.age} NGÀY · CHƯA ĐẶT HẠN`);
+    } else if (st.key === "unset" && c.age >= 30) {
+      reasons.push(`đã nợ ${c.age} ngày, chưa đặt hạn nợ — cần nhắc nợ`);
       shortReasons.push(`Cần nhắc nợ (${c.age} ngày)`);
     }
     if (c.limit > 0 && c.debt > c.limit) {
@@ -331,10 +389,10 @@ function debtWarnings() {
       shortReasons.push("Sắp chạm hạn mức");
     }
     if (reasons.length) {
-      out.push({ level, customer: c.name, debt: c.debt, limit: c.limit, age: c.age, reasons, shortReasons, text: `${c.name} nợ ${money(c.debt)}: ${reasons.join("; ")}.` });
+      out.push({ level, customer: c.name, debt: c.debt, limit: c.limit, age: c.age, status: st, reasons, shortReasons, text: `${c.name} nợ ${money(c.debt)}: ${reasons.join("; ")}.` });
     }
   }
-  return out;
+  return out.sort((a, b) => (b.level === "red") - (a.level === "red") || b.debt - a.debt);
 }
 function dayFigures(date) {
   const revenue = sum(DB.sales.filter((s) => s.date === date), saleTotal);
@@ -418,7 +476,7 @@ function readCache() {
     if (!data || typeof data !== "object") return null;
     /* Cache hợp lệ kể cả khi trống (khách mới chưa nhập gì):
        hiện ngay giao diện trống thay vì skeleton chờ Apps Script. */
-    if (!["catalog", "quotes", "purchases", "sales", "customers", "spoilage", "dayCosts"].some((k) => Array.isArray(data[k]))) return null;
+    if (!["catalog", "quotes", "quoteBooks", "quoteItems", "purchases", "sales", "customers", "spoilage", "dayCosts"].some((k) => Array.isArray(data[k]))) return null;
     return normalize(data);
   } catch (e) { return null; }
 }
@@ -476,7 +534,8 @@ async function loadData() {
   if (DEMO) {
     try {
       const raw = localStorage.getItem(LS_KEY);
-      DB = raw ? JSON.parse(raw) : seed();
+      DB = raw ? normalize(JSON.parse(raw)) : seed();
+      if (!DB.quoteBooks.length && !DB.quoteItems.length && DB.quotes.length) { /* dữ liệu demo cũ */ }
     } catch (e) { DB = seed(); }
     serverDB = DB;
     persistDemo();
@@ -510,13 +569,14 @@ async function loadData() {
    để tránh đuôi float kiểu 223200.00000000003. */
 const DATE_FIELDS = {
   quotes: ["from", "to"],
+  quoteBooks: ["from", "to"],
   purchases: ["date"],
   sales: ["date"],
   dayCosts: ["date"]
 };
 const MONEY_FIELDS = new Set([
   "importPrice", "price", "vipPrice", "prevPrice", "diff", "total", "paid", "debt",
-  "goods", "packFee", "shipFee", "limit", "revenue", "importCost", "packCost",
+  "goods", "packFee", "shipFee", "limit", "internalPrice", "revenue", "importCost", "packCost",
   "shipCost", "staffWage", "staffTotal", "otherCost", "totalCost", "profit"
 ]);
 const KG_FIELDS = new Set(["kgOrder", "kgReal", "damaged"]);
@@ -551,7 +611,7 @@ function normalizeDateValue(v) {
   return "";
 }
 function normalize(d) {
-  const base = { catalog: [], quotes: [], purchases: [], sales: [], customers: [], spoilage: [], dayCosts: [] };
+  const base = { catalog: [], quotes: [], quoteBooks: [], quoteItems: [], purchases: [], sales: [], customers: [], spoilage: [], dayCosts: [] };
   for (const k of Object.keys(base)) {
     if (!Array.isArray(d && d[k])) continue;
     base[k] = d[k].map((row) => {
@@ -564,7 +624,11 @@ function normalize(d) {
       for (const f of ["startDate", "endDate", "dueDate"]) {
         if (f in out) out[f] = normalizeDateValue(out[f]);
       }
+      if ("creditDays" in out) out.creditDays = (out.creditDays === "" || out.creditDays === null || out.creditDays === undefined) ? "" : Math.max(0, Math.round(num(out.creditDays)));
+      if ("internalPrice" in out && (out.internalPrice === "" || out.internalPrice === null)) out.internalPrice = "";
+      if ("sort" in out) out.sort = num(out.sort);
       for (const f of Object.keys(out)) {
+        if (f === "internalPrice" && out[f] === "") continue;
         if (MONEY_FIELDS.has(f)) out[f] = Math.round(num(out[f]));
         else if (KG_FIELDS.has(f)) out[f] = Math.round(num(out[f]) * 1000) / 1000;
       }
@@ -642,6 +706,12 @@ function findRowIndex(rows, op) {
   return idx;
 }
 function applyOp(db, op) {
+  if (op.type === "bulk") { for (const sub of op.ops || []) applyOp(db, sub); return; }
+  if (op.type === "bulkAdd") {
+    const target = db[op.collection] || (db[op.collection] = []);
+    for (const record of op.records || []) target.push(deriveRecord(op.collection, record, db));
+    return;
+  }
   const rows = db[op.collection];
   if (!rows) return;
   if (op.type === "add") {
@@ -668,7 +738,28 @@ function updateSaveIndicator() {
 async function executeOp(op) {
   try {
     let payload;
-    if (op.type === "add") {
+    if (op.type === "bulk" || op.type === "bulkAdd") {
+      const subs = op.type === "bulkAdd" ? [op] : (op.ops || []);
+      const operations = [];
+      for (const sub of subs) {
+        if (sub.type === "bulkAdd") {
+          operations.push({ action: "bulkAppend", collection: sub.collection,
+            records: (sub.records || []).map((r) => { const { sheetRow, ...rest } = deriveRecord(sub.collection, r, serverDB); return rest; }) });
+        } else if (sub.type === "add") {
+          const { sheetRow, ...rest } = deriveRecord(sub.collection, sub.record, serverDB);
+          operations.push({ action: "append", collection: sub.collection, record: rest });
+        } else {
+          const rows = (serverDB && serverDB[sub.collection]) || [];
+          const idx = findRowIndex(rows, sub);
+          if (idx < 0) throw new Error("Không tìm thấy thông tin này trên hệ thống, dữ liệu có thể đã thay đổi.");
+          const target = rows[idx];
+          operations.push(sub.type === "edit"
+            ? { action: "update", collection: sub.collection, record: { ...deriveRecord(sub.collection, sub.record, serverDB), id: target.id, sheetRow: target.sheetRow } }
+            : { action: "delete", collection: sub.collection, record: target });
+        }
+      }
+      payload = { action: "bulk", operations };
+    } else if (op.type === "add") {
       const { sheetRow, ...rest } = deriveRecord(op.collection, op.record, serverDB);
       payload = { action: "append", collection: op.collection, record: rest };
     } else {
@@ -690,7 +781,7 @@ async function executeOp(op) {
     rebuildOptimistic();
     renderPreserving();
     updateSaveIndicator();
-    toast(op.type === "delete" ? "Đã xoá." : "Đã lưu xong.");
+    toast(op.successMsg || (op.type === "delete" ? "Đã xoá." : "Đã lưu xong."));
   } catch (e) {
     /* Hoàn tác đúng thao tác lỗi, giữ nguyên các thao tác chờ khác. */
     const i = pendingOps.indexOf(op);
@@ -698,7 +789,7 @@ async function executeOp(op) {
     rebuildOptimistic();
     renderPreserving();
     setStatus("Chưa lưu được — Thử lại", "error", () => enqueueOp(op));
-    toast((op.type === "delete" ? "Chưa xoá được: " : "Chưa lưu được: ") + e.message);
+    toast((op.type === "delete" ? "Chưa xoá được: " : "Chưa lưu được: ") + friendlySaveError(e));
   }
 }
 function enqueueOp(op) {
@@ -735,9 +826,32 @@ function deleteRecord(collection, record) {
   return enqueueOp({ type: "delete", collection, record: { ...record }, original: { ...record } });
 }
 
+/* Lỗi từ hệ thống lưu trữ cũ (chưa cập nhật bản mới) dịch sang lời dễ hiểu,
+   không nhắc tên tab/cơ chế bên trong cho người dùng. */
+function friendlySaveError(e) {
+  const msg = String((e && e.message) || e || "");
+  if (/Mục dữ liệu không hợp lệ|Thao tác không hợp lệ|Không thấy tab/.test(msg)) {
+    return "Tính năng mới này cần cập nhật hệ thống lưu trữ trước khi lưu được. Dữ liệu cũ vẫn an toàn, hãy báo người quản trị cập nhật rồi thử lại.";
+  }
+  return msg;
+}
+/* Gửi nhiều thao tác trong một lần (nhập Excel 146 mặt hàng, nhân bản, xoá bản nháp).
+   ops: [{type:"add"|"edit"|"delete", collection, record, original}, {type:"bulkAdd", collection, records}] */
+function saveBulk(ops, successMsg) {
+  if (DEMO) {
+    for (const op of ops) applyOp(DB, op);
+    serverDB = DB;
+    persistDemo();
+    renderPreserving();
+    toast(successMsg || "Đã lưu xong.");
+    return Promise.resolve();
+  }
+  return enqueueOp({ type: "bulk", ops, successMsg });
+}
+
 /* ---------- Định nghĩa form ---------- */
-const productOptions = () => uniq([...DB.catalog.map((c) => c.name), ...DB.sales.map((s) => s.product)]);
-const customerOptions = () => uniq([...DB.customers.map((c) => c.name), ...DB.sales.map((s) => s.customer)]);
+const productOptions = () => uniq([...DB.catalog.map((c) => c.name), ...(DB.quoteItems || []).map((i) => i.name), ...DB.sales.map((s) => s.product)]);
+const customerOptions = () => uniq([...DB.customers.map((c) => c.name), ...DB.sales.map((s) => s.customer), ...(DB.quoteBooks || []).map((b) => b.customer)]);
 const supplierOptions = () => uniq(DB.purchases.map((p) => p.supplier));
 
 const SCHEMAS = {
@@ -768,6 +882,28 @@ const SCHEMAS = {
       const pct = num(r.prevPrice) ? (diff / num(r.prevPrice)) * 100 : 0;
       return `Chênh lệch: <b>${diff > 0 ? "+" : ""}${money(diff)}</b> (${pct > 0 ? "+" : ""}${pct.toLocaleString("vi-VN", { maximumFractionDigits: 1 })}%) — ${diff > 0 ? "Tăng" : diff < 0 ? "Giảm" : "Không đổi"}`;
     }
+  },
+  quoteBooks: {
+    title: "bảng báo giá",
+    fields: [
+      { key: "customer", label: "Khách sỉ (Đơn vị mua)", type: "text", required: true, list: customerOptions },
+      { key: "supplier", label: "Nhà cung cấp", type: "text" },
+      { key: "from", label: "Áp dụng từ ngày", type: "date", required: true },
+      { key: "to", label: "Đến ngày", type: "date", required: true },
+      { key: "status", label: "Trạng thái", type: "select", options: [["draft", "Bản nháp"], ["active", "Đang áp dụng"]], def: "draft" },
+      { key: "note", label: "Ghi chú", type: "text", full: true }
+    ]
+  },
+  quoteItems: {
+    title: "mặt hàng báo giá",
+    fields: [
+      { key: "code", label: "Mã HH", type: "text" },
+      { key: "name", label: "Tên hàng", type: "text", required: true, list: productOptions },
+      { key: "group", label: "Nhóm hàng", type: "text" },
+      { key: "unit", label: "ĐVT", type: "text", def: "Kg" },
+      { key: "price", label: "Đơn giá (đ)", type: "number", min: 0, required: true },
+      { key: "note", label: "Ghi chú", type: "text", full: true }
+    ]
   },
   purchases: {
     title: "đơn nhập hàng",
@@ -804,6 +940,7 @@ const SCHEMAS = {
     fields: [
       { key: "name", label: "Tên khách sỉ", type: "text", required: true },
       { key: "limit", label: "Hạn mức nợ (đ)", type: "number", min: 0 },
+      { key: "creditDays", label: "Số ngày được nợ (0 = trả ngay, để trống = chưa đặt)", type: "number", min: 0, step: "1", allowEmpty: true, placeholder: "Ví dụ: 20" },
       { key: "note", label: "Ghi chú", type: "text", full: true }
     ]
   },
@@ -842,6 +979,8 @@ function openForm(collection, record) {
     const list = f.list ? `<datalist id="${listId}">${f.list().map((o) => `<option value="${esc(o)}">`).join("")}</datalist>` : "";
     const inputHTML = f.type === "date"
       ? dateInputHTML("f-" + f.key, val, `name="${f.key}"${f.required ? " required" : ""}`)
+      : f.type === "select"
+      ? `<select id="f-${f.key}" name="${f.key}">${(f.options || []).map(([v, label]) => `<option value="${esc(v)}"${String(val) === String(v) ? " selected" : ""}>${esc(label)}</option>`).join("")}</select>`
       : `<input id="f-${f.key}" name="${f.key}" type="${f.type}" value="${esc(val)}"
         ${f.min !== undefined ? `min="${f.min}"` : ""} ${f.step ? `step="${f.step}"` : ""}
         ${f.placeholder ? `placeholder="${esc(f.placeholder)}"` : ""}
@@ -861,6 +1000,7 @@ function openForm(collection, record) {
   wrap.querySelectorAll("[data-date-input]").forEach((el) => bindDateInput(el, updatePreview));
   wrap.oninput = () => updatePreview();
   updatePreview();
+  if (collection === "sales") bindSalePriceSuggestion(record);
   $("#modalWrap").hidden = false;
   const first = wrap.querySelector("input"); if (first) first.focus();
 }
@@ -868,7 +1008,7 @@ function readForm(collection) {
   const out = {};
   for (const f of SCHEMAS[collection].fields) {
     const el = document.getElementById("f-" + f.key);
-    out[f.key] = f.type === "number" ? num(el.value) : f.type === "date" ? (parseDMY(el.value) || "") : el.value.trim();
+    out[f.key] = f.type === "number" ? (f.allowEmpty && el.value.trim() === "" ? "" : num(el.value)) : f.type === "date" ? (parseDMY(el.value) || "") : el.value.trim();
   }
   return out;
 }
@@ -894,7 +1034,13 @@ async function submitForm(ev) {
       $("#formError").textContent = f.label + " không được âm."; return;
     }
   }
-  const record = { id: id || uid(), ...values };
+  const existing = id ? (DB[collection] || []).find((r) => r.id === id) : null;
+  const record = { ...(existing || {}), id: id || uid(), ...values };
+  if (collection === "quoteBooks" && !record.bookId) { record.bookId = uid(); record.createdAt = todayISO(); }
+  if (collection === "quoteItems" && !record.bookId && selectedQuoteBookId) record.bookId = selectedQuoteBookId;
+  if (collection === "quoteItems" && (record.sort === undefined || record.sort === "")) {
+    record.sort = Math.max(0, ...(DB.quoteItems || []).filter((i) => i.bookId === record.bookId).map((i) => num(i.sort))) + 1;
+  }
   if (sheetRow !== undefined) record.sheetRow = sheetRow;
   /* Hiện ngay trên giao diện và đóng form; lưu lên Google Sheet chạy nền,
      lỗi sẽ hoàn tác và hiện nút Thử lại (xem enqueueOp). */
@@ -944,6 +1090,8 @@ function confirmDelete(collection, id) {
     sales: `đơn bán của <b>${esc(record.customer || "")}</b>${record.product ? ` (${esc(record.product)})` : ""}`,
     customers: `khách <b>${esc(record.name || "")}</b>`,
     quotes: `báo giá của <b>${esc(record.customer || "")}</b>${record.product ? ` (${esc(record.product)})` : ""}`,
+    quoteItems: `mặt hàng <b>${esc(record.name || "")}</b> trong bảng báo giá`,
+    quoteBooks: `bảng báo giá của <b>${esc(record.customer || "")}</b>`,
     purchases: `phiếu nhập <b>${esc(record.product || "")}</b>`,
     catalog: `loại rau <b>${esc(record.name || "")}</b>`,
     spoilage: `thông tin hao hụt <b>${esc(record.product || "")}</b>`,
@@ -951,6 +1099,12 @@ function confirmDelete(collection, id) {
   }[collection] || "thông tin này";
   pendingDelete = { collection, record };
   const wrap = ensureDeleteModal();
+  $("#deleteConfirm").onclick = () => {
+    if (!pendingDelete) return;
+    const { collection: c, record: r } = pendingDelete;
+    closeDeleteModal();
+    deleteRecord(c, r);
+  };
   $("#deleteBody").innerHTML =
     `Bạn có chắc muốn xoá ${what} không?<br>Thông tin đã xoá sẽ không khôi phục được.`;
   wrap.hidden = false;
@@ -1116,9 +1270,14 @@ function hBarChart(rows, opts = {}) {
    số nợ / hạn mức / % hiện thẳng ở cột phải, hạn mức bị cắt có dấu ›. */
 function debtRisk(c) {
   const pct = c.limit > 0 ? c.debt / c.limit : 0;
+  const st = c.status || {};
+  if (st.key === "overdue" || st.key === "due") return { level: "red", pct, label: st.label };
   if (c.limit > 0 && c.debt > c.limit) return { level: "red", pct, label: "Vượt hạn mức" };
-  if ((c.limit > 0 && pct >= 0.85 && c.debt > 0) || c.age >= 30) return { level: "amber", pct, label: c.age >= 45 ? "Quá hạn 45 ngày" : c.age >= 30 ? "Nhắc nợ 30 ngày" : "Sắp chạm hạn mức" };
-  return { level: "safe", pct, label: "An toàn" };
+  if (st.key === "soon") return { level: "amber", pct, label: st.label };
+  if ((c.limit > 0 && pct >= 0.85 && c.debt > 0) || (st.key === "unset" && c.age >= 30)) {
+    return { level: "amber", pct, label: st.key === "unset" && c.age >= 30 ? `Nợ ${c.age} ngày, chưa đặt hạn` : "Sắp chạm hạn mức" };
+  }
+  return { level: "safe", pct, label: c.debt > 0 ? (st.label || "Bình thường") : "An toàn" };
 }
 function debtPairChart(customers) {
   const rows = customers.filter((c) => c.debt > 0 || c.limit > 0)
@@ -1140,7 +1299,7 @@ function debtPairChart(customers) {
     const lines = wrapLabel(c.name, 14);
     const label = lines.map((ln, j) => `<text class="bar-name" x="${padL - 10}" y="${(cy + (lines.length === 1 ? 4 : j === 0 ? -2 : 12)).toFixed(1)}" text-anchor="end">${esc(ln)}</text>`).join("");
     const pct = c.limit > 0 ? Math.round(c.risk.pct * 100) + "%" : "chưa đặt hạn mức";
-    const tip = `${c.name}\nCòn nợ: ${money(c.debt)}\nHạn mức: ${c.limit ? money(c.limit) : "chưa đặt"} (${pct})\nNợ cũ nhất: ${c.debt > 0 && c.oldest ? `${dmy(c.oldest)} (${c.age} ngày)` : "không còn nợ"}\n${c.risk.label}${c.risk.level === "red" ? ` — vượt ${money(c.debt - c.limit)}` : ""}`;
+    const tip = `${c.name}\nCòn nợ: ${money(c.debt)}\nHạn mức: ${c.limit ? money(c.limit) : "chưa đặt"} (${pct})\nSố ngày được nợ: ${c.creditDays === "" || c.creditDays === undefined ? "chưa đặt" : c.creditDays + " ngày"}\nNợ cũ nhất: ${c.debt > 0 && c.oldest ? `${dmy(c.oldest)} (${c.age} ngày)` : "không còn nợ"}${c.dueDate ? `\nĐến hạn: ${dmy(c.dueDate)}` : ""}\n${c.risk.label}`;
     return `${label}
     <rect class="h-bar chart-hover" x="${padL}" y="${(cy - 11).toFixed(1)}" width="${Math.max(c.debt > 0 ? 3 : 0, x(c.debt) - padL).toFixed(1)}" height="9" rx="3" fill="${debtColors[c.risk.level]}" style="animation-delay:${i * 50}ms"${tipAttr(tip)}></rect>
     <rect class="h-bar chart-hover" x="${padL}" y="${(cy + 1).toFixed(1)}" width="${Math.max(c.limit > 0 ? 3 : 0, x(c.limit) - padL).toFixed(1)}" height="9" rx="3" fill="#cfe3cf" style="animation-delay:${i * 50 + 40}ms"${tipAttr(tip)}></rect>
@@ -1455,26 +1614,670 @@ function viewDashboard() {
   </div>`;
 }
 
-/* Báo giá tuần */
+/* ---------- Báo giá theo bảng ---------- */
+const normName = (v) => String(v ?? "").trim().toLowerCase().replace(/\s+/g, " ");
+function quoteBookStatus(book) {
+  if (!book) return { key: "draft", label: "Bản nháp", level: "grey" };
+  if (book.status === "draft") return { key: "draft", label: "Bản nháp", level: "grey" };
+  const today = todayISO();
+  if (book.to && book.to < today) return { key: "expired", label: "Đã hết hạn", level: "orange" };
+  if (book.from && book.from > today) return { key: "upcoming", label: "Sắp áp dụng", level: "grey" };
+  return { key: "active", label: "Đang áp dụng", level: "green" };
+}
+function quoteItemsOf(book) {
+  if (!book) return [];
+  if (book.legacy) return book.items || [];
+  return (DB.quoteItems || []).filter((i) => i.bookId === book.bookId)
+    .slice().sort((a, b) => num(a.sort) - num(b.sort) || String(a.name).localeCompare(String(b.name), "vi"));
+}
+/* Báo giá cũ (từng dòng trong mục quotes) gom thành bảng theo khách + thời gian
+   để vẫn xem/xuất/nhân bản được, không mất dữ liệu cũ. */
+function legacyQuoteBooks() {
+  const groups = new Map();
+  for (const q of DB.quotes || []) {
+    const key = [q.customer, q.from, q.to].join("|");
+    if (!groups.has(key)) {
+      groups.set(key, {
+        id: "legacy:" + key, bookId: "legacy:" + key, legacy: true,
+        customer: q.customer, from: q.from, to: q.to, supplier: "", status: "active", note: "", items: []
+      });
+    }
+    const book = groups.get(key);
+    book.items.push({
+      id: q.id, bookId: book.bookId, sort: book.items.length + 1, code: "", name: q.product,
+      group: "", unit: "Kg", price: num(q.price), note: q.note || "", internalPrice: "", internalStatus: ""
+    });
+  }
+  return [...groups.values()];
+}
+function allQuoteBooks() {
+  const real = (DB.quoteBooks || []).map((b) => ({ ...b }));
+  const books = [...real, ...legacyQuoteBooks()];
+  const rank = { active: 0, upcoming: 1, draft: 2, expired: 3 };
+  return books.sort((a, b) =>
+    (rank[quoteBookStatus(a).key] - rank[quoteBookStatus(b).key]) ||
+    ((a.legacy ? 1 : 0) - (b.legacy ? 1 : 0)) ||
+    String(b.from || "").localeCompare(String(a.from || "")) ||
+    String(a.customer).localeCompare(String(b.customer), "vi"));
+}
+function findQuoteBook(bookId) {
+  return allQuoteBooks().find((b) => b.bookId === bookId) || null;
+}
+/* Giá gợi ý khi ghi đơn bán: ưu tiên bảng đang áp dụng của đúng khách,
+   rồi báo giá cũ còn hạn, cuối cùng giá trong Danh mục & Giá. */
+function suggestedSalePrice(customer, product) {
+  const c = normName(customer), p = normName(product);
+  if (!p) return null;
+  const today = todayISO();
+  const books = allQuoteBooks().filter((b) => normName(b.customer) === c &&
+    quoteBookStatus(b).key === "active" && (!b.from || b.from <= today) && (!b.to || b.to >= today));
+  for (const book of books) {
+    const item = quoteItemsOf(book).find((i) => normName(i.name) === p && num(i.price) > 0);
+    if (item) return { price: num(item.price), source: `bảng báo giá của ${book.customer}` };
+  }
+  const cat = (DB.catalog || []).find((x) => normName(x.name) === p && num(x.price) > 0);
+  if (cat) return { price: num(cat.price), source: "Danh mục & Giá" };
+  return null;
+}
+function bindSalePriceSuggestion(existing) {
+  const customerEl = document.getElementById("f-customer");
+  const productEl = document.getElementById("f-product");
+  const priceEl = document.getElementById("f-price");
+  if (!customerEl || !productEl || !priceEl) return;
+  let lastSuggested = "";
+  const apply = () => {
+    const found = suggestedSalePrice(customerEl.value, productEl.value);
+    if (!found) return;
+    const current = priceEl.value.trim();
+    /* Chỉ tự điền khi ô giá trống hoặc đang là giá gợi ý lần trước,
+       không ghi đè giá người dùng đã tự sửa. Đơn cũ đang sửa cũng không tự đổi giá. */
+    if (existing && current && current !== lastSuggested) return;
+    if (!current || current === lastSuggested) {
+      priceEl.value = found.price;
+      lastSuggested = String(found.price);
+      priceEl.dispatchEvent(new Event("input", { bubbles: true }));
+      const box = $("#formPreview");
+      if (box) box.innerHTML += ` · Giá gợi ý từ ${esc(found.source)}`;
+    }
+  };
+  customerEl.addEventListener("change", apply);
+  productEl.addEventListener("change", apply);
+}
+
+/* --- Đọc / ghi Excel (tải thư viện khi cần, trang thường không phải chờ) --- */
+let excelJsPromise = null;
+function loadExcelJS() {
+  if (window.ExcelJS) return Promise.resolve(window.ExcelJS);
+  if (!excelJsPromise) {
+    excelJsPromise = new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = "https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js";
+      script.onload = () => window.ExcelJS ? resolve(window.ExcelJS) : reject(new Error("Không tải được bộ đọc Excel."));
+      script.onerror = () => { excelJsPromise = null; reject(new Error("Không tải được bộ đọc Excel, kiểm tra kết nối mạng rồi thử lại.")); };
+      document.head.appendChild(script);
+    });
+  }
+  return excelJsPromise;
+}
+const cellText = (v) => {
+  if (v === null || v === undefined) return "";
+  if (typeof v === "object") {
+    if (v.richText) return v.richText.map((t) => t.text || "").join("");
+    if (v.result !== undefined) return cellText(v.result);
+    if (v.text !== undefined) return String(v.text);
+    if (v instanceof Date) return dmy(normalizeDateValue(v));
+    return "";
+  }
+  return String(v).normalize("NFC").trim();
+};
+const cellNumber = (v) => {
+  if (typeof v === "number") return v;
+  if (v && typeof v === "object" && v.result !== undefined) return cellNumber(v.result);
+  const s = cellText(v).replace(/[^\d.,-]/g, "");
+  return s ? num(s) : 0;
+};
+/* Đọc một sheet báo giá theo mẫu khách gửi. Trả về thông tin bảng + mặt hàng,
+   hoặc null nếu sheet không có cột TÊN HÀNG/ĐƠN GIÁ. */
+function parseQuoteSheet(rows, sheetName) {
+  const grid = (rows || []).map((r) => (r || []).map(cellText));
+  let headerRow = -1, col = {};
+  for (let i = 0; i < Math.min(grid.length, 15); i++) {
+    const upper = grid[i].map((c) => c.toUpperCase());
+    const nameIdx = upper.findIndex((c) => c.includes("TÊN HÀNG") || c.includes("TEN HANG"));
+    const priceIdx = upper.findIndex((c) => c.includes("ĐƠN GIÁ") || c.includes("DON GIA"));
+    if (nameIdx >= 0 && priceIdx >= 0) {
+      headerRow = i;
+      col = {
+        stt: upper.findIndex((c) => c === "STT"),
+        code: upper.findIndex((c) => c.includes("MÃ HH") || c.includes("MA HH") || c === "MÃ"),
+        name: nameIdx,
+        unit: upper.findIndex((c) => c === "ĐVT" || c === "DVT" || c.includes("ĐƠN VỊ")),
+        price: priceIdx,
+        note: upper.findIndex((c) => c.includes("GHI CHÚ") || c.includes("GHI CHU")),
+        internalPrice: upper.findIndex((c) => c.includes("GIÁ ĐN") || c.includes("GIA DN")),
+        internalStatus: upper.findIndex((c) => c.includes("GIÁ CHỐT") || c.includes("GIA CHOT"))
+      };
+      break;
+    }
+  }
+  if (headerRow < 0) return null;
+  let customer = "", supplier = "", from = "", to = "";
+  for (let i = 0; i < headerRow; i++) {
+    for (const cell of grid[i]) {
+      if (!cell) continue;
+      const buyer = cell.match(/Đơn vị mua\s*:\s*(.+)/i);
+      if (buyer) customer = buyer[1].trim();
+      const seller = cell.match(/Nhà cung cấp\s*:\s*(.+)/i);
+      if (seller) supplier = seller[1].trim();
+      const period = cell.match(/từ\s+(\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?\s*[-–]\s*(\d{1,2})\/(\d{1,2})\/(\d{4})/i);
+      if (period) {
+        const y2 = Number(period[6]);
+        const y1 = period[3] ? Number(period[3]) : (Number(period[2]) > Number(period[5]) ? y2 - 1 : y2);
+        from = isoFromParts(y1, Number(period[2]), Number(period[1]));
+        to = isoFromParts(y2, Number(period[5]), Number(period[4]));
+      }
+    }
+  }
+  const items = [];
+  let group = "";
+  const rawRows = rows || [];
+  for (let i = headerRow + 1; i < grid.length; i++) {
+    const cells = grid[i];
+    const name = (cells[col.name] || "").trim();
+    if (!name) continue;
+    const code = col.code >= 0 ? (cells[col.code] || "").trim() : "";
+    const priceRaw = rawRows[i] ? rawRows[i][col.price] : "";
+    const price = cellNumber(priceRaw);
+    const isGroup = /^nhóm\b/i.test(name) || (!code && !(price > 0) && col.unit >= 0 && !(cells[col.unit] || "").trim() && cellText(priceRaw) === "");
+    if (isGroup) { group = name; continue; }
+    const stt = col.stt >= 0 ? cellNumber(rawRows[i] ? rawRows[i][col.stt] : "") : 0;
+    items.push({
+      sort: stt > 0 ? stt : items.length + 1,
+      code, name, group,
+      unit: col.unit >= 0 ? (cells[col.unit] || "").trim() || "Kg" : "Kg",
+      price,
+      note: col.note >= 0 ? (cells[col.note] || "").trim() : "",
+      internalPrice: col.internalPrice >= 0 && cellText(rawRows[i] ? rawRows[i][col.internalPrice] : "") !== ""
+        ? cellNumber(rawRows[i][col.internalPrice]) : "",
+      internalStatus: col.internalStatus >= 0 ? (cells[col.internalStatus] || "").trim() : ""
+    });
+  }
+  if (!items.length) return null;
+  const groups = uniq(items.map((i) => i.group).filter(Boolean));
+  return { sheetName, customer, supplier, from, to, items, groups };
+}
+async function readQuoteWorkbook(file) {
+  const ExcelJS = await loadExcelJS();
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load(await file.arrayBuffer());
+  const sheets = [];
+  wb.eachSheet((ws) => {
+    const rows = [];
+    ws.eachRow({ includeEmpty: true }, (row) => {
+      const values = [];
+      row.eachCell({ includeEmpty: true }, (cell, colNumber) => { values[colNumber - 1] = cell.value; });
+      rows[row.number - 1] = values;
+    });
+    const parsed = parseQuoteSheet(rows, ws.name);
+    if (parsed) sheets.push(parsed);
+  });
+  return sheets;
+}
+/* Xuất Excel đúng mẫu khách gửi, không có cột giá nội bộ. */
+async function buildQuoteWorkbook(book, items) {
+  const ExcelJS = await loadExcelJS();
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet("Báo giá");
+  const from = book.from || todayISO(), to = book.to || from;
+  const month = Number(String(from).slice(5, 7)) || 1;
+  const year = String(from).slice(0, 4);
+  const shortDate = (iso, withYear) => {
+    const [y, m, d] = String(iso).split("-");
+    return `${Number(d)}/${Number(m)}${withYear ? "/" + y : ""}`;
+  };
+  ws.columns = [
+    { width: 6 }, { width: 11 }, { width: 34 }, { width: 10 }, { width: 14 }, { width: 28 }
+  ];
+  const titleFont = { name: "Times New Roman", size: 15, bold: true };
+  const subFont = { name: "Times New Roman", size: 14, bold: true, italic: true };
+  const headFont = { name: "Times New Roman", size: 13, bold: true };
+  const bodyFont = { name: "Times New Roman", size: 12 };
+  const groupFont = { name: "Times New Roman", size: 12, bold: true };
+  const thin = { style: "thin", color: { argb: "FFBFBFBF" } };
+  const border = { top: thin, left: thin, bottom: thin, right: thin };
+  ws.mergeCells("A1:F1");
+  ws.getCell("A1").value = `BẢNG BÁO GIÁ RAU CỦ QUẢ - THÁNG ${month}.${year}`;
+  ws.getCell("A1").font = titleFont;
+  ws.getCell("A1").alignment = { horizontal: "center", vertical: "middle" };
+  ws.getRow(1).height = 22;
+  ws.mergeCells("A2:F2");
+  ws.getCell("A2").value = `(Bảng báo giá được áp dụng từ ${shortDate(from, false)} - ${shortDate(to, true)})`;
+  ws.getCell("A2").font = subFont;
+  ws.getCell("A2").alignment = { horizontal: "center", vertical: "middle" };
+  ws.getRow(2).height = 20;
+  ws.getCell("A3").value = `Đơn vị mua: ${book.customer || ""}`;
+  ws.getCell("A3").font = headFont;
+  ws.mergeCells("A3:F3");
+  ws.getCell("A4").value = `Nhà cung cấp : ${book.supplier || ""}`;
+  ws.getCell("A4").font = headFont;
+  ws.mergeCells("A4:F4");
+  const headers = ["STT", "MÃ HH", "TÊN HÀNG", "ĐVT", "ĐƠN GIÁ", "GHI CHÚ"];
+  const headerRow = ws.getRow(5);
+  headers.forEach((h, i) => {
+    const cell = headerRow.getCell(i + 1);
+    cell.value = h;
+    cell.font = { name: "Times New Roman", size: 12, bold: true };
+    cell.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
+    cell.border = border;
+    cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFE2EFDA" } };
+  });
+  headerRow.height = 20;
+  let r = 6;
+  let lastGroup = null;
+  const sorted = items.slice().sort((a, b) => num(a.sort) - num(b.sort));
+  for (const item of sorted) {
+    if (item.group && item.group !== lastGroup) {
+      lastGroup = item.group;
+      ws.mergeCells(r, 1, r, 6);
+      const cell = ws.getCell(r, 1);
+      cell.value = item.group;
+      cell.font = groupFont;
+      cell.alignment = { horizontal: "left", vertical: "middle" };
+      cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF2F2F2" } };
+      for (let c = 1; c <= 6; c++) ws.getCell(r, c).border = border;
+      r++;
+    }
+    const row = ws.getRow(r);
+    const values = [num(item.sort) || "", item.code || "", item.name || "", item.unit || "Kg", num(item.price), item.note || ""];
+    values.forEach((v, i) => {
+      const cell = row.getCell(i + 1);
+      cell.value = v;
+      cell.font = bodyFont;
+      cell.border = border;
+      cell.alignment = { vertical: "middle", wrapText: i === 2 || i === 5, horizontal: i === 0 || i === 1 || i === 3 ? "center" : i === 4 ? "right" : "left" };
+      if (i === 4) cell.numFmt = '#,##0';
+    });
+    r++;
+  }
+  ws.pageSetup = { orientation: "portrait", paperSize: 9, fitToPage: true, fitToWidth: 1, fitToHeight: 0 };
+  ws.pageMargins = { left: 0.4, right: 0.4, top: 0.5, bottom: 0.5, header: 0.3, footer: 0.3 };
+  ws.printTitleRows = "1:5";
+  return wb;
+}
+async function exportQuoteBook(book) {
+  try {
+    toast("Đang tạo file Excel…");
+    const items = quoteItemsOf(book);
+    const wb = await buildQuoteWorkbook(book, items);
+    const buffer = await wb.xlsx.writeBuffer();
+    const blob = new Blob([buffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+    const safe = String(book.customer || "khach").replace(/[\\/:*?"<>|]/g, " ").replace(/\s+/g, " ").trim();
+    const period = `${dmy(book.from).replace(/\//g, "-")}_${dmy(book.to).replace(/\//g, "-")}`;
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `Bao gia - ${safe} - ${period}.xlsx`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    toast(`Đã xuất Excel báo giá cho ${book.customer}.`);
+  } catch (e) {
+    toast("Chưa xuất được Excel: " + e.message);
+  }
+}
+
+/* --- Hộp thoại dùng chung cho tải Excel lên / nhân bản --- */
+function ensureQuoteModal() {
+  let wrap = $("#quoteModalWrap");
+  if (wrap) return wrap;
+  wrap = document.createElement("div");
+  wrap.className = "modal-wrap";
+  wrap.id = "quoteModalWrap";
+  wrap.hidden = true;
+  wrap.innerHTML = `
+    <div class="modal quote-modal" role="dialog" aria-modal="true" aria-labelledby="quoteModalTitle">
+      <div class="modal-head"><h2 id="quoteModalTitle"></h2>
+        <button class="icon-btn" id="quoteModalClose" aria-label="Đóng">✕</button></div>
+      <div id="quoteModalBody"></div>
+      <p id="quoteModalError" class="form-error" role="alert"></p>
+      <div class="modal-actions">
+        <button type="button" class="btn ghost" id="quoteModalCancel">Huỷ</button>
+        <button type="button" class="btn primary" id="quoteModalSave">Lưu</button>
+      </div>
+    </div>`;
+  document.body.appendChild(wrap);
+  const close = () => { wrap.hidden = true; };
+  wrap.addEventListener("click", (e) => { if (e.target === wrap) close(); });
+  $("#quoteModalClose").addEventListener("click", close);
+  $("#quoteModalCancel").addEventListener("click", close);
+  return wrap;
+}
+function openQuoteModal(title, bodyHTML, saveLabel, onSave) {
+  const wrap = ensureQuoteModal();
+  $("#quoteModalTitle").textContent = title;
+  $("#quoteModalBody").innerHTML = bodyHTML;
+  $("#quoteModalError").textContent = "";
+  const saveBtn = $("#quoteModalSave");
+  saveBtn.textContent = saveLabel;
+  saveBtn.disabled = false;
+  saveBtn.onclick = async () => {
+    saveBtn.disabled = true;
+    try {
+      const ok = await onSave();
+      if (ok !== false) wrap.hidden = true;
+    } catch (e) {
+      $("#quoteModalError").textContent = e.message;
+    } finally {
+      saveBtn.disabled = false;
+    }
+  };
+  wrap.hidden = false;
+  return wrap;
+}
+const quoteField = (label, inner, full) =>
+  `<div class="field${full ? " full" : ""}"><label>${esc(label)}</label>${inner}</div>`;
+
+/* Tải file Excel báo giá lên: xem trước rồi lưu thành bảng mới, không ghi đè bảng cũ. */
+let importSheets = [];
+function openImportQuote() {
+  importSheets = [];
+  openQuoteModal("Tải file Excel báo giá lên", `
+    <div class="form-grid">
+      ${quoteField("Chọn file Excel báo giá (.xlsx)", `<input type="file" id="quoteFile" accept=".xlsx,.xls">`, true)}
+    </div>
+    <div id="quoteImportPreview"><p class="empty">Chọn file để xem trước. File có nhiều bảng (mỗi bảng một tuần) thì chọn tuần cần lấy ở bước sau.</p></div>
+  `, "Lưu bảng báo giá", saveImportedQuote);
+  $("#quoteFile").addEventListener("change", async (ev) => {
+    const file = ev.target.files && ev.target.files[0];
+    if (!file) return;
+    const preview = $("#quoteImportPreview");
+    preview.innerHTML = `<p class="empty">Đang đọc file…</p>`;
+    try {
+      importSheets = await readQuoteWorkbook(file);
+      if (!importSheets.length) {
+        preview.innerHTML = `<p class="empty">Không đọc được bảng báo giá trong file. File cần có cột TÊN HÀNG và ĐƠN GIÁ như mẫu báo giá thường dùng.</p>`;
+        return;
+      }
+      renderImportPreview(0);
+    } catch (e) {
+      preview.innerHTML = `<p class="empty">Chưa đọc được file: ${esc(e.message)}</p>`;
+    }
+  });
+}
+function renderImportPreview(sheetIndex) {
+  const sheet = importSheets[sheetIndex];
+  if (!sheet) return;
+  const customers = customerOptions();
+  const previewRows = sheet.items.slice(0, 12).map((i) => `<tr>
+      <td>${esc(i.sort)}</td><td>${esc(i.code)}</td><td class="wrap">${esc(i.name)}</td>
+      <td>${esc(i.unit)}</td><td class="num"><b>${money(i.price)}</b></td><td class="wrap">${esc(i.note)}</td></tr>`).join("");
+  $("#quoteImportPreview").innerHTML = `
+    <div class="form-grid" style="margin-top:12px">
+      ${quoteField("Tuần trong file", `<select id="impSheet">${importSheets.map((s, i) =>
+        `<option value="${i}"${i === sheetIndex ? " selected" : ""}>Sheet ${esc(s.sheetName)}${s.from ? ` · ${dmy(s.from)} – ${dmy(s.to)}` : ""} · ${s.items.length} mặt hàng</option>`).join("")}</select>`, true)}
+      ${quoteField("Khách áp dụng (Đơn vị mua)", `<input id="impCustomer" type="text" list="impCustomerList" value="${esc(sheet.customer)}" placeholder="Tên khách, có thể nhập khách mới">
+        <datalist id="impCustomerList">${customers.map((c) => `<option value="${esc(c)}">`).join("")}</datalist>`)}
+      ${quoteField("Nhà cung cấp", `<input id="impSupplier" type="text" value="${esc(sheet.supplier)}">`)}
+      ${quoteField("Áp dụng từ ngày", dateInputHTML("impFrom", sheet.from || todayISO()))}
+      ${quoteField("Đến ngày", dateInputHTML("impTo", sheet.to || addDaysISO(todayISO(), 6)))}
+      ${quoteField("Trạng thái khi lưu", `<select id="impStatus">
+        <option value="active">Đang áp dụng</option><option value="draft">Bản nháp (chỉnh giá rồi mới dùng)</option></select>`)}
+      <div class="field full"><label class="check-label"><input type="checkbox" id="impCatalog" checked>
+        Thêm mặt hàng mới vào Danh mục &amp; Giá để lần sau chọn nhanh (không xoá mặt hàng cũ, không đổi giá mặt hàng đã có)</label></div>
+    </div>
+    <p class="quote-import-summary">Đọc được <b>${sheet.items.length} mặt hàng</b>${sheet.groups.length ? `, ${sheet.groups.length} nhóm: ${esc(sheet.groups.join(" · "))}` : ""}.
+      Bảng cũ vẫn được giữ làm lịch sử, bảng này lưu thành bảng mới.</p>
+    <div class="table-wrap quote-preview-wrap"><table>
+      <thead><tr><th>STT</th><th>Mã HH</th><th>Tên hàng</th><th>ĐVT</th><th class="num">Đơn giá</th><th>Ghi chú</th></tr></thead>
+      <tbody>${previewRows}</tbody></table></div>
+    ${sheet.items.length > 12 ? `<p class="chart-note">Đang xem trước 12 mặt hàng đầu, khi lưu sẽ lấy đủ ${sheet.items.length} mặt hàng.</p>` : ""}`;
+  $("#impSheet").addEventListener("change", (ev) => renderImportPreview(Number(ev.target.value)));
+  ["impFrom", "impTo"].forEach((id) => bindDateInput(document.getElementById(id)));
+}
+function saveImportedQuote() {
+  const sheetSelect = $("#impSheet");
+  if (!sheetSelect) throw new Error("Hãy chọn file Excel trước.");
+  const sheet = importSheets[Number(sheetSelect.value)];
+  const customer = $("#impCustomer").value.trim();
+  const supplier = $("#impSupplier").value.trim();
+  const from = parseDMY($("#impFrom").value);
+  const to = parseDMY($("#impTo").value);
+  if (!customer) throw new Error("Vui lòng nhập khách áp dụng (Đơn vị mua).");
+  if (!from || !to) throw new Error("Ngày áp dụng chưa đúng, nhập theo ngày/tháng/năm.");
+  if (to < from) throw new Error("Ngày kết thúc đang trước ngày bắt đầu.");
+  const bookId = uid();
+  const book = { id: uid(), bookId, customer, supplier, from, to, status: $("#impStatus").value, note: "", createdAt: todayISO() };
+  const items = sheet.items.map((i) => ({ id: uid(), bookId, ...i }));
+  const ops = [
+    { type: "add", collection: "quoteBooks", record: book },
+    { type: "bulkAdd", collection: "quoteItems", records: items }
+  ];
+  if (!DB.customers.some((c) => normName(c.name) === normName(customer))) {
+    ops.push({ type: "add", collection: "customers", record: { id: uid(), name: customer, limit: 0, creditDays: "", note: "" } });
+  }
+  if ($("#impCatalog").checked) {
+    const existing = new Set((DB.catalog || []).map((c) => normName(c.name)));
+    const additions = [];
+    for (const item of items) {
+      const key = normName(item.name);
+      if (!key || existing.has(key)) continue;
+      existing.add(key);
+      additions.push({ id: uid(), name: item.name, unit: String(item.unit || "Kg").toLowerCase(), importPrice: item.internalPrice === "" ? 0 : num(item.internalPrice), price: num(item.price), vipPrice: 0, note: item.code ? `Mã ${item.code}` : "" });
+    }
+    if (additions.length) ops.push({ type: "bulkAdd", collection: "catalog", records: additions });
+  }
+  selectedQuoteBookId = bookId;
+  saveBulk(ops, `Đã lưu bảng báo giá ${items.length} mặt hàng cho ${customer}.`);
+  return true;
+}
+
+/* Nhân bản bảng cho một hoặc nhiều khách khác, trạng thái bản nháp để chỉnh giá. */
+function openCopyQuote(book) {
+  const others = customerOptions().filter((c) => normName(c) !== normName(book.customer));
+  openQuoteModal(`Nhân bản báo giá cho khách khác`, `
+    <p class="quote-import-summary">Sao chép nguyên ${quoteItemsOf(book).length} mặt hàng và giá của <b>${esc(book.customer)}</b>
+      (${dmy(book.from)} – ${dmy(book.to)}) thành bảng riêng cho từng khách được chọn, ở trạng thái <b>bản nháp</b> để chỉnh giá trước khi xuất Excel.</p>
+    <div class="form-grid">
+      <div class="field full"><label>Chọn khách đã có</label>
+        <div class="check-list">${others.length ? others.map((c) =>
+          `<label class="check-label"><input type="checkbox" class="copy-customer" value="${esc(c)}"> ${esc(c)}</label>`).join("")
+          : `<span class="chart-note">Chưa có khách nào khác, nhập tên khách mới ở ô dưới.</span>`}</div></div>
+      ${quoteField("Khách mới (mỗi dòng một khách)", `<textarea id="copyNewCustomers" rows="3" placeholder="Ví dụ: Nhà hàng A&#10;Quán cơm B"></textarea>`, true)}
+      ${quoteField("Áp dụng từ ngày", dateInputHTML("copyFrom", book.from || todayISO()))}
+      ${quoteField("Đến ngày", dateInputHTML("copyTo", book.to || addDaysISO(todayISO(), 6)))}
+      ${quoteField("Nhà cung cấp", `<input id="copySupplier" type="text" value="${esc(book.supplier || "")}">`, true)}
+    </div>
+  `, "Tạo bảng cho khách đã chọn", () => {
+    const chosen = [...document.querySelectorAll(".copy-customer:checked")].map((el) => el.value);
+    const fresh = $("#copyNewCustomers").value.split(/\n|;/).map((x) => x.trim()).filter(Boolean);
+    const targets = uniq([...chosen, ...fresh]);
+    if (!targets.length) throw new Error("Hãy chọn ít nhất một khách, hoặc nhập tên khách mới.");
+    const from = parseDMY($("#copyFrom").value), to = parseDMY($("#copyTo").value);
+    if (!from || !to || to < from) throw new Error("Thời gian áp dụng chưa đúng.");
+    const supplier = $("#copySupplier").value.trim();
+    const sourceItems = quoteItemsOf(book);
+    const ops = [];
+    for (const customer of targets) {
+      const bookId = uid();
+      ops.push({ type: "add", collection: "quoteBooks",
+        record: { id: uid(), bookId, customer, supplier, from, to, status: "draft", note: "", createdAt: todayISO() } });
+      ops.push({ type: "bulkAdd", collection: "quoteItems",
+        records: sourceItems.map((i) => ({ id: uid(), bookId, sort: num(i.sort), code: i.code || "", name: i.name, group: i.group || "", unit: i.unit || "Kg", price: num(i.price), note: i.note || "", internalPrice: i.internalPrice ?? "", internalStatus: i.internalStatus || "" })) });
+      if (!DB.customers.some((c) => normName(c.name) === normName(customer))) {
+        ops.push({ type: "add", collection: "customers", record: { id: uid(), name: customer, limit: 0, creditDays: "", note: "" } });
+      }
+    }
+    saveBulk(ops, `Đã nhân bản báo giá cho ${targets.length} khách (bản nháp).`);
+    return true;
+  });
+  ["copyFrom", "copyTo"].forEach((id) => bindDateInput(document.getElementById(id)));
+}
+
+/* Xoá bản nháp: xoá cả bảng và mặt hàng trong bảng, hỏi xác nhận dễ hiểu. */
+function confirmDeleteQuoteBook(book) {
+  const items = quoteItemsOf(book);
+  pendingDelete = null;
+  const wrap = ensureDeleteModal();
+  $("#deleteBody").innerHTML =
+    `Bạn có chắc muốn xoá bản nháp báo giá của <b>${esc(book.customer)}</b> (${dmy(book.from)} – ${dmy(book.to)}, ${items.length} mặt hàng) không?<br>Thông tin đã xoá sẽ không khôi phục được.`;
+  wrap.hidden = false;
+  $("#deleteCancel").focus();
+  $("#deleteConfirm").onclick = () => {
+    closeDeleteModal();
+    const ops = items.map((record) => ({ type: "delete", collection: "quoteItems", record, original: { ...record } }));
+    ops.push({ type: "delete", collection: "quoteBooks", record: book, original: { ...book } });
+    if (selectedQuoteBookId === book.bookId) selectedQuoteBookId = "";
+    saveBulk(ops, "Đã xoá bản nháp báo giá.");
+  };
+}
+
 function viewQuotes() {
-  const rows = DB.quotes.filter(matchSearch).sort((a, b) => (b.from + a.customer).localeCompare(a.from + b.customer));
-  const body = rows.map((q) => {
-    const diff = num(q.price) - num(q.prevPrice);
-    const pct = num(q.prevPrice) ? diff / num(q.prevPrice) * 100 : 0;
-    const trend = diff > 0 ? `<span class="pill orange">▲ Tăng</span>` : diff < 0 ? `<span class="pill green">▼ Giảm</span>` : `<span class="pill grey">— Không đổi</span>`;
-    return `<tr>${cells([
-      { label: "Tuần", html: `${dmy(q.from)} – ${dmy(q.to)}` },
-      { label: "Khách sỉ", html: `<b>${esc(q.customer)}</b>`, wrap: true, pri: 1 },
-      { label: "Loại rau củ", html: esc(q.product), pri: 2 },
-      { label: "Giá tuần trước (đ/kg)", num: true, pri: 5, html: money(q.prevPrice) },
-      { label: "Giá tuần này (đ/kg)", num: true, pri: 3, html: `<b>${money(q.price)}</b>` },
-      { label: "Chênh lệch", num: true, html: `<span class="${diff > 0 ? "neg" : diff < 0 ? "pos" : ""}">${diff > 0 ? "+" : ""}${money(diff)} (${pct > 0 ? "+" : ""}${pct.toLocaleString("vi-VN", { maximumFractionDigits: 1 })}%)</span>` },
-      { label: "Xu hướng", html: trend, pri: 4 }
-    ])}${rowActions("quotes", q.id)}</tr>`;
+  const books = allQuoteBooks();
+  const customers = uniq(books.map((b) => b.customer));
+  const filtered = books.filter((b) => {
+    if (quoteCustomerFilter && normName(b.customer) !== normName(quoteCustomerFilter)) return false;
+    if (quoteStatusFilter !== "all" && quoteBookStatus(b).key !== quoteStatusFilter) return false;
+    if (searchText) {
+      const hay = (b.customer + " " + (b.supplier || "") + " " + quoteItemsOf(b).map((i) => i.name + " " + (i.code || "")).join(" ")).toLowerCase();
+      if (!hay.includes(searchText.toLowerCase())) return false;
+    }
+    return true;
+  });
+  if (!filtered.some((b) => b.bookId === selectedQuoteBookId)) {
+    selectedQuoteBookId = filtered.length ? filtered[0].bookId : "";
+  }
+  const selected = filtered.find((b) => b.bookId === selectedQuoteBookId) || null;
+  const rows = filtered.map((b) => {
+    const st = quoteBookStatus(b);
+    const count = quoteItemsOf(b).length;
+    return `<tr class="${b.bookId === selectedQuoteBookId ? "quote-selected" : ""}">${cells([
+      { label: "Khách sỉ", html: `<b>${esc(b.customer)}</b>${b.legacy ? ` <span class="pill grey">Bảng cũ</span>` : ""}`, wrap: true, pri: 1 },
+      { label: "Thời gian áp dụng", html: `${dmy(b.from)} – ${dmy(b.to)}`, pri: 2 },
+      { label: "Trạng thái", html: `<span class="pill ${st.level}">${esc(st.label)}</span>`, pri: 3 },
+      { label: "Mặt hàng", num: true, html: `${count} món`, pri: 4 },
+      { label: "Nhà cung cấp", html: esc(b.supplier || "—"), wrap: true }
+    ])}<td class="actions-cell"><div class="actions quote-actions">
+      <button class="btn small edit" data-quote-view="${esc(b.bookId)}">Xem</button>
+      <button class="btn small" data-quote-export="${esc(b.bookId)}">Xuất Excel</button>
+      <button class="btn small ghost" data-quote-copy="${esc(b.bookId)}">Nhân bản</button>
+      ${b.legacy ? "" : `<button class="btn small ghost" data-quote-edit="${esc(b.id)}">Sửa</button>`}
+      ${!b.legacy && st.key === "draft" ? `<button class="btn small del" data-quote-delete="${esc(b.bookId)}">Xoá</button>` : ""}
+    </div></td></tr>`;
   }).join("");
-  return `<div class="note">Báo giá chốt theo tuần cho từng khách. Giá tăng hiện màu cam, giá giảm màu xanh để dễ nhìn khi báo lại cho khách.</div>
-    ${toolbarHTML("quotes", "Thêm báo giá", "Tìm khách, loại rau…")}
-    ${tableHTML([{ label: "Tuần" }, { label: "Khách sỉ" }, { label: "Loại rau củ" }, { label: "Giá tuần trước (đ/kg)", num: true }, { label: "Giá tuần này (đ/kg)", num: true }, { label: "Chênh lệch", num: true }, { label: "Xu hướng" }], body)}`;
+  let detail = "";
+  if (selected) {
+    const st = quoteBookStatus(selected);
+    const allItems = quoteItemsOf(selected);
+    const items = allItems.filter((i) => !quoteItemSearch ||
+      (i.name + " " + (i.code || "") + " " + (i.group || "")).toLowerCase().includes(quoteItemSearch.toLowerCase()));
+    let lastGroup = null;
+    const itemRows = items.map((i) => {
+      let groupRow = "";
+      if (i.group && i.group !== lastGroup) {
+        lastGroup = i.group;
+        groupRow = `<tr class="quote-group-row"><td colspan="7"><b>${esc(i.group)}</b></td></tr>`;
+      }
+      const priceCell = selected.legacy
+        ? `<b>${money(i.price)}</b>`
+        : `<span class="quote-price-edit"><input type="number" min="0" step="500" value="${num(i.price)}" data-item-price="${esc(i.id)}" aria-label="Đơn giá ${esc(i.name)}"><span>đ</span></span>`;
+      return groupRow + `<tr>${cells([
+        { label: "STT", num: true, html: esc(i.sort) },
+        { label: "Mã HH", html: esc(i.code || "—") },
+        { label: "Tên hàng", html: `<b>${esc(i.name)}</b>`, wrap: true, pri: 1 },
+        { label: "ĐVT", html: esc(i.unit || "Kg") },
+        { label: "Đơn giá", num: true, html: priceCell, pri: 2 },
+        { label: "Giá nội bộ", num: true, html: i.internalPrice === "" || i.internalPrice === undefined ? "—" : money(i.internalPrice) },
+        { label: "Ghi chú", html: esc(i.note || ""), wrap: true, hideEmpty: !i.note }
+      ])}${selected.legacy ? `<td class="actions-cell"></td>` : rowActions("quoteItems", i.id)}</tr>`;
+    }).join("");
+    detail = `<div class="card quote-detail" style="margin-top:14px">
+      <div class="section-head">
+        <h2>Bảng giá của ${esc(selected.customer)}</h2>
+        <span class="pill ${st.level}">${esc(st.label)}</span>
+        <span class="date-display">${dmy(selected.from)} – ${dmy(selected.to)}${selected.supplier ? ` · Nhà cung cấp: ${esc(selected.supplier)}` : ""} · ${allItems.length} mặt hàng</span>
+      </div>
+      <div class="toolbar">
+        <input type="search" id="quoteItemSearchBox" placeholder="Tìm mặt hàng, mã HH…" value="${esc(quoteItemSearch)}" aria-label="Tìm mặt hàng trong bảng">
+        ${selected.legacy ? `<span class="chart-note">Bảng cũ gom từ báo giá từng dòng, chỉ xem / xuất Excel / nhân bản. Nhân bản thành bảng mới để sửa giá.</span>`
+          : `<button class="btn" id="quoteAddItem" style="--accent:${accentOf("quotes")}">+ Thêm mặt hàng</button>`}
+        <button class="btn ghost" data-quote-export="${esc(selected.bookId)}">Xuất Excel gửi khách</button>
+        <button class="btn ghost" data-quote-copy="${esc(selected.bookId)}">Nhân bản cho khách khác</button>
+      </div>
+      ${items.length ? `<div class="table-wrap"><table><thead><tr>
+        <th class="num">STT</th><th>Mã HH</th><th>Tên hàng</th><th>ĐVT</th><th class="num">Đơn giá</th><th class="num">Giá nội bộ</th><th>Ghi chú</th><th></th>
+        </tr></thead><tbody>${itemRows}</tbody></table></div>
+        <p class="chart-note">Sửa đơn giá ngay trong ô rồi bấm ra ngoài là tự lưu. Cột giá nội bộ chỉ để vựa xem, không xuất ra file gửi khách.</p>`
+        : `<p class="empty">Không có mặt hàng nào khớp tìm kiếm.</p>`}
+    </div>`;
+  }
+  return `<div class="note">Mỗi khách một <b>bảng báo giá trọn vẹn</b> theo tuần. Tải file Excel lên để khỏi nhập tay, nhân bản bảng của khách này cho khách khác rồi chỉnh giá, xuất Excel đúng mẫu để gửi khách. Bảng cũ được giữ làm lịch sử, chỉ bản nháp mới xoá được.</div>
+    <div class="toolbar">
+      <input type="search" id="searchBox" placeholder="Tìm khách, mặt hàng…" value="${esc(searchText)}" aria-label="Tìm kiếm">
+      <select id="quoteCustomerFilter" aria-label="Lọc theo khách">
+        <option value="">Tất cả khách</option>
+        ${customers.map((c) => `<option value="${esc(c)}"${normName(c) === normName(quoteCustomerFilter) ? " selected" : ""}>${esc(c)}</option>`).join("")}
+      </select>
+      <select id="quoteStatusFilter" aria-label="Lọc theo trạng thái">
+        ${[["all", "Mọi trạng thái"], ["active", "Đang áp dụng"], ["upcoming", "Sắp áp dụng"], ["draft", "Bản nháp"], ["expired", "Đã hết hạn"]]
+          .map(([v, label]) => `<option value="${v}"${quoteStatusFilter === v ? " selected" : ""}>${label}</option>`).join("")}
+      </select>
+      <button class="btn" id="quoteImportBtn" style="--accent:${accentOf("quotes")}">Tải file Excel báo giá lên</button>
+      <button class="btn ghost" data-add="quoteBooks">+ Thêm bảng trống</button>
+    </div>
+    ${filtered.length ? `<div class="table-wrap"><table><thead><tr>
+      <th>Khách sỉ</th><th>Thời gian áp dụng</th><th>Trạng thái</th><th class="num">Mặt hàng</th><th>Nhà cung cấp</th><th></th>
+      </tr></thead><tbody>${rows}</tbody></table></div>`
+      : `<p class="empty">Chưa có bảng báo giá nào. Bấm “Tải file Excel báo giá lên” để lấy bảng giá có sẵn, hoặc thêm bảng trống rồi nhập mặt hàng.</p>`}
+    ${detail}`;
+}
+function bindQuoteActions(root) {
+  const importBtn = $("#quoteImportBtn");
+  if (importBtn) importBtn.addEventListener("click", openImportQuote);
+  const custFilter = $("#quoteCustomerFilter");
+  if (custFilter) custFilter.addEventListener("change", () => { quoteCustomerFilter = custFilter.value; renderPreserving(); });
+  const statusFilter = $("#quoteStatusFilter");
+  if (statusFilter) statusFilter.addEventListener("change", () => { quoteStatusFilter = statusFilter.value; renderPreserving(); });
+  root.querySelectorAll("[data-quote-view]").forEach((b) => b.addEventListener("click", () => {
+    selectedQuoteBookId = b.dataset.quoteView; quoteItemSearch = ""; renderPreserving();
+    const detail = $(".quote-detail");
+    if (detail) detail.scrollIntoView({ behavior: "smooth", block: "start" });
+  }));
+  root.querySelectorAll("[data-quote-export]").forEach((b) => b.addEventListener("click", () => {
+    const book = findQuoteBook(b.dataset.quoteExport);
+    if (book) exportQuoteBook(book);
+  }));
+  root.querySelectorAll("[data-quote-copy]").forEach((b) => b.addEventListener("click", () => {
+    const book = findQuoteBook(b.dataset.quoteCopy);
+    if (book) openCopyQuote(book);
+  }));
+  root.querySelectorAll("[data-quote-edit]").forEach((b) => b.addEventListener("click", () => {
+    const book = (DB.quoteBooks || []).find((x) => x.id === b.dataset.quoteEdit);
+    if (book) openForm("quoteBooks", book);
+  }));
+  root.querySelectorAll("[data-quote-delete]").forEach((b) => b.addEventListener("click", () => {
+    const book = findQuoteBook(b.dataset.quoteDelete);
+    if (book) confirmDeleteQuoteBook(book);
+  }));
+  const addItem = $("#quoteAddItem");
+  if (addItem) addItem.addEventListener("click", () => openForm("quoteItems", null));
+  const itemSearch = $("#quoteItemSearchBox");
+  if (itemSearch) itemSearch.addEventListener("input", () => {
+    quoteItemSearch = itemSearch.value;
+    const pos = itemSearch.selectionStart;
+    renderPreserving();
+    const again = $("#quoteItemSearchBox");
+    if (again) { again.focus(); try { again.setSelectionRange(pos, pos); } catch (e) { /* bỏ qua */ } }
+  });
+  root.querySelectorAll("[data-item-price]").forEach((input) => {
+    input.addEventListener("change", () => {
+      const item = (DB.quoteItems || []).find((i) => i.id === input.dataset.itemPrice);
+      if (!item) return;
+      const price = Math.max(0, Math.round(num(input.value)));
+      if (price === num(item.price)) return;
+      saveRecord("quoteItems", { ...item, price }, false);
+    });
+    input.addEventListener("keydown", (ev) => { if (ev.key === "Enter") input.blur(); });
+  });
 }
 
 /* Nhập hàng */
@@ -1598,31 +2401,41 @@ function debtNextActionsHTML() {
   const scored = customers.map((c) => {
     const over = c.limit > 0 && c.debt > c.limit;
     const near = !over && c.limit > 0 && c.debt > c.limit * 0.85;
-    const score = (over ? 100 : 0) + (c.age >= 45 ? 90 : c.age >= 30 ? 70 : 0) + (near ? 50 : 0);
+    const st = c.status || {};
+    const score = (st.key === "overdue" ? 120 + Math.min(30, st.overdueDays) : 0)
+      + (st.key === "due" ? 110 : 0) + (over ? 100 : 0)
+      + (st.key === "soon" ? 80 : 0)
+      + (st.key === "unset" && c.age >= 45 ? 90 : st.key === "unset" && c.age >= 30 ? 70 : 0)
+      + (near ? 50 : 0);
     return { ...c, over, near, score };
   }).sort((a, b) => b.score - a.score || b.debt - a.debt);
   const needRemind = scored.filter((c) => c.score > 0);
   let items;
   if (needRemind.length) {
     items = needRemind.slice(0, 4).map((c) => {
+      const st = c.status || {};
+      if (st.key === "overdue") return nextItem("red", c.name,
+        `nợ ${money(c.debt)}, quá hạn trả ${st.overdueDays} ngày (đến hạn ${dmy(st.dueDate)}) — nhắc thu tiền ngay${c.over ? ", chưa giao thêm" : ""}.`);
+      if (st.key === "due") return nextItem("red", c.name,
+        `nợ ${money(c.debt)}, đến hạn trả hôm nay — nhắc thu tiền.`);
       if (c.over) return nextItem("red", c.name,
-        `nợ ${money(c.debt)}, vượt hạn mức ${money(c.debt - c.limit)}${c.age >= 30 ? `, nợ cũ ${c.age} ngày` : ""} — nhắc trả ngay, chưa giao thêm.`);
-      if (c.age >= 45) return nextItem("red", c.name,
-        `nợ ${money(c.debt)}, quá hạn ${c.age} ngày — thông báo ngay.`);
-      if (c.age >= 30) return nextItem("orange", c.name,
-        `nợ ${money(c.debt)}, đã ${c.age} ngày${c.near ? ", sắp chạm hạn mức" : ""} — nhắc nợ.`);
+        `nợ ${money(c.debt)}, vượt hạn mức ${money(c.debt - c.limit)} — nhắc trả ngay, chưa giao thêm.`);
+      if (st.key === "soon") return nextItem("orange", c.name,
+        `nợ ${money(c.debt)}, sắp đến hạn trả còn ${st.daysLeft} ngày (${dmy(st.dueDate)}) — nhắc trước.`);
+      if (st.key === "unset" && c.age >= 30) return nextItem(c.age >= 45 ? "red" : "orange", c.name,
+        `nợ ${money(c.debt)}, đã ${c.age} ngày và chưa đặt hạn nợ — nhắc nợ, đặt số ngày được nợ cho khách này.`);
       return nextItem("orange", c.name,
         `nợ ${money(c.debt)} / hạn mức ${money(c.limit)} — sắp chạm hạn mức, cân nhắc trước khi giao thêm.`);
     }).join("");
     const shown = needRemind.slice(0, 4).map((c) => c.name);
     const nextLargest = [...customers].sort((a, b) => b.debt - a.debt).find((c) => !shown.includes(c.name));
     if (nextLargest) {
-      items += nextItem("blue", nextLargest.name, `còn nợ ${money(nextLargest.debt)} — theo dõi hạn mức, chưa cần nhắc gấp.`);
+      items += nextItem("blue", nextLargest.name, `còn nợ ${money(nextLargest.debt)} — theo dõi hạn trả, chưa cần nhắc gấp.`);
     }
   } else if (customers.length) {
     const largest = [...customers].sort((a, b) => b.debt - a.debt)[0];
-    items = nextItem("green", "Chưa có khách quá hạn", "tiếp tục theo dõi hạn mức.")
-      + nextItem("blue", largest.name, `nợ nhiều nhất ${money(largest.debt)} — theo dõi sát.`);
+    items = nextItem("green", "Chưa có khách quá hạn", "tiếp tục theo dõi hạn trả của từng khách.")
+      + nextItem("blue", largest.name, `nợ nhiều nhất ${money(largest.debt)}${largest.dueDate ? `, đến hạn ${dmy(largest.dueDate)}` : ""} — theo dõi sát.`);
   } else {
     items = nextItem("green", "Không còn khách nợ", "tiếp tục theo dõi hạn mức khi bán chịu.");
   }
@@ -1674,31 +2487,36 @@ function profitNextActionsHTML() {
 
 /* Công nợ khách */
 function viewDebt() {
-  const customers = allCustomers().filter((c) => matchSearch(c)).sort((a, b) => b.debt - a.debt);
+  const customers = allCustomers().filter((c) => matchSearch(c))
+    .sort((a, b) => {
+      const rank = { overdue: 0, due: 1, soon: 2, unset: 3, normal: 4, paid: 5 };
+      return ((rank[(a.status || {}).key] ?? 4) - (rank[(b.status || {}).key] ?? 4)) || b.debt - a.debt;
+    });
   const body = customers.map((c) => {
-    let warn = `<span class="pill green">Bình thường</span>`;
-    if (c.debt > 0 && c.age >= 45) warn = `<span class="pill red">QUÁ HẠN 45 NGÀY</span>`;
-    else if (c.debt > 0 && c.age >= 30) warn = `<span class="pill orange">Nhắc nợ 30 ngày</span>`;
-    else if (c.limit > 0 && c.debt > c.limit) warn = `<span class="pill red">Vượt hạn mức</span>`;
-    else if (c.limit > 0 && c.debt > c.limit * 0.85 && c.debt > 0) warn = `<span class="pill orange">Sắp chạm hạn mức</span>`;
+    const st = c.status || { key: "paid", label: "Đã trả đủ", level: "green" };
+    let warn = `<span class="pill ${st.level}">${esc(st.label)}</span>`;
+    if (c.limit > 0 && c.debt > c.limit) warn += ` <span class="pill red">Vượt hạn mức</span>`;
+    else if (c.limit > 0 && c.debt > c.limit * 0.85 && c.debt > 0) warn += ` <span class="pill orange">Sắp chạm hạn mức</span>`;
     const actions = c.id ? rowActions("customers", c.id)
-      : `<td class="actions-cell"><div class="actions"><button class="btn small edit" data-add="customers">Đặt hạn mức</button></div></td>`;
+      : `<td class="actions-cell"><div class="actions"><button class="btn small edit" data-add="customers">Đặt hạn nợ</button></div></td>`;
     return `<tr>${cells([
       { label: "Khách sỉ", html: `<b>${esc(c.name)}</b>`, wrap: true, pri: 1 },
       { label: "Hạn mức nợ", num: true, html: c.limit ? money(c.limit) : "—" },
+      { label: "Số ngày được nợ", num: true, html: c.creditDays === "" || c.creditDays === undefined ? "Chưa đặt" : (num(c.creditDays) === 0 ? "Trả ngay" : `${num(c.creditDays)} ngày`), pri: 5 },
       { label: "Tổng phải thu", num: true, html: money(c.total) },
       { label: "Đã thu", num: true, html: money(c.paid) },
       { label: "Còn nợ", num: true, pri: 2, html: c.debt > 0 ? `<span class="debt${c.limit && c.debt > c.limit ? " over" : ""}">${money(c.debt)}</span>` : `<span class="pill green">Không còn nợ</span>` },
-      { label: "Còn được nợ thêm", num: true, pri: 4, html: !c.limit ? "—" : c.debt > c.limit ? `<span class="neg">Vượt hạn mức ${money(c.debt - c.limit)}</span>` : money(Math.max(0, c.limit - c.debt)) },
-      { label: "Nợ cũ nhất", pri: 5, html: c.debt > 0 && c.oldest ? `${dmy(c.oldest)} (${c.age} ngày)` : "—" },
-      { label: "Cảnh báo", html: warn, pri: 3 }
+      { label: "Còn được nợ thêm", num: true, html: !c.limit ? "—" : c.debt > c.limit ? `<span class="neg">Vượt hạn mức ${money(c.debt - c.limit)}</span>` : money(Math.max(0, c.limit - c.debt)) },
+      { label: "Nợ cũ nhất", html: c.debt > 0 && c.oldest ? `${dmy(c.oldest)} (${c.age} ngày)` : "—" },
+      { label: "Ngày đến hạn", html: c.debt > 0 && c.dueDate ? `<b>${dmy(c.dueDate)}</b>` : "—", pri: 4 },
+      { label: "Trạng thái", html: warn, pri: 3 }
     ])}${actions}</tr>`;
   }).join("");
   const totalDebt = sum(customers, (c) => Math.max(0, c.debt));
-  return `<div class="note">Khách nợ từ <b>30 ngày</b> cần nhắc, từ <b>45 ngày</b> là quá hạn. Cảnh báo hiện tại đây khi mở web, chưa tự gửi tin nhắn cho khách.</div>
-    ${toolbarHTML("customers", "Thêm khách / hạn mức", "Tìm khách…")}
+  return `<div class="note">Mỗi khách đặt <b>số ngày được nợ</b> riêng (ví dụ 20 ngày). Tiền đã thu trừ vào đơn nợ cũ nhất trước; còn <b>3 ngày</b> nữa đến hạn web báo <b>Sắp đến hạn</b>, đúng ngày báo <b>Đến hạn hôm nay</b>, qua ngày mà chưa trả báo <b>Quá hạn</b>. Cảnh báo hiện tại đây và ở Tổng quan khi mở web, chưa tự gửi tin nhắn cho khách.</div>
+    ${toolbarHTML("customers", "Thêm khách / hạn nợ", "Tìm khách…")}
     <p><b>Tổng khách còn nợ: ${money(totalDebt)}</b></p>
-    <div id="debtTable">${tableHTML([{ label: "Khách sỉ" }, { label: "Hạn mức nợ", num: true }, { label: "Tổng phải thu", num: true }, { label: "Đã thu", num: true }, { label: "Còn nợ", num: true }, { label: "Còn được nợ thêm", num: true }, { label: "Nợ cũ nhất" }, { label: "Cảnh báo" }], body)}</div>
+    <div id="debtTable">${tableHTML([{ label: "Khách sỉ" }, { label: "Hạn mức nợ", num: true }, { label: "Số ngày được nợ", num: true }, { label: "Tổng phải thu", num: true }, { label: "Đã thu", num: true }, { label: "Còn nợ", num: true }, { label: "Còn được nợ thêm", num: true }, { label: "Nợ cũ nhất" }, { label: "Ngày đến hạn" }, { label: "Trạng thái" }], body)}</div>
     <div class="chart-next-grid">
       <div class="card chart-card chart-card-half"><h3>Còn nợ theo khách</h3>
         ${debtPairChart(allCustomers())}
@@ -1812,8 +2630,8 @@ function viewGuide() {
       <h3>1. Bắt đầu nhanh — lần đầu dùng</h3>
       <ol class="guide-steps">
         ${step(1, "Thêm loại rau củ.", "Vào Danh mục & Giá, bấm “Thêm loại rau củ”, nhập tên và giá bán.")}
-        ${step(2, "Thêm khách sỉ.", "Vào Công nợ khách, bấm “Thêm khách”, nhập tên khách và hạn mức nợ (số tiền tối đa cho khách nợ).")}
-        ${step(3, "Chốt báo giá tuần (nếu có).", "Vào Báo giá tuần để ghi giá riêng cho từng khách trong tuần này.")}
+        ${step(2, "Thêm khách sỉ.", "Vào Công nợ khách, bấm “Thêm khách”, nhập tên khách, hạn mức nợ và số ngày được nợ (ví dụ 20 ngày, 0 là trả ngay).")}
+        ${step(3, "Chốt báo giá tuần (nếu có).", "Vào Báo giá tuần, bấm “Tải file Excel báo giá lên” để lấy bảng giá có sẵn, hoặc nhân bản bảng của khách này cho khách khác.")}
         ${step(4, "Nhập hàng.", "Vào Nhập hàng, ghi số kg nhận thực và giá vốn của buổi sáng.")}
         ${step(5, "Bán hàng.", "Vào Bán sỉ, bấm “Thêm đơn bán” cho mỗi đơn. Cuối ngày vào Lãi lỗ theo ngày để nhập chi phí.")}
       </ol>
@@ -1835,11 +2653,11 @@ function viewGuide() {
       <div class="guide-section-grid">
         ${[
           ["dashboard", "Tổng quan", "Xem nhanh doanh thu, lãi ngày gần nhất, tổng khách còn nợ và đơn giao.", "Khách nào cần chú ý sẽ hiện cảnh báo ở đây. Bấm vào cảnh báo để xem chi tiết."],
-          ["quotes", "Báo giá tuần", "Chốt giá riêng cho từng khách theo tuần.", "Web so sánh giá tuần này với tuần trước: tăng, giảm hay không đổi. Khi ghi đơn bán, giá đã chốt được tự gợi ý."],
+          ["quotes", "Báo giá tuần", "Mỗi khách một bảng báo giá trọn vẹn theo tuần.", "Tải file Excel lên, nhân bản cho khách khác, sửa giá rồi xuất Excel gửi khách. Khi ghi đơn bán, giá trong bảng đang áp dụng được tự gợi ý."],
           ["purchases", "Nhập hàng", "Ghi mỗi lần nhập: loại rau, nhà cung cấp, kg đặt, kg nhận thực, giá vốn.", "Nhập số đã trả để biết còn nợ nhà cung cấp bao nhiêu."],
           ["sales", "Bán sỉ", "Ghi mỗi đơn bán cho khách. Tiền tính theo kg cân thực, không theo kg đặt.", "Bao bì + vận chuyển thu của khách được cộng vào tổng phải thu. Đã thu là số khách đã trả, phần còn lại là còn nợ."],
           ["delivery", "Giao hàng hôm nay", "Chọn ngày giao để xem tổng hàng cần soạn theo từng loại rau.", "Bên dưới là danh sách từng đơn giao trong ngày."],
-          ["debt", "Công nợ khách", "Xem mỗi khách còn nợ bao nhiêu, hạn mức nợ là bao nhiêu.", "Nợ 30 ngày: cần nhắc nợ. Quá 45 ngày hoặc vượt hạn mức: cảnh báo đỏ, nên xử lý ngay."],
+          ["debt", "Công nợ khách", "Xem mỗi khách còn nợ bao nhiêu, hạn mức và số ngày được nợ.", "Sắp đến hạn (còn 3 ngày), đến hạn hôm nay, quá hạn hoặc vượt hạn mức sẽ hiện cảnh báo rõ để nhắc thu tiền."],
           ["stock", "Tồn & hao hụt", "Tồn ước tính = tổng nhập - tổng bán - kg hỏng/héo.", "Bấm “Ghi hao hụt” khi có hàng hỏng, héo để số tồn đúng hơn."],
           ["profit", "Lãi lỗ theo ngày", "Cuối ngày bấm “Thêm chi phí ngày”: bao bì, vận chuyển vựa chịu, số nhân viên thuê theo ngày + tiền công, bốc xếp và phí chợ.", "Lãi ngày = doanh thu - tiền nhập hàng - chi phí ngày."],
           ["catalog", "Danh mục & Giá", "Danh sách loại rau củ và bảng giá: giá nhập tham khảo, giá bán tuần này, giá khách VIP.", "Thêm loại rau mới ở đây để lần sau chọn nhanh khi nhập và bán."]
@@ -1874,7 +2692,7 @@ function viewGuide() {
         <li><span class="warn-icon">⚠</span><span>Nhập đúng ngày bán / ngày nhập, vì lãi lỗ và tuổi nợ đều tính theo ngày.</span></li>
         <li><span class="warn-icon">⚠</span><span>Khách trả thêm tiền: mở đơn bán đó, sửa “Đã thu” thành tổng số tiền đã thu cho đơn đến nay.</span></li>
         <li><span class="warn-icon">⚠</span><span>Xoá là xoá hẳn, không khôi phục được. Kiểm tra kỹ trước khi xác nhận xoá.</span></li>
-        <li><span class="warn-icon">⚠</span><span>Trước khi giao thêm cho khách đang nợ nhiều, xem cảnh báo ở Công nợ khách (30 ngày, 45 ngày, vượt hạn mức).</span></li>
+        <li><span class="warn-icon">⚠</span><span>Trước khi giao thêm cho khách đang nợ nhiều, xem trạng thái ở Công nợ khách (sắp đến hạn, quá hạn, vượt hạn mức).</span></li>
         <li><span class="warn-icon">⚠</span><span>Tiền bán tính theo kg cân thực. Cân xong mới ghi đơn là chuẩn nhất.</span></li>
         <li><span class="warn-icon">⚠</span><span>Bao bì + vận chuyển thu của khách (ở Bán sỉ) khác với bao bì, vận chuyển vựa tự chịu (ở chi phí ngày). Đừng ghi trùng hai chỗ.</span></li>
       </ul>
@@ -1915,6 +2733,7 @@ function render() {
   content.removeAttribute("aria-busy");
   content.innerHTML = VIEWS[section]();
   bindRowActions(content);
+  if (section === "quotes") bindQuoteActions(content);
   bindChartTips(content);
   bindSearch(render);
   const quickSale = $("#quickSaleBtn");

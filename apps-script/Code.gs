@@ -13,6 +13,8 @@
  * API:
  * - GET  ?action=list&token=...           -> { ok:true, data:{...} }
  * - POST { token, action:"append"|"update"|"delete", collection, record }
+ * - POST { token, action:"bulkAppend", groups:[{ collection, records:[...] }] }
+ * - POST { token, action:"bulk", operations:[{ action, collection, record|records }] }
  *   Xoá là xoá hẳn hàng trong Sheet, các dòng sau tự dồn lên.
  */
 
@@ -44,6 +46,36 @@ var COLLECTIONS = {
       ["diffPct", "Chênh lệch %", "num"],
       ["trend", "Xu hướng", "text"],
       ["note", "Ghi chú", "text"]
+    ]
+  },
+  quoteBooks: {
+    sheet: "Bảng báo giá",
+    createIfMissing: true,
+    columns: [
+      ["bookId", "Mã bảng", "text"],
+      ["customer", "Khách sỉ", "text"],
+      ["from", "Từ ngày", "date"],
+      ["to", "Đến ngày", "date"],
+      ["supplier", "Nhà cung cấp", "text"],
+      ["status", "Trạng thái", "text"],
+      ["note", "Ghi chú", "text"],
+      ["createdAt", "Ngày tạo", "text"]
+    ]
+  },
+  quoteItems: {
+    sheet: "Chi tiết báo giá",
+    createIfMissing: true,
+    columns: [
+      ["bookId", "Mã bảng", "text"],
+      ["sort", "STT", "num"],
+      ["code", "Mã HH", "text"],
+      ["name", "Tên hàng", "text"],
+      ["group", "Nhóm hàng", "text"],
+      ["unit", "ĐVT", "text"],
+      ["price", "Đơn giá", "num"],
+      ["note", "Ghi chú", "text"],
+      ["internalPrice", "Giá nội bộ", "numOrBlank"],
+      ["internalStatus", "Giá chốt nội bộ", "text"]
     ]
   },
   purchases: {
@@ -82,10 +114,11 @@ var COLLECTIONS = {
   },
   customers: {
     sheet: "Công nợ khách",
-    partial: true, /* chỉ ghi tên + hạn mức, các cột còn lại là công thức tổng hợp */
+    partial: true, /* chỉ ghi tên + hạn mức + số ngày được nợ, các cột còn lại là công thức tổng hợp */
     columns: [
       ["name", "Khách sỉ", "text"],
-      ["limit", "Hạn mức nợ", "num"]
+      ["limit", "Hạn mức nợ", "num"],
+      ["creditDays", "Số ngày được nợ", "numOrBlank"]
     ]
   },
   spoilage: {
@@ -131,31 +164,54 @@ function doPost(e) {
   try {
     var body = JSON.parse(e.postData.contents || "{}");
     checkToken_(body.token);
-    var cfg = COLLECTIONS[body.collection];
-    if (!cfg) throw new Error("Mục dữ liệu không hợp lệ: " + body.collection);
-    var sheet = getSheet_(cfg.sheet);
-    var record = body.record || {};
-
-    if (body.action === "append") {
-      appendRecord_(sheet, cfg, body.collection, record);
-    } else if (body.action === "update") {
-      var row = Number(record.sheetRow);
-      if (!row || row < 2 || row > sheet.getLastRow()) throw new Error("Không tìm thấy dòng cần sửa, hãy tải lại trang.");
-      writeRecord_(sheet, cfg, body.collection, record, row);
-    } else if (body.action === "delete") {
-      var delRow = Number(record.sheetRow);
-      if (!delRow || delRow < 2 || delRow > sheet.getLastRow()) throw new Error("Không tìm thấy dòng cần xoá, hãy tải lại trang.");
-      verifyRowIdentity_(sheet, cfg, record, delRow);
-      if (body.collection === "spoilage") {
-        /* Tab Tồn & hao hụt mỗi hàng là một loại rau có công thức tồn kho:
-           xoá hao hụt chỉ đưa kg hỏng/héo về 0, không xoá hàng của loại rau. */
-        var dmgCol = columnIndex_(sheet, cfg).damaged;
-        sheet.getRange(delRow, dmgCol).setValue(0);
-      } else {
-        sheet.deleteRow(delRow); /* xoá hẳn hàng, các dòng sau dồn lên */
-      }
+    if (body.action === "bulkAppend") {
+      var groups = body.groups || [{ collection: body.collection, records: body.records || [] }];
+      groups.forEach(function (g) {
+        var gcfg = COLLECTIONS[g.collection];
+        if (!gcfg) throw new Error("Mục dữ liệu không hợp lệ: " + g.collection);
+        appendRecords_(getSheetFor_(g.collection), gcfg, g.collection, g.records || []);
+      });
+    } else if (body.action === "bulk") {
+      /* Nhiều thao tác trong một lần gửi (nhập Excel, nhân bản, xoá bản nháp):
+         xoá được gom lại và xoá từ dưới lên để số dòng không bị lệch. */
+      var deletes = {};
+      (body.operations || []).forEach(function (op) {
+        var ocfg = COLLECTIONS[op.collection];
+        if (!ocfg) throw new Error("Mục dữ liệu không hợp lệ: " + op.collection);
+        var osheet = getSheetFor_(op.collection);
+        if (op.action === "append") {
+          appendRecords_(osheet, ocfg, op.collection, [op.record || {}]);
+        } else if (op.action === "bulkAppend") {
+          appendRecords_(osheet, ocfg, op.collection, op.records || []);
+        } else if (op.action === "update") {
+          var urow = Number((op.record || {}).sheetRow);
+          if (!urow || urow < 2 || urow > osheet.getLastRow()) throw new Error("Không tìm thấy dòng cần sửa, hãy tải lại trang.");
+          writeRecord_(osheet, ocfg, op.collection, op.record || {}, urow);
+        } else if (op.action === "delete") {
+          (deletes[op.collection] = deletes[op.collection] || []).push(op.record || {});
+        } else {
+          throw new Error("Thao tác không hợp lệ: " + op.action);
+        }
+      });
+      Object.keys(deletes).forEach(function (collection) {
+        deleteRecords_(getSheetFor_(collection), COLLECTIONS[collection], collection, deletes[collection]);
+      });
     } else {
-      throw new Error("Thao tác không hợp lệ: " + body.action);
+      var cfg = COLLECTIONS[body.collection];
+      if (!cfg) throw new Error("Mục dữ liệu không hợp lệ: " + body.collection);
+      var sheet = getSheetFor_(body.collection);
+      var record = body.record || {};
+      if (body.action === "append") {
+        appendRecords_(sheet, cfg, body.collection, [record]);
+      } else if (body.action === "update") {
+        var row = Number(record.sheetRow);
+        if (!row || row < 2 || row > sheet.getLastRow()) throw new Error("Không tìm thấy dòng cần sửa, hãy tải lại trang.");
+        writeRecord_(sheet, cfg, body.collection, record, row);
+      } else if (body.action === "delete") {
+        deleteRecords_(sheet, cfg, body.collection, [record]);
+      } else {
+        throw new Error("Thao tác không hợp lệ: " + body.action);
+      }
     }
     return json_({ ok: true, data: listAll_() });
   } catch (err) {
@@ -163,6 +219,25 @@ function doPost(e) {
   } finally {
     lock.releaseLock();
   }
+}
+
+function deleteRecords_(sheet, cfg, collection, records) {
+  var rows = records.map(function (record) {
+    var row = Number(record.sheetRow);
+    if (!row || row < 2 || row > sheet.getLastRow()) throw new Error("Không tìm thấy dòng cần xoá, hãy tải lại trang.");
+    verifyRowIdentity_(sheet, cfg, record, row);
+    return row;
+  }).sort(function (a, b) { return b - a; });
+  rows.forEach(function (row) {
+    if (collection === "spoilage") {
+      /* Tab Tồn & hao hụt mỗi hàng là một loại rau có công thức tồn kho:
+         xoá hao hụt chỉ đưa kg hỏng/héo về 0, không xoá hàng của loại rau. */
+      var dmgCol = columnIndex_(sheet, cfg).damaged;
+      sheet.getRange(row, dmgCol).setValue(0);
+    } else {
+      sheet.deleteRow(row); /* xoá hẳn hàng, các dòng sau dồn lên */
+    }
+  });
 }
 
 function checkToken_(token) {
@@ -179,6 +254,49 @@ function json_(obj) {
 function getSheet_(name) {
   var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(name);
   if (!sheet) throw new Error("Không thấy tab: " + name);
+  return sheet;
+}
+
+/* Lấy tab của một collection, tự tạo tab + tiêu đề cho bảng báo giá nếu chưa có,
+   và tự thêm cột "Số ngày được nợ" vào CUỐI tab Công nợ khách nếu thiếu
+   (không chèn giữa để không phá các cột công thức cũ). */
+function getSheetFor_(collection) {
+  var cfg = COLLECTIONS[collection];
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sheet = ss.getSheetByName(cfg.sheet);
+  if (!sheet) {
+    if (!cfg.createIfMissing) throw new Error("Không thấy tab: " + cfg.sheet);
+    sheet = ss.insertSheet(cfg.sheet);
+  }
+  if (cfg.createIfMissing) {
+    var headers = cfg.columns.map(function (c) { return c[1]; });
+    var current = sheet.getLastColumn() > 0
+      ? sheet.getRange(1, 1, 1, Math.max(sheet.getLastColumn(), headers.length)).getValues()[0]
+      : [];
+    var missing = headers.some(function (h) { return current.indexOf(h) < 0; });
+    if (sheet.getLastRow() === 0 || missing && sheet.getLastRow() <= 1) {
+      sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
+      sheet.getRange(1, 1, 1, headers.length).setFontWeight("bold");
+      sheet.setFrozenRows(1);
+    } else if (missing) {
+      /* Tab đã có dữ liệu mà thiếu cột: thêm cột thiếu vào cuối, không ghi đè. */
+      headers.forEach(function (h) {
+        if (current.indexOf(h) < 0) {
+          sheet.getRange(1, sheet.getLastColumn() + 1).setValue(h).setFontWeight("bold");
+          current.push(h);
+        }
+      });
+    }
+  }
+  if (collection === "customers") {
+    var lastCol = Math.max(sheet.getLastColumn(), 1);
+    var custHeaders = sheet.getRange(1, 1, 1, lastCol).getValues()[0].map(function (h) {
+      return String(h || "").trim();
+    });
+    if (custHeaders.indexOf("Số ngày được nợ") < 0) {
+      sheet.getRange(1, lastCol + 1).setValue("Số ngày được nợ").setFontWeight("bold");
+    }
+  }
   return sheet;
 }
 
@@ -206,7 +324,7 @@ function listAll_() {
 
 function listCollection_(key) {
   var cfg = COLLECTIONS[key];
-  var sheet = getSheet_(cfg.sheet);
+  var sheet = getSheetFor_(key);
   var lastRow = sheet.getLastRow();
   if (lastRow < 2) return [];
   var colIdx = columnIndex_(sheet, cfg);
@@ -241,9 +359,10 @@ function readCell_(raw, type) {
     if (m) return m[3] + "-" + pad_(m[2]) + "-" + pad_(m[1]);
     return s.slice(0, 10);
   }
-  if (type === "num") {
+  if (type === "num" || type === "numOrBlank") {
+    if (type === "numOrBlank" && (raw === "" || raw === null || raw === undefined)) return "";
     var n = Number(raw);
-    return isFinite(n) ? n : 0;
+    return isFinite(n) ? n : (type === "numOrBlank" ? "" : 0);
   }
   return String(raw);
 }
@@ -289,20 +408,34 @@ function writeValue_(value, type) {
     if (m) return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
     return value || "";
   }
+  if (type === "numOrBlank") {
+    if (value === "" || value === null || value === undefined) return "";
+    return num_(value);
+  }
   if (type === "num") return num_(value);
   return value === undefined || value === null ? "" : String(value);
 }
 
-function appendRecord_(sheet, cfg, collection, record) {
-  var r = enrich_(collection, record);
+function appendRecords_(sheet, cfg, collection, records) {
+  if (!records || !records.length) return;
   var colIdx = columnIndex_(sheet, cfg);
   var width = Math.max(sheet.getLastColumn(), cfg.columns.length);
-  var row = [];
-  for (var i = 0; i < width; i++) row.push("");
-  cfg.columns.forEach(function (col) {
-    row[colIdx[col[0]] - 1] = writeValue_(r[col[0]], col[2]);
+  var rows = records.map(function (record) {
+    var r = enrich_(collection, record);
+    var row = [];
+    for (var i = 0; i < width; i++) row.push("");
+    cfg.columns.forEach(function (col) {
+      row[colIdx[col[0]] - 1] = writeValue_(r[col[0]], col[2]);
+    });
+    return row;
   });
-  sheet.appendRow(row);
+  /* Ghi cả loạt một lần (bảng giá 146 mặt hàng không gửi/ghi từng dòng).
+     appendRow cho dòng đầu để Sheet tự tìm vùng dữ liệu, phần còn lại ghi nối tiếp. */
+  sheet.appendRow(rows[0]);
+  if (rows.length > 1) {
+    var startRow = sheet.getLastRow() + 1;
+    sheet.getRange(startRow, 1, rows.length - 1, width).setValues(rows.slice(1));
+  }
 }
 
 function writeRecord_(sheet, cfg, collection, record, rowNum) {
@@ -327,7 +460,7 @@ function writeRecord_(sheet, cfg, collection, record, rowNum) {
    tránh xoá nhầm khi dữ liệu đã bị dồn hàng bởi thao tác khác. */
 function verifyRowIdentity_(sheet, cfg, record, rowNum) {
   var colIdx = columnIndex_(sheet, cfg);
-  var identityKeys = ["customer", "name", "product"];
+  var identityKeys = ["bookId", "customer", "name", "product"];
   for (var i = 0; i < identityKeys.length; i++) {
     var key = identityKeys[i];
     var col = cfg.columns.filter(function (c) { return c[0] === key; })[0];

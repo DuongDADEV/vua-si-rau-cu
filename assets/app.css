@@ -513,3 +513,29 @@ g.chart-group:has(.tip-active) .col-bar{filter:brightness(1.28)}
 .chart-tip{transition:transform .09s ease-out,opacity .22s ease}
 .chart-tip.tip-fade{opacity:0}
 @media (prefers-reduced-motion:reduce){.chart-tip{transition:none}}
+
+/* Báo giá theo bảng + công nợ theo hạn */
+.quote-modal{max-width:860px}
+.quote-actions{flex-wrap:wrap}
+tr.quote-selected td{background:rgba(53,199,89,.07)}
+.quote-group-row td{background:rgba(255,255,255,.045);color:#cfe3cf;text-transform:uppercase;letter-spacing:.02em;font-size:12.5px}
+.quote-price-edit{display:inline-flex;align-items:center;gap:5px;justify-content:flex-end}
+.quote-price-edit input{width:104px;padding:7px 9px;border:1px solid var(--line);border-radius:9px;background:#0a1a10;color:#fff;text-align:right;font-weight:700}
+.quote-price-edit input:focus{outline:none;border-color:var(--green2);box-shadow:0 0 0 3px rgba(53,199,89,.18)}
+.quote-import-summary{color:#dcebdd;line-height:1.55;margin:14px 0 10px}
+.quote-import-summary b{color:#fff}
+.quote-preview-wrap{max-height:320px;overflow:auto}
+.check-label{display:flex;align-items:flex-start;gap:9px;color:#dcebdd;line-height:1.45;cursor:pointer;font-weight:500}
+.check-label input{width:18px;height:18px;flex:0 0 18px;margin-top:1px;accent-color:#35c759}
+.check-list{display:flex;flex-direction:column;gap:9px;max-height:220px;overflow:auto;padding:4px 2px}
+.field textarea{resize:vertical}
+.btn.primary{background:var(--green2)}
+.btn:disabled{opacity:.55;cursor:wait;transform:none}
+@media(max-width:760px){
+  .quote-modal{max-width:100%}
+  .quote-price-edit input{width:96px}
+  .quote-actions{justify-content:flex-end}
+  .quote-group-row{display:block}
+  .quote-group-row td{display:block;text-align:left}
+  .quote-group-row td::before{display:none}
+}

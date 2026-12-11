@@ -1,7 +1,9 @@
 # Quản lý vựa sỉ rau củ
 
-Web quản lý cho vựa sỉ rau củ: báo giá tuần, nhập hàng, bán sỉ, giao hàng hôm nay,
-công nợ khách (cảnh báo nhắc nợ 30 ngày, quá hạn 45 ngày, vượt hạn mức),
+Web quản lý cho vựa sỉ rau củ: báo giá theo bảng từng khách (tải file Excel lên,
+nhân bản cho khách khác, xuất Excel đúng mẫu gửi khách), nhập hàng, bán sỉ,
+giao hàng hôm nay, công nợ khách theo số ngày được nợ riêng từng khách
+(sắp đến hạn trước 3 ngày, đến hạn hôm nay, quá hạn, vượt hạn mức),
 tồn & hao hụt, lãi lỗ theo ngày, danh mục & giá, kèm trang hướng dẫn sử dụng.
 Dùng tốt trên điện thoại (menu 3 gạch) và máy tính (thanh mục bên trái).
 Dữ liệu tự lưu, không có nút đồng bộ thủ công.
@@ -46,7 +48,11 @@ không chia sẻ công khai.
    (hàng trong Sheet bị xoá hẳn, các dòng sau dồn lên).
 
 Mỗi lần sửa `Code.gs` sau này, phải **Triển khai → Quản lý bản triển khai → sửa → Phiên bản mới**
-thì URL cũ mới chạy code mới.
+thì URL cũ mới chạy code mới. Bản Code.gs hiện tại tự tạo tab **Bảng báo giá**,
+**Chi tiết báo giá** và cột **Số ngày được nợ** ở cuối tab Công nợ khách khi
+web tải dữ liệu lần đầu sau khi triển khai phiên bản mới; không cần tạo tay.
+Trước khi dán Code.gs mới, tính năng bảng báo giá/hạn nợ riêng chưa lưu được
+trên dữ liệu thật (web báo rõ), các mục cũ vẫn dùng bình thường.
 
 ## Deploy Vercel
 
