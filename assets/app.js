@@ -766,7 +766,7 @@ function ensureDeleteModal() {
   wrap.hidden = true;
   wrap.innerHTML = `
     <div class="modal confirm-modal" role="alertdialog" aria-modal="true" aria-labelledby="deleteTitle" aria-describedby="deleteBody">
-      <div class="modal-head"><h2 id="deleteTitle">Xoá dòng này?</h2></div>
+      <div class="modal-head"><h2 id="deleteTitle">Bạn có chắc muốn xoá không?</h2></div>
       <p class="confirm-body" id="deleteBody"></p>
       <div class="modal-actions confirm-actions">
         <button type="button" class="btn ghost" id="deleteCancel">Huỷ</button>
@@ -792,12 +792,20 @@ function closeDeleteModal() {
 }
 function confirmDelete(collection, id) {
   const record = (DB[collection] || []).find((r) => r.id === id);
-  if (!record) { toast("Không tìm thấy dòng này, dữ liệu có thể đã thay đổi. Hãy tải lại trang."); return; }
-  const label = record.name || record.product || record.customer || dmy(record.date) || "";
+  if (!record) { toast("Không tìm thấy thông tin này, dữ liệu có thể đã thay đổi. Hãy tải lại trang."); return; }
+  const what = {
+    sales: `đơn bán của <b>${esc(record.customer || "")}</b>${record.product ? ` (${esc(record.product)})` : ""}`,
+    customers: `khách <b>${esc(record.name || "")}</b>`,
+    quotes: `báo giá của <b>${esc(record.customer || "")}</b>${record.product ? ` (${esc(record.product)})` : ""}`,
+    purchases: `phiếu nhập <b>${esc(record.product || "")}</b>`,
+    catalog: `loại rau <b>${esc(record.name || "")}</b>`,
+    spoilage: `thông tin hao hụt <b>${esc(record.product || "")}</b>`,
+    dayCosts: `chi phí ngày <b>${esc(dmy(record.date))}</b>`
+  }[collection] || "thông tin này";
   pendingDelete = { collection, record };
   const wrap = ensureDeleteModal();
-  $("#deleteBody").innerHTML = (label ? `<b>${esc(label)}</b><br>` : "") +
-    "Các dòng sau sẽ dồn lên, không khôi phục được.";
+  $("#deleteBody").innerHTML =
+    `Bạn có chắc muốn xoá ${what} không?<br>Thông tin đã xoá sẽ không khôi phục được.`;
   wrap.hidden = false;
   $("#deleteCancel").focus();
 }
@@ -1115,7 +1123,7 @@ function bindRowActions(root) {
     const id = b.dataset.editId;
     const record = (DB[collection] || []).find((r) => r.id === id);
     if (record) openForm(collection, record);
-    else toast("Không tìm thấy dòng này, dữ liệu có thể đã thay đổi. Hãy tải lại trang.");
+    else toast("Không tìm thấy thông tin này, dữ liệu có thể đã thay đổi. Hãy tải lại trang.");
   }));
   root.querySelectorAll("[data-del-id]").forEach((b) => b.addEventListener("click", () => {
     confirmDelete(b.dataset.delCollection, b.dataset.delId);
