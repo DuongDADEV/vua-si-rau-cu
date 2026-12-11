@@ -754,13 +754,52 @@ async function submitForm(ev) {
     $("#formError").textContent = "Chưa lưu được: " + e.message;
   }
 }
-async function confirmDelete(collection, id) {
+/* Hộp xác nhận xoá tự vẽ trong app (không dùng confirm() của trình duyệt,
+   vì hộp gốc dễ bị chặn/tự đóng và nhìn như bấm Xoá không có phản ứng). */
+let pendingDelete = null;
+function ensureDeleteModal() {
+  let wrap = $("#deleteWrap");
+  if (wrap) return wrap;
+  wrap = document.createElement("div");
+  wrap.className = "modal-wrap confirm-wrap";
+  wrap.id = "deleteWrap";
+  wrap.hidden = true;
+  wrap.innerHTML = `
+    <div class="modal confirm-modal" role="alertdialog" aria-modal="true" aria-labelledby="deleteTitle" aria-describedby="deleteBody">
+      <div class="modal-head"><h2 id="deleteTitle">Xoá dòng này?</h2></div>
+      <p class="confirm-body" id="deleteBody"></p>
+      <div class="modal-actions confirm-actions">
+        <button type="button" class="btn ghost" id="deleteCancel">Huỷ</button>
+        <button type="button" class="btn danger" id="deleteConfirm">Xoá hẳn</button>
+      </div>
+    </div>`;
+  document.body.appendChild(wrap);
+  wrap.addEventListener("click", (e) => { if (e.target === wrap) closeDeleteModal(); });
+  $("#deleteCancel").addEventListener("click", closeDeleteModal);
+  $("#deleteConfirm").addEventListener("click", async () => {
+    if (!pendingDelete) return;
+    const { collection, record } = pendingDelete;
+    closeDeleteModal();
+    await deleteRecord(collection, record);
+    render();
+  });
+  return wrap;
+}
+function closeDeleteModal() {
+  pendingDelete = null;
+  const wrap = $("#deleteWrap");
+  if (wrap) wrap.hidden = true;
+}
+function confirmDelete(collection, id) {
   const record = (DB[collection] || []).find((r) => r.id === id);
   if (!record) { toast("Không tìm thấy dòng này, dữ liệu có thể đã thay đổi. Hãy tải lại trang."); return; }
   const label = record.name || record.product || record.customer || dmy(record.date) || "";
-  if (!confirm(`Xoá hẳn dòng này (${label})? Các dòng sau sẽ dồn lên, không khôi phục được.`)) return;
-  await deleteRecord(collection, record);
-  render();
+  pendingDelete = { collection, record };
+  const wrap = ensureDeleteModal();
+  $("#deleteBody").innerHTML = (label ? `<b>${esc(label)}</b><br>` : "") +
+    "Các dòng sau sẽ dồn lên, không khôi phục được.";
+  wrap.hidden = false;
+  $("#deleteCancel").focus();
 }
 
 /* ---------- Hiển thị ---------- */
@@ -1670,7 +1709,11 @@ $("#modalClose").addEventListener("click", closeForm);
 $("#modalCancel").addEventListener("click", closeForm);
 $("#modalWrap").addEventListener("click", (e) => { if (e.target === e.currentTarget) closeForm(); });
 $("#modalForm").addEventListener("submit", submitForm);
-document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeForm(); });
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape") return;
+  if (pendingDelete) closeDeleteModal();
+  else closeForm();
+});
 
 (async function init() {
   render(); /* khung giao diện + menu hiện ngay, skeleton/cache trong vùng nội dung */

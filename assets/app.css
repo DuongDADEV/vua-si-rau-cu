@@ -237,6 +237,15 @@ tr:last-child td{border-bottom:0}
 .form-preview.show{display:block}
 .form-error{color:#ff9d8f;min-height:20px;margin:10px 0 0;font-size:14px}
 .modal-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:8px}
+/* Hộp xác nhận xoá: luôn ở giữa màn hình, trên cả modal form */
+.confirm-wrap{align-items:center;padding:20px;z-index:70}
+.confirm-modal{max-width:420px;border-radius:20px}
+.confirm-modal .modal-head{margin-bottom:8px}
+.confirm-body{margin:0 0 6px;color:#dcebdd;line-height:1.55;font-size:15px}
+.confirm-body b{color:#fff}
+.confirm-actions{margin-top:16px}
+.btn.danger{background:#c0392b;color:#fff}
+.btn.danger:hover{background:#d64533}
 
 /* Guide — bố cục y hệt bản Muse */
 .guide-head{display:flex;align-items:flex-start;gap:16px;flex-wrap:wrap;margin-bottom:16px}
