@@ -1051,10 +1051,10 @@ function revenueProfitChart(rows, opts = {}) {
     const revenueLabel = "";
     const showDayLabel = rows.length <= 7 || i % 3 === 0 || i === rows.length - 1;
     return `<g class="chart-group">
-    <rect class="chart-hit chart-hover" x="${(padL + groupW * i).toFixed(1)}" y="${padT}" width="${groupW.toFixed(1)}" height="${plotH}" fill="transparent"${tipAttr(tip)}></rect>
-    ${h ? `<rect class="col-bar" data-cx="${cx.toFixed(1)}" x="${(cx - barW / 2).toFixed(1)}" y="${top.toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" rx="4" fill="#35c759" style="animation-delay:${i * 50}ms"/>` : ""}
+    ${h ? `<rect class="col-bar chart-hover" data-cx="${cx.toFixed(1)}" x="${(cx - barW / 2).toFixed(1)}" y="${top.toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" rx="4" fill="#35c759" style="animation-delay:${i * 50}ms"${tipAttr(tip)}/>` : ""}
     ${revenueLabel}
     <circle class="profit-dot${r.noCost ? " no-cost" : ""}" data-point-cx="${cx.toFixed(1)}" cx="${cx.toFixed(1)}" cy="${pts[i][1].toFixed(1)}" r="${r.revenue > 0 || r.profit !== 0 ? 3.6 : 2.2}" fill="${r.noCost ? "#07130d" : dotColor}" stroke="${dotColor}" stroke-width="2" style="animation-delay:${i * 50 + 100}ms"/>
+    <circle class="chart-hover" cx="${cx.toFixed(1)}" cy="${pts[i][1].toFixed(1)}" r="10" fill="transparent"${tipAttr(tip)}/>
     ${profitLabel}
     ${showDayLabel ? `<text class="day-label" data-label-x="${cx.toFixed(1)}" x="${cx.toFixed(1)}" y="${H - 12}" text-anchor="middle">${esc(r.shortLabel)}</text>` : ""}
   </g>`;
@@ -1170,8 +1170,7 @@ function profitColumnChart(rows) {
     const h = r.value !== 0 ? Math.max(2, Math.abs(y(r.value) - y(0))) : 0;
     const tip = r.tip || `${r.label}\n${r.value < 0 ? "Lỗ" : "Lãi"}: ${money(r.value)}`;
     return `<g class="chart-group">
-    <rect class="chart-hit chart-hover" x="${(padL + groupW * i).toFixed(1)}" y="${padT}" width="${groupW.toFixed(1)}" height="${plotH}" fill="transparent"${tipAttr(tip)}></rect>
-    ${h ? `<rect class="col-bar${r.value < 0 ? " down" : ""}" x="${(cx - barW / 2).toFixed(1)}" y="${top.toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" rx="4" fill="${r.value < 0 ? "#e64533" : "#35c759"}" style="animation-delay:${i * 50}ms"/>` : ""}
+    ${h ? `<rect class="col-bar chart-hover${r.value < 0 ? " down" : ""}" x="${(cx - barW / 2).toFixed(1)}" y="${top.toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" rx="4" fill="${r.value < 0 ? "#e64533" : "#35c759"}" style="animation-delay:${i * 50}ms"${tipAttr(tip)}/>` : `<rect class="chart-hover" x="${(cx - barW / 2).toFixed(1)}" y="${(y(0) - 4).toFixed(1)}" width="${barW.toFixed(1)}" height="8" fill="transparent"${tipAttr(tip)}/>`}
     <text class="day-label" x="${cx.toFixed(1)}" y="${H - 12}" text-anchor="middle">${esc(r.label.slice(0, 5))}</text></g>`;
   }).join("");
   return `<svg class="svg-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Biểu đồ lãi từng ngày">${grid}
@@ -1220,7 +1219,7 @@ function bindChartTips(root) {
     el.addEventListener("focus", () => { const r = el.getBoundingClientRect(); show(el, r.left + r.width / 2, r.top); });
     el.addEventListener("blur", () => hide(el));
   });
-  document.addEventListener("click", () => hide(null), { once: true });
+  document.addEventListener("click", (e) => { if (!e.target.closest || !e.target.closest("[data-tip]")) hide(null); });
 }
 /* Biểu đồ + bảng tổng hợp doanh thu/lãi theo tháng */
 function monthlySummaryHTML(months) {
