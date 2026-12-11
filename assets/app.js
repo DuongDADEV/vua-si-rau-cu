@@ -1177,49 +1177,127 @@ function profitColumnChart(rows) {
     <line class="zero-line" x1="${padL}" y1="${y(0).toFixed(1)}" x2="${W - padR}" y2="${y(0).toFixed(1)}"/>${bars}</svg>` +
     legendHTML([{ color: "#35c759", label: "Lãi" }, { color: "#e64533", label: "Lỗ" }]);
 }
-/* Tooltip biểu đồ: trượt mượt theo chuột, tự lật phía khi gần mép để không che cột bên cạnh,
-   cột/điểm đang xem sáng lên; chạm trên điện thoại và focus bằng phím đều xem được. */
+/* Tooltip biểu đồ:
+   - Máy tính: trỏ đúng cột/điểm thì hiện, rời cột là ẩn, tag trượt theo chuột, tự lật phía gần mép.
+   - Điện thoại: chạm hoặc giữ tay trên cột là hiện ngay phía trên ngón tay (không bị ngón che),
+     kéo rà ngang qua các cột thì tag đổi theo cột dưới ngón, rời khỏi cột/biểu đồ thì ẩn;
+     thả tay tag ở lại 1,8 giây rồi mờ dần, chạm chỗ trống ẩn ngay.
+     Cuộn dọc trang khi bắt đầu vuốt trên biểu đồ vẫn cuộn bình thường (touch-action: pan-y),
+     giữ lâu không hiện menu chọn chữ của trình duyệt. */
 function bindChartTips(root) {
   const tip = $("#chartTip");
   if (!tip) return;
-  let activeEl = null, raf = 0, tx = 0, ty = 0;
+  /* Trạng thái dùng chung qua các lần vẽ lại trang, tránh chuột và chạm lệch nhau */
+  const S = root._tipState || (root._tipState = { activeEl: null, raf: 0, tx: 0, ty: 0, above: false, hideTimer: 0, scrubbing: false, lastTouchAt: 0 });
+  let { activeEl, raf, tx, ty, above, hideTimer, scrubbing, lastTouchAt } = S;
+  const sync = () => Object.assign(S, { activeEl, raf, tx, ty, above, hideTimer, scrubbing, lastTouchAt });
   const place = () => {
     raf = 0;
     const rect = tip.getBoundingClientRect();
-    const pad = 16;
-    let left = tx + pad, top = ty + pad;
-    if (left + rect.width > innerWidth - 8) left = tx - rect.width - pad;
-    if (top + rect.height > innerHeight - 8) top = ty - rect.height - pad;
+    let left, top;
+    if (above) { /* điện thoại: tag nằm trên ngón tay, căn giữa theo ngón, kẹp trong màn hình */
+      left = tx - rect.width / 2;
+      top = ty - rect.height - 20;
+      if (top < 8) top = ty + 28; /* sát mép trên thì lật xuống dưới ngón */
+    } else {
+      const pad = 16;
+      left = tx + pad; top = ty + pad;
+      if (left + rect.width > innerWidth - 8) left = tx - rect.width - pad;
+      if (top + rect.height > innerHeight - 8) top = ty - rect.height - pad;
+    }
     left = Math.max(8, Math.min(left, innerWidth - rect.width - 8));
     top = Math.max(8, Math.min(top, innerHeight - rect.height - 8));
     tip.style.transform = `translate3d(${left.toFixed(1)}px, ${top.toFixed(1)}px, 0)`;
   };
-  const queuePlace = (x, y) => { tx = x; ty = y; if (!raf) raf = requestAnimationFrame(place); };
-  const show = (el, x, y) => {
+  const queuePlace = (x, y) => { tx = x; ty = y; sync(); if (!raf) raf = requestAnimationFrame(place); };
+  const cancelHide = () => { if (hideTimer) { clearTimeout(hideTimer); hideTimer = 0; } tip.classList.remove("tip-fade"); };
+  const show = (el, x, y, isTouch) => {
+    cancelHide();
     if (activeEl && activeEl !== el) activeEl.classList.remove("tip-active");
     activeEl = el;
     el.classList.add("tip-active");
+    above = !!isTouch;
     const wasHidden = tip.hidden;
     tip.textContent = el.dataset.tip || "";
     tip.hidden = false;
     if (wasHidden) { tip.classList.add("tip-no-anim"); tx = x; ty = y; place(); requestAnimationFrame(() => tip.classList.remove("tip-no-anim")); }
     else queuePlace(x, y);
+    sync();
   };
   const hide = (el) => {
     if (activeEl && el && activeEl !== el) return;
+    cancelHide();
     if (activeEl) activeEl.classList.remove("tip-active");
     activeEl = null;
     tip.hidden = true;
+    sync();
+  };
+  /* Thả tay trên điện thoại: tag ở lại một lúc để đọc, rồi mờ dần */
+  const scheduleHide = () => {
+    cancelHide();
+    hideTimer = setTimeout(() => {
+      tip.classList.add("tip-fade");
+      hideTimer = setTimeout(() => hide(null), 220);
+    }, 1800);
+  };
+  /* Tìm cột/điểm dưới ngón tay; nới vùng chạm quanh cột mỏng/điểm nhỏ cho vừa ngón tay */
+  const tipAt = (x, y) => {
+    let best = null, bestScore = Infinity;
+    root.querySelectorAll("[data-tip]").forEach((el) => {
+      const r = el.getBoundingClientRect();
+      if (!r.width && !r.height) return;
+      const tolX = Math.max(0, 22 - r.width) / 2 + 6;
+      const tolY = Math.max(0, 34 - r.height) / 2 + 6;
+      if (x < r.left - tolX || x > r.right + tolX || y < r.top - tolY || y > r.bottom + tolY) return;
+      const dx = x < r.left ? r.left - x : x > r.right ? x - r.right : 0;
+      const dy = y < r.top ? r.top - y : y > r.bottom ? y - r.bottom : 0;
+      const score = dx * dx + dy * dy;
+      if (score < bestScore) { bestScore = score; best = el; }
+    });
+    return best;
   };
   root.querySelectorAll("[data-tip]").forEach((el) => {
-    el.addEventListener("mouseenter", (e) => show(el, e.clientX, e.clientY));
-    el.addEventListener("mousemove", (e) => { if (activeEl === el) queuePlace(e.clientX, e.clientY); else show(el, e.clientX, e.clientY); });
-    el.addEventListener("mouseleave", () => hide(el));
-    el.addEventListener("click", (e) => { e.stopPropagation(); show(el, e.clientX, e.clientY); });
-    el.addEventListener("focus", () => { const r = el.getBoundingClientRect(); show(el, r.left + r.width / 2, r.top); });
+    el.addEventListener("mouseenter", (e) => { if (Date.now() - S.lastTouchAt > 700) show(el, e.clientX, e.clientY, false); });
+    el.addEventListener("mousemove", (e) => { if (Date.now() - S.lastTouchAt <= 700) return; if (activeEl === el) queuePlace(e.clientX, e.clientY); else show(el, e.clientX, e.clientY, false); });
+    el.addEventListener("mouseleave", () => { if (!scrubbing) hide(el); });
+    el.addEventListener("click", (e) => { e.stopPropagation(); if (Date.now() - S.lastTouchAt > 700) show(el, e.clientX, e.clientY, false); });
+    el.addEventListener("focus", () => { const r = el.getBoundingClientRect(); show(el, r.left + r.width / 2, r.top, false); });
     el.addEventListener("blur", () => hide(el));
   });
-  document.addEventListener("click", (e) => { if (!e.target.closest || !e.target.closest("[data-tip]")) hide(null); });
+  if (!root.dataset.tipTouchBound) {
+    root.dataset.tipTouchBound = "1";
+    root.addEventListener("contextmenu", (e) => { if (e.target.closest && e.target.closest(".svg-chart")) e.preventDefault(); });
+    root.addEventListener("pointerdown", (e) => {
+      if (e.pointerType === "mouse") return;
+      lastTouchAt = Date.now(); sync();
+      if (!e.target.closest || !e.target.closest(".svg-chart")) { hide(null); return; }
+      const el = tipAt(e.clientX, e.clientY);
+      if (el) { scrubbing = true; sync(); show(el, e.clientX, e.clientY, true); }
+      else hide(null); /* chạm chỗ trống trong biểu đồ: ẩn ngay */
+    }, { passive: true });
+    root.addEventListener("pointermove", (e) => {
+      if (e.pointerType === "mouse" || !scrubbing) return;
+      lastTouchAt = Date.now(); sync();
+      const el = tipAt(e.clientX, e.clientY);
+      if (el) show(el, e.clientX, e.clientY, true);
+      else hide(null); /* kéo ra khỏi cột: ẩn, kéo vào lại cột khác sẽ hiện lại */
+    }, { passive: true });
+    const endTouch = (e) => {
+      if (e.pointerType === "mouse") return;
+      lastTouchAt = Date.now(); sync();
+      if (scrubbing) { scrubbing = false; sync(); if (activeEl) scheduleHide(); }
+    };
+    root.addEventListener("pointerup", endTouch, { passive: true });
+    root.addEventListener("pointercancel", (e) => { /* trình duyệt nhận vuốt cuộn trang: ẩn tag, không cản cuộn */
+      if (e.pointerType === "mouse") return;
+      scrubbing = false; sync();
+      hide(null);
+    }, { passive: true });
+    document.addEventListener("pointerdown", (e) => {
+      if (e.pointerType !== "mouse" && (!e.target.closest || !e.target.closest(".svg-chart"))) hide(null);
+    }, { passive: true });
+  }
+  document.addEventListener("click", (e) => { if (Date.now() - S.lastTouchAt > 700 && (!e.target.closest || !e.target.closest("[data-tip]"))) hide(null); });
 }
 /* Biểu đồ + bảng tổng hợp doanh thu/lãi theo tháng */
 function monthlySummaryHTML(months) {

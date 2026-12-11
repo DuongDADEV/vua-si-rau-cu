@@ -506,3 +506,10 @@ g.chart-group:has(.tip-active) .col-bar{filter:brightness(1.28)}
 /* Tooltip chỉ hiện khi trỏ đúng cột/điểm: chữ, lưới, đường lãi không chặn chuột */
 .svg-chart text,.svg-chart line,.svg-chart .profit-dot{pointer-events:none}
 .chart-tip{pointer-events:none}
+
+/* Chạm biểu đồ trên điện thoại: giữ tay hiện tag, kéo rà đổi cột, vuốt dọc vẫn cuộn trang,
+   giữ lâu không hiện menu chọn chữ/gọi điện của trình duyệt */
+.svg-chart{touch-action:pan-y;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+.chart-tip{transition:transform .09s ease-out,opacity .22s ease}
+.chart-tip.tip-fade{opacity:0}
+@media (prefers-reduced-motion:reduce){.chart-tip{transition:none}}
