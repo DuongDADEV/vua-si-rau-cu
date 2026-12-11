@@ -755,8 +755,8 @@ async function submitForm(ev) {
   }
 }
 async function confirmDelete(collection, id) {
-  const record = DB[collection].find((r) => r.id === id);
-  if (!record) return;
+  const record = (DB[collection] || []).find((r) => r.id === id);
+  if (!record) { toast("Không tìm thấy dòng này, dữ liệu có thể đã thay đổi. Hãy tải lại trang."); return; }
   const label = record.name || record.product || record.customer || dmy(record.date) || "";
   if (!confirm(`Xoá hẳn dòng này (${label})? Các dòng sau sẽ dồn lên, không khôi phục được.`)) return;
   await deleteRecord(collection, record);
@@ -1066,19 +1066,20 @@ function cells(values) {
 }
 function rowActions(collection, id) {
   return `<td class="actions-cell"><div class="actions">
-    <button class="btn small edit" data-edit="${collection}:${esc(id)}">Sửa</button>
-    <button class="btn small del" data-del="${collection}:${esc(id)}">Xoá</button>
+    <button class="btn small edit" data-edit-collection="${esc(collection)}" data-edit-id="${esc(id)}">Sửa</button>
+    <button class="btn small del" data-del-collection="${esc(collection)}" data-del-id="${esc(id)}">Xoá</button>
   </div></td>`;
 }
 function bindRowActions(root) {
-  root.querySelectorAll("[data-edit]").forEach((b) => b.addEventListener("click", () => {
-    const [collection, id] = b.dataset.edit.split(":");
-    const record = DB[collection].find((r) => r.id === id);
+  root.querySelectorAll("[data-edit-id]").forEach((b) => b.addEventListener("click", () => {
+    const collection = b.dataset.editCollection;
+    const id = b.dataset.editId;
+    const record = (DB[collection] || []).find((r) => r.id === id);
     if (record) openForm(collection, record);
+    else toast("Không tìm thấy dòng này, dữ liệu có thể đã thay đổi. Hãy tải lại trang.");
   }));
-  root.querySelectorAll("[data-del]").forEach((b) => b.addEventListener("click", () => {
-    const [collection, id] = b.dataset.del.split(":");
-    confirmDelete(collection, id);
+  root.querySelectorAll("[data-del-id]").forEach((b) => b.addEventListener("click", () => {
+    confirmDelete(b.dataset.delCollection, b.dataset.delId);
   }));
   root.querySelectorAll("[data-add]").forEach((b) => b.addEventListener("click", () => openForm(b.dataset.add, null)));
   root.querySelectorAll("[data-go]").forEach((b) => b.addEventListener("click", () => go(b.dataset.go)));
