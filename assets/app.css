@@ -592,7 +592,7 @@ td.wrap{min-width:110px}
 .btn.small{padding:6px 9px}
 @media(min-width:761px){
   .table-wrap{position:relative}
-  th.actions-head,td.actions-cell{position:sticky;right:0;z-index:3;background:#0d2013;box-shadow:-10px 0 14px -10px rgba(0,0,0,.75)}
+  th.actions-head,td.actions-cell{position:sticky;right:0;z-index:3;background:#0d2013}
   thead th.actions-head{background:#102619;z-index:4}
   tbody tr:hover td.actions-cell{background:#122b19}
   .total-row td.actions-cell{background:#122b19}
