@@ -1494,3 +1494,46 @@ td{border-bottom-color:#eadfc9}
   .table-wrap.quote-list .quote-actions{justify-content:center}
   .table-wrap.quote-list td.num .cell-note{overflow-wrap:break-word}
 }
+
+/* ===== Thu gọn bảng báo giá vừa trọn trong khung (màn 1366) =====
+   Khung bảng ở màn 1366: 1366 - thanh bên 252 - thanh cuộn dọc ~10
+   - đệm nội dung 44 = ~1060px. Cột cố định: Áp dụng 186 + Trạng
+   thái 140 + Mặt hàng/NCC 158 + Thao tác 228 = 712px, Khách sỉ nhận
+   phần còn lại ~346px, tổng vừa đúng khung, không cuộn ngang.
+   Nút trong cột thao tác thu gọn đệm: Xem ~54 + Xuất Excel ~104 +
+   ba chấm 36 + khoảng cách 12 = ~206px, cộng đệm ô 16px = 222px,
+   nằm gọn trong cột 228px, không tràn sang trái che số món/tên NCC.
+   Bảng báo giá bỏ bề ngang tối thiểu 1020px (nguyên nhân thanh cuộn
+   ngang khi khung hẹp hơn 1020px); các bảng khác hạ tối thiểu xuống
+   920px để vừa khung cả khi trình duyệt phóng to nhẹ. */
+@media(min-width:761px){
+  .table-wrap.quote-list{overflow-x:hidden}
+  .table-wrap.quote-list table{min-width:0;width:100%}
+  .table-wrap.quote-list th,.table-wrap.quote-list td{padding-inline:10px}
+  .table-wrap.quote-list table th:nth-child(2),
+  .table-wrap.quote-list table td:nth-child(2){
+    width:186px;white-space:nowrap;font-size:13.5px;
+  }
+  .table-wrap.quote-list table th:nth-child(3),
+  .table-wrap.quote-list table td:nth-child(3){width:140px}
+  .table-wrap.quote-list table th:nth-child(4),
+  .table-wrap.quote-list table td:nth-child(4){
+    width:158px;padding-right:14px;
+  }
+  .table-wrap.quote-list table th.actions-head,
+  .table-wrap.quote-list table td.actions-cell{
+    width:228px;padding-inline:8px;
+  }
+  .table-wrap.quote-list .quote-actions{gap:6px;justify-content:center}
+  .table-wrap.quote-list .quote-actions .btn.small{
+    padding:7px 11px;font-size:13px;white-space:nowrap;
+  }
+  .table-wrap.quote-list .quote-actions .row-menu-btn,
+  .table-wrap.quote-list .quote-actions .quote-menu-btn{
+    padding:7px 0;width:36px;flex:0 0 36px;
+  }
+}
+@media(min-width:761px) and (max-width:1279px){
+  .table-wrap table{min-width:920px}
+  .table-wrap.quote-list table{min-width:0}
+}
