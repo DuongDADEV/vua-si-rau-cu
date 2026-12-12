@@ -698,3 +698,20 @@ td.wrap{min-width:110px}
   .actions{justify-content:flex-end}
   .actions .row-menu-btn,.actions .quote-menu-btn{flex:0 0 52px;max-width:52px}
 }
+
+/* Thẻ điện thoại: bỏ nền shape riêng từng hàng nổi bật (margin âm làm mép
+   lệch khỏi khung thẻ và hàng thường). Mọi hàng cùng bề rộng, cùng đệm
+   trái/phải của thẻ, ngăn cách bằng kẻ ngang mờ; hàng nổi bật phân biệt
+   bằng cỡ chữ/màu như cũ. Ghi chú phụ nằm dưới giá trị chính. */
+@media(max-width:760px){
+  tr{padding:6px 14px 10px}
+  td{width:100%;margin-inline:0;padding-inline:0;border-radius:0;background:transparent}
+  td.pri-1,td.pri-2,td.pri-3{background:transparent;margin-inline:0;padding-inline:0;border-radius:0}
+  td::before{flex:0 0 104px;white-space:nowrap}
+  .cell-value{flex:1 1 auto;min-width:0;text-align:right;overflow-wrap:break-word}
+  .cell-value .cell-note{display:block;margin-top:1px;text-align:right}
+  td.actions-cell .cell-value{text-align:left}
+}
+@media(max-width:420px){
+  td::before{flex-basis:96px}
+}

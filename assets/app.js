@@ -1778,11 +1778,23 @@ function tableHTML(headers, rowsHTML, totalHTML) {
   return `<div class="table-wrap"><table><thead><tr>${headers.map((h) => `<th class="${h.num ? "num" : ""}">${esc(h.label)}</th>`).join("")}<th class="actions-head"></th></tr></thead>
     <tbody>${rowsHTML}${totalHTML || ""}</tbody></table></div>`;
 }
+/* Nhãn rút gọn cho thẻ điện thoại: nhãn dài xuống dòng xấu, giá trị một hàng.
+   Tiêu đề cột máy tính giữ nguyên (định nghĩa riêng ở tableHTML). */
+const MOBILE_LABELS = {
+  "Thời gian áp dụng": "Áp dụng",
+  "Đến hạn / nợ cũ nhất": "Đến hạn",
+  "Thành tiền / đã trả": "Thành tiền",
+  "Tổng / đã thu": "Tổng phải thu",
+  "Kg nhận / đặt": "Kg nhận",
+  "Kg cân / đặt": "Kg cân"
+};
 function cells(values) {
   return values.map((v) => {
     const classes = [v.num ? "num" : "", v.wrap ? "wrap" : "", v.pri ? `pri pri-${v.pri}` : "", v.hideEmpty ? "hide-empty" : ""].filter(Boolean).join(" ");
     const style = v.pri ? ` style="--mobile-order:${v.pri}"` : "";
-    return `<td data-label="${esc(v.label)}" class="${classes}"${style}>${v.html}</td>`;
+    /* Bọc giá trị trong một khối: ghi chú phụ (cell-note) xuống dòng nhỏ
+       dưới giá trị chính trên điện thoại, không chen ngang cạnh tên/số. */
+    return `<td data-label="${esc(MOBILE_LABELS[v.label] || v.label)}" class="${classes}"${style}><span class="cell-value">${v.html}</span></td>`;
   }).join("");
 }
 function rowActions(collection, id) {
@@ -2250,7 +2262,7 @@ async function buildQuoteWorkbook(book, items) {
   ws.getCell("A4").value = `Nhà cung cấp : ${book.supplier || ""}`;
   ws.getCell("A4").font = headFont;
   ws.mergeCells("A4:H4");
-  const headers = ["STT", "MÃ HH", "TÊN HÀNG", "ĐVT", "ĐƠN GIÁ", "GHI CHÚ", "GIÁ ĐỀ NGHỊ", "GIÁ CHỐT"];
+  const headers = ["STT", "MÃ HH", "TÊN HÀNG", "ĐVT", "ĐƠN GIÁ", "GHI CHÚ", "GIÁ ĐN", "GIÁ CHỐT"];
   const headerRow = ws.getRow(5);
   headers.forEach((h, i) => {
     const cell = headerRow.getCell(i + 1);
@@ -2612,7 +2624,7 @@ function renderImportPreview(sheetIndex) {
     <p class="quote-import-summary">Đọc được <b>${sheet.items.length} mặt hàng</b>${sheet.groups.length ? `, ${sheet.groups.length} nhóm: ${esc(sheet.groups.join(" · "))}` : ""}.
       Bảng cũ vẫn được giữ làm lịch sử, bảng này lưu thành bảng mới.</p>
     <div class="table-wrap quote-preview-wrap"><table>
-      <thead><tr><th>STT</th><th>Mã HH</th><th>Tên hàng</th><th>ĐVT</th><th class="num">Đơn giá</th><th>Ghi chú</th><th class="num">Giá đề nghị</th><th class="num">Giá chốt</th></tr></thead>
+      <thead><tr><th>STT</th><th>Mã HH</th><th>Tên hàng</th><th>ĐVT</th><th class="num">Đơn giá</th><th>Ghi chú</th><th class="num">Giá ĐN</th><th class="num">Giá chốt</th></tr></thead>
       <tbody>${previewRows}</tbody></table></div>
     ${sheet.items.length > 12 ? `<p class="chart-note">Đang xem trước 12 mặt hàng đầu, khi lưu sẽ lấy đủ ${sheet.items.length} mặt hàng.</p>` : ""}`;
   $("#impSheet").addEventListener("change", (ev) => renderImportPreview(Number(ev.target.value)));
@@ -2854,7 +2866,7 @@ function viewQuotes() {
         { label: "STT / Mã", num: true, html: `${esc(i.stt)}<div class="cell-note">${esc(i.code || "")}</div>` },
         { label: "Tên hàng", html: `<b>${esc(i.name)}</b><div class="cell-note">${esc(i.unit || "Kg")}${i.note ? " · " + esc(i.note) : ""}</div>`, wrap: true, pri: 1 },
         { label: "Đơn giá", num: true, html: priceCell, pri: 2 },
-        { label: "Giá đề nghị", num: true, html: suggestedCell, pri: 3 },
+        { label: "Giá ĐN", num: true, html: suggestedCell, pri: 3 },
         { label: "Giá chốt", num: true, html: finalCell, pri: 4 }
       ])}${selected.legacy ? `<td class="actions-cell"></td>` : rowActions("quoteItems", i.id)}</tr>`);
       /* Thẻ điện thoại: tên + mã/đơn vị một hàng, ba ô giá một hàng 3 cột */
@@ -2867,7 +2879,7 @@ function viewQuotes() {
         ${i.note ? `<p class="qi-note">${esc(i.note)}</p>` : ""}
         <div class="qi-prices">
           <label class="qi-price"><span>Đơn giá</span>${priceCell}</label>
-          <label class="qi-price"><span>Giá đề nghị</span>${suggestedCell}</label>
+          <label class="qi-price"><span>Giá ĐN</span>${suggestedCell}</label>
           <label class="qi-price"><span>Giá chốt</span>${finalCell}</label>
         </div>
       </article>`);
@@ -2887,7 +2899,7 @@ function viewQuotes() {
         <button class="btn ghost" data-quote-copy="${esc(selected.bookId)}">Nhân bản cho khách khác</button>
       </div>
       ${items.length ? `<div class="table-wrap quote-items-desktop"><table><thead><tr>
-        <th class="num">STT / Mã</th><th>Tên hàng</th><th class="num">Đơn giá</th><th class="num">Giá đề nghị</th><th class="num">Giá chốt</th><th class="actions-head"></th>
+        <th class="num">STT / Mã</th><th>Tên hàng</th><th class="num">Đơn giá</th><th class="num">Giá ĐN</th><th class="num">Giá chốt</th><th class="actions-head"></th>
         </tr></thead><tbody>${itemRowsHTML}</tbody></table></div>
         <div class="quote-items-mobile">${itemCardsHTML}</div>
         <p class="chart-note">Sửa Đơn giá, Giá đề nghị và Giá chốt ngay trong ô rồi bấm ra ngoài là tự lưu. Giá chốt nhập số tiền hoặc chữ như ok. Cả ba cột giá đều có trên file Excel xuất ra.</p>`
