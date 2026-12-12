@@ -2961,6 +2961,70 @@ const VIEWS = {
 
 /* Giải thích từng mục: nút i góc trên bên phải, thay khung hướng dẫn vàng cũ */
 const SECTION_INFO = {
+  dashboard: {
+    title: "Tổng quan dùng để làm gì?",
+    html: `<h3>Mục này để làm gì</h3>
+      <p>Xem nhanh tình hình vựa trong ngày: <b>doanh thu, lãi, tổng tiền khách còn nợ và số đơn cần giao</b>, kèm biểu đồ doanh thu, lãi và công nợ.</p>
+      <h3>Cách sử dụng</h3>
+      <ol>
+        <li>Mở web lên là thấy ngay các con số chính, không cần nhập gì ở mục này.</li>
+        <li>Xem mục <b>Cần chú ý ngay</b>: khách sắp đến hạn, quá hạn nợ, vượt hạn mức hoặc tồn kho âm sẽ hiện ở đây.</li>
+        <li>Bấm vào cảnh báo hoặc thẻ việc cần làm để đi thẳng tới mục liên quan xử lý.</li>
+      </ol>
+      <h3>Lưu ý</h3>
+      <ul>
+        <li>Số liệu ở đây tự tính từ Nhập hàng, Bán sỉ, Công nợ và Lãi lỗ. Muốn số đúng thì ghi đủ đơn và chi phí mỗi ngày.</li>
+        <li>Chạm hoặc đưa chuột lên cột biểu đồ để xem số chi tiết.</li>
+      </ul>`
+  },
+  delivery: {
+    title: "Giao hàng hôm nay dùng để làm gì?",
+    html: `<h3>Mục này để làm gì</h3>
+      <p>Tổng hợp các đơn bán trong ngày để <b>soạn hàng và giao hàng không sót đơn</b>: cần soạn bao nhiêu kg mỗi loại và giao cho những khách nào.</p>
+      <h3>Cách sử dụng</h3>
+      <ol>
+        <li>Chọn <b>Ngày giao</b> cần xem, hoặc bấm nút <b>Hôm nay</b> để về ngày hiện tại.</li>
+        <li>Xem bảng <b>Hàng cần soạn theo loại</b> để chuẩn bị hàng trước giờ giao.</li>
+        <li>Bảng dưới là từng đơn giao: khách, loại rau, kg đặt, kg cân thực, tổng phải thu và còn nợ. Cần sửa đơn thì bấm Sửa ngay tại dòng đó.</li>
+      </ol>
+      <h3>Lưu ý</h3>
+      <ul>
+        <li>Danh sách này lấy từ đơn ở mục Bán sỉ theo ngày bán, nên ghi đơn bán đúng ngày giao.</li>
+        <li><b>Hoá đơn tổng</b> hiện trong danh sách đơn giao kèm ghi chú, nhưng không cộng vào kg hàng cần soạn.</li>
+      </ul>`
+  },
+  catalog: {
+    title: "Danh mục & Giá dùng để làm gì?",
+    html: `<h3>Mục này để làm gì</h3>
+      <p>Danh sách các loại rau củ vựa đang bán kèm giá: <b>giá nhập tham khảo, giá bán tuần này và giá khách VIP</b>, để khi nhập hàng hay bán hàng chọn nhanh, khỏi gõ lại.</p>
+      <h3>Cách sử dụng</h3>
+      <ol>
+        <li>Bấm <b>Thêm loại rau củ</b>, nhập tên, đơn vị và các mức giá.</li>
+        <li>Giá thay đổi theo tuần thì sửa giá bán tuần này tại đây.</li>
+        <li>Tải file Excel báo giá lên ở mục Báo giá tuần cũng có thể tự thêm mặt hàng mới vào danh mục này.</li>
+      </ol>
+      <h3>Lưu ý</h3>
+      <ul>
+        <li>Giá riêng cho từng khách nằm ở bảng báo giá của khách đó, giá ở đây là giá chung của vựa.</li>
+        <li>Đặt tên loại rau thống nhất một cách viết để tồn kho và thống kê không bị tách thành hai loại.</li>
+      </ul>`
+  },
+  guide: {
+    title: "Hướng dẫn sử dụng dùng để làm gì?",
+    html: `<h3>Mục này để làm gì</h3>
+      <p>Hướng dẫn đầy đủ cho người mới: bắt đầu từ đâu, quy trình một ngày, cách dùng từng mục và câu hỏi thường gặp.</p>
+      <h3>Cách sử dụng</h3>
+      <ol>
+        <li>Người mới đọc phần <b>Bắt đầu nhanh</b> và <b>Quy trình một ngày</b> trước.</li>
+        <li>Chỉ cần nhớ vòng lặp: <b>nhập hàng, bán sỉ, giao hàng, cuối ngày nhập chi phí</b>. Mọi thứ còn lại web tự tính.</li>
+        <li>Bấm các thẻ số ở đầu trang để nhảy nhanh tới phần cần xem, hoặc bấm biểu tượng <b>ⓘ</b> ở mỗi mục để xem giải thích ngắn của mục đó.</li>
+      </ol>
+      <h3>Lưu ý</h3>
+      <ul>
+        <li>Thêm, sửa hay xoá trên web là <b>tự lưu ngay</b>, không cần bấm nút đồng bộ nào.</li>
+        <li>Xoá là xoá hẳn, không khôi phục được, kiểm tra kỹ trước khi xác nhận.</li>
+      </ul>`
+  },
   quotes: {
     title: "Báo giá tuần dùng để làm gì?",
     html: `<h3>Mục này để làm gì</h3>
