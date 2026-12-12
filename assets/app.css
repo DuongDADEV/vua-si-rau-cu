@@ -770,3 +770,24 @@ th,td{padding:11px 14px}
   .modal{padding:20px}
   .btn{padding:10px 14px}
 }
+
+/* Điện thoại: một lớp khung duy nhất cho thẻ dữ liệu.
+   Nguyên nhân khối nền chữ nhật vuông góc lọt trong thẻ: hàng báo giá đang
+   chọn (tr.quote-selected td) và các trạng thái hover/tổng/nhóm tô nền riêng
+   lên từng ô, khối nền đó nằm lọt trong đệm của thẻ (tr) nên thành lớp khung
+   thứ hai lệch mép, chữ sát cạnh khối nền. Bỏ hẳn nền riêng của mọi ô trên
+   điện thoại; hàng đang chọn chỉ phân biệt bằng viền thẻ sáng hơn.
+   Đồng thời đệm ngang của ô về 0 (quy tắc th,td phía trên từng ghi đè),
+   chữ cách mép thẻ đúng bằng đệm của thẻ, đều hai bên. */
+@media(max-width:760px){
+  .table-wrap tbody tr td,
+  .table-wrap tbody tr:hover td,
+  .table-wrap tr.quote-selected td,
+  .table-wrap tr.quote-group-row td,
+  .table-wrap tr.total-row td,
+  .table-wrap td.pri-1,.table-wrap td.pri-2,.table-wrap td.pri-3,
+  .table-wrap td.actions-cell{background:transparent;background-image:none}
+  .table-wrap tbody tr:hover{background:linear-gradient(180deg,var(--card2),var(--card))}
+  .table-wrap tr.quote-selected{border-color:#2e7d46;box-shadow:0 0 0 1px rgba(53,199,89,.45),var(--shadow)}
+  .table-wrap td{padding-inline:0;margin-inline:0}
+}
