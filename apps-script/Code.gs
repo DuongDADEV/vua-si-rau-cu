@@ -272,7 +272,15 @@ function deleteRowRanges_(sheet, rows) {
     var end = sorted[i];
     var start = end;
     while (i + 1 < sorted.length && sorted[i + 1] === start - 1) { i++; start = sorted[i]; }
-    sheet.deleteRows(start, end - start + 1);
+    /* Google Sheets không cho xoá toàn bộ hàng không cố định: nếu khoảng xoá
+       chạm tới hàng cuối của tab (vd xoá bảng báo giá cuối cùng còn lại),
+       giữ lại một hàng trống và xoá nội dung thay vì xoá hàng. */
+    if (end >= sheet.getMaxRows()) {
+      if (end > start) sheet.deleteRows(start, end - start);
+      sheet.getRange(start, 1, 1, sheet.getMaxColumns()).clearContent();
+    } else {
+      sheet.deleteRows(start, end - start + 1);
+    }
     i++;
   }
   return sorted.length;
