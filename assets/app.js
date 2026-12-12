@@ -2457,8 +2457,7 @@ function viewQuotes() {
         : `<p class="empty">Không có mặt hàng nào khớp tìm kiếm.</p>`}
     </div>`;
   }
-  return `<div class="note">Mỗi khách một <b>bảng báo giá trọn vẹn</b> theo tuần. Tải file Excel lên để khỏi nhập tay, nhân bản bảng của khách này cho khách khác rồi chỉnh giá, xuất Excel đúng mẫu để gửi khách. Bảng cũ được giữ làm lịch sử; bấm nút ⋮ ở mỗi dòng để nhân bản, sửa thông tin hoặc xoá bảng.</div>
-    <div class="toolbar">
+  return `    <div class="toolbar">
       <input type="search" id="searchBox" placeholder="Tìm khách, mặt hàng…" value="${esc(searchText)}" aria-label="Tìm kiếm">
       <select id="quoteCustomerFilter" aria-label="Lọc theo khách">
         <option value="">Tất cả khách</option>
@@ -2547,8 +2546,7 @@ function viewPurchases() {
     { label: "Đã trả", num: true, html: money(sum(rows, (p) => num(p.paid))) },
     { label: "Còn nợ NCC", num: true, html: money(sum(rows, buyDebt)) }
   ])}<td class="actions-cell"></td></tr>` : "";
-  return `<div class="note">Món lẻ lặt vặt chỉ biết tổng tiền thì chọn <b>Hoá đơn tổng</b> khi thêm đơn: không tính vào tồn kho, vẫn tính tiền nhập và lãi lỗ.</div>
-    ${toolbarHTML("purchases", "Thêm đơn nhập", "Tìm loại rau, nhà cung cấp, ngày…")}
+  return `    ${toolbarHTML("purchases", "Thêm đơn nhập", "Tìm loại rau, nhà cung cấp, ngày…")}
     ${tableHTML([{ label: "Ngày" }, { label: "Loại rau củ" }, { label: "Nhà cung cấp" }, { label: "Kg đặt", num: true }, { label: "Kg nhận thực", num: true }, { label: "Giá vốn/kg", num: true }, { label: "Thành tiền", num: true }, { label: "Đã trả", num: true }, { label: "Còn nợ NCC", num: true }], body, total)}`;
 }
 
@@ -2583,8 +2581,7 @@ function viewSales() {
     { label: "Đã thu", num: true, html: money(sum(rows, (s) => num(s.paid))) },
     { label: "Còn nợ", num: true, html: money(sum(rows, saleDebt)) }
   ])}<td class="actions-cell"></td></tr>` : "";
-  return `<div class="note">Tiền hàng tính theo <b>kg cân thực</b>. Bao bì và vận chuyển thu của khách cộng vào tổng phải thu; nếu vựa chịu thì để 0 và ghi vào chi phí ngày ở mục Lãi lỗ. Món lẻ chỉ biết tổng tiền thì chọn <b>Hoá đơn tổng</b> khi thêm đơn.</div>
-    ${toolbarHTML("sales", "Thêm đơn bán", "Tìm khách, loại rau, ngày…")}
+  return `    ${toolbarHTML("sales", "Thêm đơn bán", "Tìm khách, loại rau, ngày…")}
     ${tableHTML([{ label: "Ngày" }, { label: "Khách sỉ" }, { label: "Loại rau củ" }, { label: "Kg đặt", num: true }, { label: "Kg cân thực", num: true }, { label: "Giá/kg", num: true }, { label: "Bao bì + VC", num: true }, { label: "Tổng phải thu", num: true }, { label: "Đã thu", num: true }, { label: "Còn nợ", num: true }], body, total)}`;
 }
 
@@ -2758,8 +2755,7 @@ function viewDebt() {
     ])}${actions}</tr>`;
   }).join("");
   const totalDebt = sum(customers, (c) => Math.max(0, c.debt));
-  return `<div class="note">Mỗi khách đặt <b>số ngày được nợ</b> riêng (ví dụ 20 ngày). Tiền đã thu trừ vào đơn nợ cũ nhất trước; còn <b>3 ngày</b> nữa đến hạn web báo <b>Sắp đến hạn</b>, đúng ngày báo <b>Đến hạn hôm nay</b>, qua ngày mà chưa trả báo <b>Quá hạn</b>. Cảnh báo hiện tại đây và ở Tổng quan khi mở web, chưa tự gửi tin nhắn cho khách.</div>
-    ${toolbarHTML("customers", "Thêm khách / hạn nợ", "Tìm khách…")}
+  return `    ${toolbarHTML("customers", "Thêm khách / hạn nợ", "Tìm khách…")}
     <p><b>Tổng khách còn nợ: ${money(totalDebt)}</b></p>
     <div id="debtTable">${tableHTML([{ label: "Khách sỉ" }, { label: "Hạn mức nợ", num: true }, { label: "Số ngày được nợ", num: true }, { label: "Tổng phải thu", num: true }, { label: "Đã thu", num: true }, { label: "Còn nợ", num: true }, { label: "Còn được nợ thêm", num: true }, { label: "Nợ cũ nhất" }, { label: "Ngày đến hạn" }, { label: "Trạng thái" }], body)}</div>
     <div class="chart-next-grid">
@@ -2785,8 +2781,7 @@ function viewStock() {
       { label: "Hao hụt", num: true, html: r.lossPct.toLocaleString("vi-VN", { maximumFractionDigits: 1 }) + "%" }
     ])}${actions}</tr>`;
   }).join("");
-  return `<div class="note">Tồn ước tính = tổng nhập − tổng bán − kg hỏng/héo. Cuối ngày hàng nào hỏng, héo thì ghi vào đây để biết hao hụt thật. <b>Tồn âm (màu đỏ)</b> nghĩa là lượng bán đang nhiều hơn lượng nhập đã ghi, cần kiểm tra lại phiếu nhập hoặc đơn bán. Tỷ lệ hao hụt là kg hỏng/héo chia cho tổng kg nhập.</div>
-    ${toolbarHTML("spoilage", "Ghi hao hụt", "Tìm loại rau…")}
+  return `    ${toolbarHTML("spoilage", "Ghi hao hụt", "Tìm loại rau…")}
     ${tableHTML([{ label: "Loại rau củ" }, { label: "Tổng nhập", num: true }, { label: "Tổng bán", num: true }, { label: "Kg hỏng/héo", num: true }, { label: "Tồn ước tính", num: true }, { label: "Hao hụt", num: true }], body)}
     <div class="chart-next-grid">
       <div class="card chart-card chart-card-half"><h3>Hao hụt theo loại (kg)</h3>
@@ -2826,8 +2821,7 @@ function viewProfit() {
     return { label: dmy(d), value: f.profit, text: money(f.profit),
       tip: `${dmy(d)}\nDoanh thu: ${money(f.revenue)}\n${f.profit < 0 ? "Lỗ" : "Lãi"}: ${money(f.profit)}${f.revenue > 0 ? `\nTỷ lệ lãi: ${pctText(f.profit, f.revenue)}` : ""}\nSố đơn: ${orders}${noCost ? "\nChưa ghi tiền nhập/chi phí ngày này" : ""}` };
   });
-  return `<div class="note">Lãi ngày = doanh thu bán sỉ − tiền nhập hàng − bao bì, vận chuyển, nhân viên thuê theo ngày, bốc xếp và phí chợ. <b>Tiền nhập tính vào ngày mua</b> nên ngày nhập nhiều hàng lãi có thể âm, ngày sau bán tiếp lại lãi cao; hãy xem nhiều ngày liên tiếp. Nhớ nhập chi phí mỗi ngày thì số lãi mới đúng.</div>
-    ${toolbarHTML("dayCosts", "Nhập chi phí ngày", "Tìm theo ngày…")}
+  return `    ${toolbarHTML("dayCosts", "Nhập chi phí ngày", "Tìm theo ngày…")}
     ${tableHTML([{ label: "Ngày" }, { label: "Doanh thu", num: true }, { label: "Tiền nhập", num: true }, { label: "Bao bì", num: true }, { label: "Vận chuyển", num: true }, { label: "Nhân viên", num: true }, { label: "Bốc xếp & phí chợ", num: true }, { label: "Tổng chi phí", num: true }, { label: "Lãi ngày", num: true }], body)}
     <div class="chart-next-grid">
       <div class="card chart-card chart-card-half"><h3>Lãi 7 ngày gần nhất</h3>${profitColumnChart(chartRows)}</div>
@@ -2965,6 +2959,113 @@ const VIEWS = {
   catalog: viewCatalog, guide: viewGuide
 };
 
+/* Giải thích từng mục: nút i góc trên bên phải, thay khung hướng dẫn vàng cũ */
+const SECTION_INFO = {
+  quotes: {
+    title: "Báo giá tuần dùng để làm gì?",
+    html: `<h3>Mục này để làm gì</h3>
+      <p>Mỗi khách có một <b>bảng báo giá trọn vẹn</b> theo tuần, để báo giá cho khách và làm căn cứ tính giá khi bán.</p>
+      <h3>Cách sử dụng</h3>
+      <ol>
+        <li>Bấm <b>Tải file Excel báo giá lên</b> để đưa bảng giá có sẵn vào, khỏi nhập tay từng món.</li>
+        <li>Chọn khách và thời gian áp dụng, xem trước rồi lưu.</li>
+        <li>Muốn báo cho khách khác cùng bảng giá: bấm <b>Nhân bản</b>, chọn khách, chỉnh vài giá khác biệt nếu cần.</li>
+        <li>Bấm <b>Xuất Excel</b> để tải file đúng mẫu gửi cho khách, tên đơn vị mua tự thay theo khách.</li>
+        <li>Sửa đơn giá ngay trong ô rồi bấm ra ngoài là tự lưu. Bấm nút <b>⋮</b> ở mỗi dòng để nhân bản, sửa thông tin hoặc xoá bảng.</li>
+      </ol>
+      <h3>Lưu ý</h3>
+      <ul>
+        <li>Bảng cũ được giữ làm lịch sử để tra lại giá tuần trước.</li>
+        <li>Cột <b>giá nội bộ</b> chỉ để vựa xem, không xuất ra file gửi khách.</li>
+      </ul>`
+  },
+  purchases: {
+    title: "Nhập hàng dùng để làm gì?",
+    html: `<h3>Mục này để làm gì</h3>
+      <p>Ghi lại hàng nhập về vựa mỗi ngày: nhập loại gì, của nhà cung cấp nào, bao nhiêu kg, giá vốn bao nhiêu và đã trả nhà cung cấp chưa. Số này dùng để tính <b>tồn kho</b> và <b>lãi lỗ</b>.</p>
+      <h3>Cách sử dụng</h3>
+      <ol>
+        <li>Bấm <b>Thêm đơn nhập</b>, chọn ngày, loại rau củ, nhà cung cấp.</li>
+        <li>Nhập <b>kg nhận thực</b> và giá vốn, web tự tính thành tiền.</li>
+        <li>Nhập số tiền đã trả; phần chưa trả sẽ hiện ở cột Còn nợ nhà cung cấp.</li>
+      </ol>
+      <h3>Lưu ý</h3>
+      <ul>
+        <li>Món lẻ lặt vặt chỉ biết tổng tiền thì chọn <b>Hoá đơn tổng</b> khi thêm đơn: không tính vào tồn kho, vẫn tính tiền nhập và lãi lỗ.</li>
+        <li>Nhập đúng kg nhận thực thì tồn kho mới đúng.</li>
+      </ul>`
+  },
+  sales: {
+    title: "Bán sỉ dùng để làm gì?",
+    html: `<h3>Mục này để làm gì</h3>
+      <p>Ghi đơn bán cho khách sỉ mỗi ngày. Tiền hàng tính theo <b>kg cân thực</b>, không tính theo kg đặt.</p>
+      <h3>Cách sử dụng</h3>
+      <ol>
+        <li>Bấm <b>Thêm đơn bán</b>, chọn khách và loại rau củ, giá đã chốt trong bảng báo giá sẽ tự gợi ý.</li>
+        <li>Nhập kg đặt và <b>kg cân thực</b> khi giao, web tự tính tổng phải thu.</li>
+        <li>Nhập số tiền đã thu; phần chưa thu thành công nợ của khách.</li>
+      </ol>
+      <h3>Lưu ý</h3>
+      <ul>
+        <li>Bao bì và vận chuyển <b>thu của khách</b> thì cộng vào tổng phải thu. Nếu vựa chịu thì để 0 và ghi vào chi phí ngày ở mục Lãi lỗ.</li>
+        <li>Món lẻ chỉ biết tổng tiền thì chọn <b>Hoá đơn tổng</b> khi thêm đơn: không tính tồn kho, vẫn tính doanh thu, lãi lỗ và công nợ.</li>
+      </ul>`
+  },
+  debt: {
+    title: "Công nợ khách dùng để làm gì?",
+    html: `<h3>Mục này để làm gì</h3>
+      <p>Theo dõi mỗi khách còn nợ bao nhiêu, nợ từ khi nào và đã đến hạn trả chưa, để nhắc thu tiền kịp thời.</p>
+      <h3>Cách sử dụng</h3>
+      <ol>
+        <li>Bấm <b>Thêm khách / hạn nợ</b>, đặt hạn mức nợ và <b>số ngày được nợ</b> riêng cho từng khách, ví dụ 20 ngày. Để 0 là trả ngay.</li>
+        <li>Khi khách trả tiền, sửa số <b>Đã thu</b> trong đơn bán; tiền thu trừ vào đơn nợ cũ nhất trước.</li>
+      </ol>
+      <h3>Lưu ý</h3>
+      <ul>
+        <li>Còn <b>3 ngày</b> nữa đến hạn web báo <b>Sắp đến hạn</b>, đúng ngày báo <b>Đến hạn hôm nay</b>, qua ngày mà chưa trả báo <b>Quá hạn</b>.</li>
+        <li>Cảnh báo hiện tại đây và ở Tổng quan khi mở web, web chưa tự gửi tin nhắn cho khách.</li>
+      </ul>`
+  },
+  stock: {
+    title: "Tồn & hao hụt dùng để làm gì?",
+    html: `<h3>Mục này để làm gì</h3>
+      <p>Ước tính hàng còn trong vựa: <b>tồn = tổng nhập − tổng bán − kg hỏng, héo</b>.</p>
+      <h3>Cách sử dụng</h3>
+      <ol>
+        <li>Cuối ngày hàng nào hỏng, héo thì bấm <b>Ghi hao hụt</b> và nhập số kg.</li>
+        <li>Xem cột Tồn ước tính để biết còn bao nhiêu hàng mà quyết định nhập thêm hay bán tiếp.</li>
+      </ol>
+      <h3>Lưu ý</h3>
+      <ul>
+        <li><b>Tồn âm màu đỏ</b> nghĩa là lượng bán đang nhiều hơn lượng nhập đã ghi, cần kiểm tra lại phiếu nhập hoặc đơn bán.</li>
+        <li>Tỷ lệ hao hụt là kg hỏng, héo chia cho tổng kg nhập.</li>
+      </ul>`
+  },
+  profit: {
+    title: "Lãi lỗ theo ngày dùng để làm gì?",
+    html: `<h3>Mục này để làm gì</h3>
+      <p>Tính lãi từng ngày: <b>doanh thu bán sỉ − tiền nhập hàng − bao bì, vận chuyển, nhân viên thuê theo ngày, bốc xếp và phí chợ</b>.</p>
+      <h3>Cách sử dụng</h3>
+      <ol>
+        <li>Mỗi ngày bấm <b>Nhập chi phí ngày</b> và ghi bao bì, vận chuyển vựa chịu, số nhân viên thuê, tiền công và phí chợ.</li>
+        <li>Doanh thu và tiền nhập web tự lấy từ đơn bán và đơn nhập trong ngày.</li>
+      </ol>
+      <h3>Lưu ý</h3>
+      <ul>
+        <li><b>Tiền nhập tính vào ngày mua</b> nên ngày nhập nhiều hàng lãi có thể âm, ngày sau bán tiếp lại lãi cao. Hãy xem nhiều ngày liên tiếp, đừng nhìn một ngày.</li>
+        <li>Nhớ nhập chi phí mỗi ngày thì số lãi mới đúng.</li>
+      </ul>`
+  }
+};
+function openSectionInfo() {
+  const info = SECTION_INFO[section];
+  if (!info) return;
+  $("#infoModalTitle").textContent = info.title;
+  $("#infoModalBody").innerHTML = info.html;
+  $("#infoModalWrap").hidden = false;
+}
+function closeSectionInfo() { $("#infoModalWrap").hidden = true; }
+
 function render() {
   const meta = SECTIONS.find((s) => s.key === section);
   $("#pageTitle").textContent = meta.label;
@@ -2972,6 +3073,12 @@ function render() {
   const mobileSection = $("#mobileSection");
   if (mobileSection) mobileSection.textContent = meta.label;
   renderNav();
+  const infoBtn = $("#sectionInfoBtn");
+  if (infoBtn) {
+    infoBtn.hidden = !SECTION_INFO[section];
+    infoBtn.setAttribute("aria-label", "Giải thích mục " + meta.label);
+    infoBtn.title = "Giải thích mục " + meta.label;
+  }
   const content = $("#content");
   content.dataset.section = section;
   if (!DB) return; /* giữ skeleton tĩnh trong lúc chờ dữ liệu thật */
@@ -3001,13 +3108,18 @@ $("#saveRetry").addEventListener("click", async () => {
   const action = retryAction;
   try { await action(); } catch (e) { /* setStatus trong action đã hiện lại nút thử lại */ }
 });
+$("#sectionInfoBtn").addEventListener("click", openSectionInfo);
+$("#infoModalClose").addEventListener("click", closeSectionInfo);
+$("#infoModalOk").addEventListener("click", closeSectionInfo);
+$("#infoModalWrap").addEventListener("click", (e) => { if (e.target === e.currentTarget) closeSectionInfo(); });
 $("#modalClose").addEventListener("click", closeForm);
 $("#modalCancel").addEventListener("click", closeForm);
 $("#modalWrap").addEventListener("click", (e) => { if (e.target === e.currentTarget) closeForm(); });
 $("#modalForm").addEventListener("submit", submitForm);
 document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape") return;
-  if (pendingDelete) closeDeleteModal();
+  if (!$("#infoModalWrap").hidden) closeSectionInfo();
+  else if (pendingDelete) closeDeleteModal();
   else closeForm();
 });
 
