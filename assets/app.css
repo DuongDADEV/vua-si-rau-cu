@@ -523,7 +523,13 @@ g.chart-group:has(.tip-active) .col-bar{filter:brightness(1.28)}
 
 /* Báo giá theo bảng + công nợ theo hạn */
 .quote-modal{max-width:860px}
-.quote-actions{flex-wrap:wrap}
+.quote-actions{flex-wrap:nowrap;align-items:center}
+.quote-menu-btn{font-size:18px;line-height:1;padding:4px 10px;font-weight:800}
+.quote-menu{position:fixed;z-index:200;min-width:190px;display:flex;flex-direction:column;background:#0d2113;border:1px solid var(--line);border-radius:12px;box-shadow:0 18px 40px rgba(0,0,0,.55);padding:6px}
+.quote-menu button{border:0;background:transparent;color:var(--ink);text-align:left;padding:11px 12px;border-radius:8px;cursor:pointer;font-size:15px;font-weight:600}
+.quote-menu button:hover,.quote-menu button:active,.quote-menu button:focus{background:rgba(53,199,89,.16);outline:none}
+.quote-menu button.danger{color:#ff9d8f}
+.quote-menu button.danger:hover,.quote-menu button.danger:active,.quote-menu button.danger:focus{background:rgba(230,69,51,.16)}
 tr.quote-selected td{background:rgba(53,199,89,.07)}
 .quote-group-row td{background:rgba(255,255,255,.045);color:#cfe3cf;text-transform:uppercase;letter-spacing:.02em;font-size:12.5px}
 .quote-price-edit{display:inline-flex;align-items:center;gap:5px;justify-content:flex-end}

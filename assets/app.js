@@ -2303,23 +2303,82 @@ function openCopyQuote(book) {
   ["copyFrom", "copyTo"].forEach((id) => bindDateInput(document.getElementById(id)));
 }
 
-/* Xoá bản nháp: xoá cả bảng và mặt hàng trong bảng, hỏi xác nhận dễ hiểu. */
+/* Xoá bảng báo giá (mọi trạng thái, để dọn bảng test/lịch sử):
+   xoá cả bảng và mặt hàng trong bảng, hỏi xác nhận rõ ràng. */
 function confirmDeleteQuoteBook(book) {
   const items = quoteItemsOf(book);
+  const st = quoteBookStatus(book);
   pendingDelete = null;
   const wrap = ensureDeleteModal();
   $("#deleteBody").innerHTML =
-    `Bạn có chắc muốn xoá bản nháp báo giá của <b>${esc(book.customer)}</b> (${dmy(book.from)} – ${dmy(book.to)}, ${items.length} mặt hàng) không?<br>Thông tin đã xoá sẽ không khôi phục được.`;
+    `Bạn có chắc muốn xoá bảng báo giá của <b>${esc(book.customer)}</b> (${dmy(book.from)} – ${dmy(book.to)}, ${esc(st.label.toLowerCase())}) không?<br>` +
+    `Toàn bộ <b>${items.length} mặt hàng</b> trong bảng này sẽ bị xoá theo và <b>không khôi phục được</b>.`;
   wrap.hidden = false;
   $("#deleteCancel").focus();
   $("#deleteConfirm").onclick = () => {
     closeDeleteModal();
-    const ops = items.map((record) => ({ type: "delete", collection: "quoteItems", record, original: { ...record } }));
-    ops.push({ type: "delete", collection: "quoteBooks", record: book, original: { ...book } });
+    let ops;
+    if (book.legacy) {
+      /* Bảng cũ gom từ báo giá từng dòng: xoá đúng các dòng gốc của bảng đó. */
+      const rows = (DB.quotes || []).filter((q) =>
+        q.customer === book.customer && q.from === book.from && q.to === book.to);
+      ops = rows.map((record) => ({ type: "delete", collection: "quotes", record, original: { ...record } }));
+    } else {
+      ops = items.map((record) => ({ type: "delete", collection: "quoteItems", record, original: { ...record } }));
+      ops.push({ type: "delete", collection: "quoteBooks", record: book, original: { ...book } });
+    }
     if (selectedQuoteBookId === book.bookId) selectedQuoteBookId = "";
-    saveBulk(ops, "Đã xoá bản nháp báo giá.");
+    saveBulk(ops, "Đã xoá bảng báo giá.");
   };
 }
+
+/* Menu ba chấm dọc cho mỗi dòng bảng báo giá: Nhân bản / Sửa / Xoá.
+   Menu gắn vào body với position:fixed để không bị khung bảng cắt mất. */
+let quoteMenuEl = null;
+function closeQuoteMenu() {
+  if (quoteMenuEl) { quoteMenuEl.remove(); quoteMenuEl = null; }
+  document.querySelectorAll("[data-quote-menu][aria-expanded='true']")
+    .forEach((b) => b.setAttribute("aria-expanded", "false"));
+}
+function openQuoteMenu(btn, book) {
+  const wasOpen = quoteMenuEl && quoteMenuEl.dataset.bookId === book.bookId;
+  closeQuoteMenu();
+  if (wasOpen) return;
+  const menu = document.createElement("div");
+  menu.className = "quote-menu";
+  menu.dataset.bookId = book.bookId;
+  menu.setAttribute("role", "menu");
+  menu.innerHTML = `
+    <button type="button" role="menuitem" data-menu-copy>Nhân bản</button>
+    ${book.legacy ? "" : `<button type="button" role="menuitem" data-menu-edit>Sửa thông tin bảng</button>`}
+    <button type="button" role="menuitem" class="danger" data-menu-delete>Xoá bảng</button>`;
+  document.body.appendChild(menu);
+  quoteMenuEl = menu;
+  btn.setAttribute("aria-expanded", "true");
+  const r = btn.getBoundingClientRect();
+  const mw = menu.offsetWidth, mh = menu.offsetHeight;
+  let left = Math.max(8, Math.min(r.right - mw, window.innerWidth - mw - 8));
+  let top = r.bottom + 6;
+  if (top + mh > window.innerHeight - 8) top = Math.max(8, r.top - mh - 6);
+  menu.style.left = left + "px";
+  menu.style.top = top + "px";
+  menu.querySelector("[data-menu-copy]").addEventListener("click", () => { closeQuoteMenu(); openCopyQuote(book); });
+  const editBtn = menu.querySelector("[data-menu-edit]");
+  if (editBtn) editBtn.addEventListener("click", () => {
+    closeQuoteMenu();
+    const real = (DB.quoteBooks || []).find((x) => x.id === book.id);
+    if (real) openForm("quoteBooks", real);
+  });
+  menu.querySelector("[data-menu-delete]").addEventListener("click", () => { closeQuoteMenu(); confirmDeleteQuoteBook(book); });
+  const first = menu.querySelector("button");
+  if (first) first.focus();
+}
+document.addEventListener("click", (ev) => {
+  if (quoteMenuEl && !quoteMenuEl.contains(ev.target) && !ev.target.closest("[data-quote-menu]")) closeQuoteMenu();
+});
+document.addEventListener("keydown", (ev) => { if (ev.key === "Escape") closeQuoteMenu(); });
+window.addEventListener("resize", closeQuoteMenu);
+window.addEventListener("scroll", closeQuoteMenu, true);
 
 function viewQuotes() {
   const books = allQuoteBooks();
@@ -2349,9 +2408,7 @@ function viewQuotes() {
     ])}<td class="actions-cell"><div class="actions quote-actions">
       <button class="btn small edit" data-quote-view="${esc(b.bookId)}">Xem</button>
       <button class="btn small" data-quote-export="${esc(b.bookId)}">Xuất Excel</button>
-      <button class="btn small ghost" data-quote-copy="${esc(b.bookId)}">Nhân bản</button>
-      ${b.legacy ? "" : `<button class="btn small ghost" data-quote-edit="${esc(b.id)}">Sửa</button>`}
-      ${!b.legacy && st.key === "draft" ? `<button class="btn small del" data-quote-delete="${esc(b.bookId)}">Xoá</button>` : ""}
+      <button class="btn small ghost quote-menu-btn" data-quote-menu="${esc(b.bookId)}" aria-haspopup="menu" aria-expanded="false" aria-label="Thêm tác vụ cho bảng báo giá của ${esc(b.customer)}" title="Thêm tác vụ">⋮</button>
     </div></td></tr>`;
   }).join("");
   let detail = "";
@@ -2400,7 +2457,7 @@ function viewQuotes() {
         : `<p class="empty">Không có mặt hàng nào khớp tìm kiếm.</p>`}
     </div>`;
   }
-  return `<div class="note">Mỗi khách một <b>bảng báo giá trọn vẹn</b> theo tuần. Tải file Excel lên để khỏi nhập tay, nhân bản bảng của khách này cho khách khác rồi chỉnh giá, xuất Excel đúng mẫu để gửi khách. Bảng cũ được giữ làm lịch sử, chỉ bản nháp mới xoá được.</div>
+  return `<div class="note">Mỗi khách một <b>bảng báo giá trọn vẹn</b> theo tuần. Tải file Excel lên để khỏi nhập tay, nhân bản bảng của khách này cho khách khác rồi chỉnh giá, xuất Excel đúng mẫu để gửi khách. Bảng cũ được giữ làm lịch sử; bấm nút ⋮ ở mỗi dòng để nhân bản, sửa thông tin hoặc xoá bảng.</div>
     <div class="toolbar">
       <input type="search" id="searchBox" placeholder="Tìm khách, mặt hàng…" value="${esc(searchText)}" aria-label="Tìm kiếm">
       <select id="quoteCustomerFilter" aria-label="Lọc theo khách">
@@ -2440,13 +2497,10 @@ function bindQuoteActions(root) {
     const book = findQuoteBook(b.dataset.quoteCopy);
     if (book) openCopyQuote(book);
   }));
-  root.querySelectorAll("[data-quote-edit]").forEach((b) => b.addEventListener("click", () => {
-    const book = (DB.quoteBooks || []).find((x) => x.id === b.dataset.quoteEdit);
-    if (book) openForm("quoteBooks", book);
-  }));
-  root.querySelectorAll("[data-quote-delete]").forEach((b) => b.addEventListener("click", () => {
-    const book = findQuoteBook(b.dataset.quoteDelete);
-    if (book) confirmDeleteQuoteBook(book);
+  root.querySelectorAll("[data-quote-menu]").forEach((b) => b.addEventListener("click", (ev) => {
+    ev.stopPropagation();
+    const book = findQuoteBook(b.dataset.quoteMenu);
+    if (book) openQuoteMenu(b, book);
   }));
   const addItem = $("#quoteAddItem");
   if (addItem) addItem.addEventListener("click", () => openForm("quoteItems", null));
