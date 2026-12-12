@@ -11,16 +11,16 @@ const LS_CACHE_KEY = "vua-si-rau-cu.cache.v1"; /* dữ liệu thật lần tải
 function seed() {
   return {
     catalog: [
-      { id: "c1", name: "Cải ngọt", unit: "kg", importPrice: 8000, price: 12000, vipPrice: 11000, note: "" },
-      { id: "c2", name: "Cà rốt Đà Lạt", unit: "kg", importPrice: 14000, price: 20000, vipPrice: 19000, note: "" },
-      { id: "c3", name: "Bắp non", unit: "kg", importPrice: 18000, price: 26000, vipPrice: 24000, note: "" },
-      { id: "c4", name: "Cà chua", unit: "kg", importPrice: 12000, price: 18000, vipPrice: 17000, note: "" },
-      { id: "c5", name: "Khoai tây", unit: "kg", importPrice: 10000, price: 15000, vipPrice: 14000, note: "" },
-      { id: "c6", name: "Hành lá", unit: "kg", importPrice: 16000, price: 24000, vipPrice: 22000, note: "" },
-      { id: "c7", name: "Rau muống", unit: "kg", importPrice: 6000, price: 10000, vipPrice: 9000, note: "" },
-      { id: "c8", name: "Bí đỏ", unit: "kg", importPrice: 9000, price: 14000, vipPrice: 13000, note: "" },
-      { id: "c9", name: "Ớt chuông", unit: "kg", importPrice: 28000, price: 38000, vipPrice: 36000, note: "" },
-      { id: "c10", name: "Dưa leo", unit: "kg", importPrice: 7000, price: 11000, vipPrice: 10000, note: "" }
+      { id: "c1", name: "Cải ngọt", unit: "kg", importPrice: 8000, price: 12000, note: "" },
+      { id: "c2", name: "Cà rốt Đà Lạt", unit: "kg", importPrice: 14000, price: 20000, note: "" },
+      { id: "c3", name: "Bắp non", unit: "kg", importPrice: 18000, price: 26000, note: "" },
+      { id: "c4", name: "Cà chua", unit: "kg", importPrice: 12000, price: 18000, note: "" },
+      { id: "c5", name: "Khoai tây", unit: "kg", importPrice: 10000, price: 15000, note: "" },
+      { id: "c6", name: "Hành lá", unit: "kg", importPrice: 16000, price: 24000, note: "" },
+      { id: "c7", name: "Rau muống", unit: "kg", importPrice: 6000, price: 10000, note: "" },
+      { id: "c8", name: "Bí đỏ", unit: "kg", importPrice: 9000, price: 14000, note: "" },
+      { id: "c9", name: "Ớt chuông", unit: "kg", importPrice: 28000, price: 38000, note: "" },
+      { id: "c10", name: "Dưa leo", unit: "kg", importPrice: 7000, price: 11000, note: "" }
     ],
     quotes: [
       { id: "q1", from: "2026-12-07", to: "2026-12-13", customer: "Nhà hàng Sen Vàng", product: "Cải ngọt", prevPrice: 11000, price: 12000, note: "" },
@@ -947,7 +947,6 @@ const SCHEMAS = {
       { key: "unit", label: "Đơn vị", type: "text", def: "kg" },
       { key: "importPrice", label: "Giá nhập tham khảo (đ/kg)", type: "number", min: 0 },
       { key: "price", label: "Giá bán tuần này (đ/kg)", type: "number", min: 0 },
-      { key: "vipPrice", label: "Giá khách VIP (đ/kg)", type: "number", min: 0 },
       { key: "note", label: "Ghi chú", type: "text", full: true }
     ]
   },
@@ -2246,12 +2245,12 @@ async function buildQuoteWorkbook(book, items) {
   const groupFont = { name: "Times New Roman", size: 12, bold: true };
   const thin = { style: "thin", color: { argb: "FFBFBFBF" } };
   const border = { top: thin, left: thin, bottom: thin, right: thin };
-  ws.mergeCells("A1:H1");
+  ws.mergeCells("A1:E1");
   ws.getCell("A1").value = `BẢNG BÁO GIÁ RAU CỦ QUẢ - THÁNG ${month}.${year}`;
   ws.getCell("A1").font = titleFont;
   ws.getCell("A1").alignment = { horizontal: "center", vertical: "middle" };
   ws.getRow(1).height = 22;
-  ws.mergeCells("A2:H2");
+  ws.mergeCells("A2:E2");
   ws.getCell("A2").value = `(Bảng báo giá được áp dụng từ ${shortDate(from, false)} - ${shortDate(to, true)})`;
   ws.getCell("A2").font = subFont;
   ws.getCell("A2").alignment = { horizontal: "center", vertical: "middle" };
@@ -2332,20 +2331,20 @@ async function exportQuoteBook(book) {
 
 
 /* --- Excel cho Danh mục & Giá: xuất nhanh, tải lên nhập hàng loạt, file mẫu --- */
-const CATALOG_HEADERS = ["Loại rau củ", "Đơn vị", "Giá nhập tham khảo (đ/kg)", "Giá bán tuần này (đ/kg)", "Giá khách VIP (đ/kg)", "Ghi chú"];
+const CATALOG_HEADERS = ["Loại rau củ", "Đơn vị", "Giá nhập tham khảo (đ/kg)", "Giá bán tuần này (đ/kg)", "Ghi chú"];
 async function buildCatalogWorkbook(rows, isTemplate) {
   const ExcelJS = await loadExcelJS();
   const wb = new ExcelJS.Workbook();
   const ws = wb.addWorksheet("Danh mục & Giá");
-  ws.columns = [{ width: 34 }, { width: 12 }, { width: 24 }, { width: 24 }, { width: 22 }, { width: 32 }];
+  ws.columns = [{ width: 34 }, { width: 12 }, { width: 24 }, { width: 24 }, { width: 32 }];
   const thin = { style: "thin", color: { argb: "FFBFBFBF" } };
   const border = { top: thin, left: thin, bottom: thin, right: thin };
-  ws.mergeCells("A1:H1");
+  ws.mergeCells("A1:E1");
   ws.getCell("A1").value = isTemplate ? "FILE MẪU DANH MỤC & GIÁ RAU CỦ" : "DANH MỤC & GIÁ RAU CỦ";
   ws.getCell("A1").font = { name: "Times New Roman", size: 15, bold: true };
   ws.getCell("A1").alignment = { horizontal: "center", vertical: "middle" };
   ws.getRow(1).height = 22;
-  ws.mergeCells("A2:H2");
+  ws.mergeCells("A2:E2");
   ws.getCell("A2").value = isTemplate
     ? "Điền mỗi mặt hàng một dòng rồi tải file này lên ở mục Danh mục & Giá. Xoá 2 dòng ví dụ trước khi tải lên."
     : `Xuất ngày ${dmy(todayISO())} · ${rows.length} mặt hàng`;
@@ -2363,17 +2362,17 @@ async function buildCatalogWorkbook(rows, isTemplate) {
   headerRow.height = 30;
   rows.forEach((c, idx) => {
     const row = ws.getRow(4 + idx);
-    [c.name || "", c.unit || "kg", num(c.importPrice), num(c.price), num(c.vipPrice), c.note || ""].forEach((v, i) => {
+    [c.name || "", c.unit || "kg", num(c.importPrice), num(c.price), c.note || ""].forEach((v, i) => {
       const cell = row.getCell(i + 1);
       cell.value = v;
       cell.font = { name: "Times New Roman", size: 12 };
       cell.border = border;
-      cell.alignment = { vertical: "middle", wrapText: i === 0 || i === 5, horizontal: i === 1 ? "center" : i >= 2 && i <= 4 ? "right" : "left" };
-      if (i >= 2 && i <= 4) cell.numFmt = "#,##0";
+      cell.alignment = { vertical: "middle", wrapText: i === 0 || i === 4, horizontal: i === 1 ? "center" : i >= 2 && i <= 3 ? "right" : "left" };
+      if (i >= 2 && i <= 3) cell.numFmt = "#,##0";
     });
   });
   ws.freezePane = { xSplit: 0, ySplit: 3 };
-  ws.autoFilter = { from: { row: 3, column: 1 }, to: { row: 3, column: 6 } };
+  ws.autoFilter = { from: { row: 3, column: 1 }, to: { row: 3, column: 5 } };
   ws.pageSetup = { orientation: "landscape", paperSize: 9, fitToPage: true, fitToWidth: 1, fitToHeight: 0 };
   ws.pageMargins = { left: 0.4, right: 0.4, top: 0.5, bottom: 0.5, header: 0.3, footer: 0.3 };
   ws.printTitleRows = "1:3";
@@ -2403,8 +2402,8 @@ async function exportCatalogExcel() {
 async function downloadCatalogTemplate() {
   try {
     const wb = await buildCatalogWorkbook([
-      { name: "Cải ngọt (ví dụ)", unit: "kg", importPrice: 8000, price: 12000, vipPrice: 11000, note: "Xoá dòng ví dụ này" },
-      { name: "Cà chua (ví dụ)", unit: "kg", importPrice: 12000, price: 18000, vipPrice: 17000, note: "Xoá dòng ví dụ này" }
+      { name: "Cải ngọt (ví dụ)", unit: "kg", importPrice: 8000, price: 12000, note: "Xoá dòng ví dụ này" },
+      { name: "Cà chua (ví dụ)", unit: "kg", importPrice: 12000, price: 18000, note: "Xoá dòng ví dụ này" }
     ], true);
     await downloadWorkbook(wb, "File mau danh muc va gia.xlsx", "Đã tải file mẫu danh mục.");
   } catch (e) { toast("Chưa tải được file mẫu: " + e.message); }
@@ -2423,7 +2422,6 @@ function parseCatalogSheet(rows) {
       unit: upper.findIndex((c) => c === "ĐVT" || c === "DVT" || c.includes("ĐƠN VỊ") || c.includes("DON VI")),
       importPrice: upper.findIndex((c) => c.includes("GIÁ NHẬP") || c.includes("GIA NHAP")),
       price: upper.findIndex((c) => (c.includes("GIÁ BÁN") || c.includes("GIA BAN") || c.includes("ĐƠN GIÁ") || c.includes("DON GIA")) && !c.includes("VIP")),
-      vipPrice: upper.findIndex((c) => c.includes("VIP")),
       note: upper.findIndex((c) => c.includes("GHI CHÚ") || c.includes("GHI CHU"))
     };
     break;
@@ -2440,7 +2438,6 @@ function parseCatalogSheet(rows) {
       unit: col.unit >= 0 ? (cells[col.unit] || "").trim() || "kg" : "kg",
       importPrice: col.importPrice >= 0 ? Math.round(cellNumber(raw[col.importPrice])) : 0,
       price: col.price >= 0 ? Math.round(cellNumber(raw[col.price])) : 0,
-      vipPrice: col.vipPrice >= 0 ? Math.round(cellNumber(raw[col.vipPrice])) : 0,
       note: col.note >= 0 ? (cells[col.note] || "").trim() : ""
     };
     byKey.set(normGroupKey(name), rec); /* trùng tên trong file: dòng sau thắng, không tạo trùng */
@@ -2484,10 +2481,10 @@ function openImportCatalog() {
       const preview = items.slice(0, 20).map((i) => `<tr>
         <td>${esc(i.name)}${existingKeys.has(normGroupKey(i.name)) ? "" : ` <span class="pill green">Mới</span>`}</td>
         <td>${esc(i.unit)}</td><td class="num">${money(i.importPrice)}</td>
-        <td class="num"><b>${money(i.price)}</b></td><td class="num">${money(i.vipPrice)}</td>
+        <td class="num"><b>${money(i.price)}</b></td>
         <td>${esc(i.note)}</td></tr>`).join("");
       box.innerHTML = `<p><b>${items.length} mặt hàng</b> trong file: ${newCount} mặt hàng mới, ${items.length - newCount} mặt hàng đã có sẽ cập nhật giá.${items.length > 20 ? " Xem trước 20 dòng đầu:" : ""}</p>
-        <div class="table-wrap"><table><thead><tr><th>Loại rau củ</th><th>Đơn vị</th><th class="num">Giá nhập</th><th class="num">Giá bán</th><th class="num">Giá VIP</th><th>Ghi chú</th></tr></thead>
+        <div class="table-wrap"><table><thead><tr><th>Loại rau củ</th><th>Đơn vị</th><th class="num">Giá nhập</th><th class="num">Giá bán</th><th>Ghi chú</th></tr></thead>
         <tbody>${preview}</tbody></table></div>`;
     } catch (e) {
       catalogImportItems = [];
@@ -2660,7 +2657,7 @@ function saveImportedQuote() {
       const key = normName(item.name);
       if (!key || existing.has(key)) continue;
       existing.add(key);
-      additions.push({ id: uid(), name: item.name, unit: String(item.unit || "Kg").toLowerCase(), importPrice: item.internalPrice === "" ? 0 : num(item.internalPrice), price: num(item.price), vipPrice: 0, note: item.code ? `Mã ${item.code}` : "" });
+      additions.push({ id: uid(), name: item.name, unit: String(item.unit || "Kg").toLowerCase(), importPrice: item.internalPrice === "" ? 0 : num(item.internalPrice), price: num(item.price), note: item.code ? `Mã ${item.code}` : "" });
     }
     if (additions.length) ops.push({ type: "bulkAdd", collection: "catalog", records: additions });
   }
@@ -3266,8 +3263,7 @@ function viewCatalog() {
   const body = rows.map((c) => `<tr>${cells([
     { label: "Loại rau củ", html: `<b>${esc(c.name)}</b><div class="cell-note">${esc(c.unit || "kg")}${c.note ? " · " + esc(c.note) : ""}</div>`, pri: 1, wrap: true },
     { label: "Giá nhập", num: true, pri: 3, html: money(c.importPrice) },
-    { label: "Giá bán", num: true, pri: 2, html: `<b>${money(c.price)}</b>` },
-    { label: "Giá VIP", num: true, pri: 4, html: money(c.vipPrice) }
+    { label: "Giá bán", num: true, pri: 2, html: `<b>${money(c.price)}</b>` }
   ])}${rowActions("catalog", c.id)}</tr>`).join("");
   return `<div class="toolbar">
       <input type="search" id="searchBox" placeholder="Tìm loại rau…" value="${esc(searchText)}" aria-label="Tìm kiếm">
@@ -3276,7 +3272,7 @@ function viewCatalog() {
       <button class="btn ghost" id="catalogTemplateBtn">File mẫu</button>
       <button class="btn ghost" data-add="catalog">+ Thêm loại rau củ</button>
     </div>
-    ${tableHTML([{ label: "Loại rau củ" }, { label: "Giá nhập", num: true }, { label: "Giá bán", num: true }, { label: "Giá VIP", num: true }], body)}`;
+    ${tableHTML([{ label: "Loại rau củ" }, { label: "Giá nhập", num: true }, { label: "Giá bán", num: true }], body)}`;
 }
 
 /* Hướng dẫn — bố cục y hệt bản Muse */
@@ -3333,7 +3329,7 @@ function viewGuide() {
           ["debt", "Công nợ khách", "Xem mỗi khách còn nợ bao nhiêu và số ngày được nợ.", "Sắp đến hạn (còn 3 ngày), đến hạn hôm nay, quá hạn sẽ hiện cảnh báo rõ để nhắc bên mua thanh toán. Đơn nào đặt hạn riêng ngay trên đơn bán thì tính theo hạn riêng đó, để trống thì theo hạn chung của khách."],
           ["stock", "Tồn & hao hụt", "Tồn ước tính = tổng nhập - tổng bán - kg hỏng/héo.", "Bấm “Ghi hao hụt” khi có hàng hỏng, héo để số tồn đúng hơn."],
           ["profit", "Lãi lỗ theo ngày", "Cuối ngày bấm “Thêm chi phí ngày”: vận chuyển vựa chịu, số nhân viên thuê theo ngày + tiền công, bốc xếp và phí chợ. Bao bì ghi trên đơn bán tự cộng vào cột Bao bì.", "Lãi ngày = doanh thu - tiền nhập hàng - chi phí ngày."],
-          ["catalog", "Danh mục & Giá", "Danh sách loại rau củ và bảng giá: giá nhập tham khảo, giá bán tuần này, giá khách VIP.", "Thêm loại rau mới ở đây để lần sau chọn nhanh khi nhập và bán."]
+          ["catalog", "Danh mục & Giá", "Danh sách loại rau củ và bảng giá: giá nhập tham khảo và giá bán tuần này.", "Thêm loại rau mới ở đây để lần sau chọn nhanh khi nhập và bán."]
         ].map(([key, label, line1, line2]) => `
         <div class="guide-section-card">
           <h4 style="--accent:${accentOf(key)}">${sectionIcon(key, "guide-section-icon")}${label}</h4>
@@ -3430,7 +3426,7 @@ const SECTION_INFO = {
   catalog: {
     title: "Danh mục & Giá dùng để làm gì?",
     html: `<h3>Mục này để làm gì</h3>
-      <p>Danh sách các loại rau củ vựa đang bán kèm giá: <b>giá nhập tham khảo, giá bán tuần này và giá khách VIP</b>, để khi nhập hàng hay bán hàng chọn nhanh, khỏi gõ lại.</p>
+      <p>Danh sách các loại rau củ vựa đang bán kèm giá: <b>giá nhập tham khảo và giá bán tuần này</b>, để khi nhập hàng hay bán hàng chọn nhanh, khỏi gõ lại.</p>
       <h3>Cách sử dụng</h3>
       <ol>
         <li>Bấm <b>Thêm loại rau củ</b>, nhập tên, đơn vị và các mức giá.</li>
