@@ -1240,21 +1240,27 @@ td{border-bottom-color:#eadfc9}
   .svg-chart .direct-label{font-size:16.5px}
   .svg-chart .direct-sub{font-size:15px}
   .chart-legend{flex-wrap:wrap;row-gap:6px}
-  /* Bảng tháng dưới biểu đồ: xếp dạng thẻ 2 cột, chữ không xuống dòng vụn */
+  /* Bảng tháng dưới biểu đồ: thẻ 2 hàng rõ ràng, không chồng chữ.
+     Hàng trên: tháng + số đơn. Hàng dưới: Doanh thu | Lãi/lỗ,
+     nhãn nằm trên số tiền nên cột hẹp vẫn không đè nhau. */
   .month-summary{border-top:0;margin-top:14px;display:grid;gap:10px}
   .month-head{display:none}
   .month-row{
-    grid-template-columns:minmax(0,1fr) auto;
-    grid-template-areas:"name revenue" "orders profit";
-    column-gap:14px;row-gap:3px;
+    grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);
+    grid-template-areas:"name orders" "revenue profit";
+    column-gap:14px;row-gap:8px;align-items:start;
     padding:12px 14px;font-size:14.5px;
     background:#f4f9ec;border:1px solid var(--earth-line,#e3d5bd);border-radius:14px;
   }
-  .month-row span{overflow-wrap:normal;white-space:nowrap}
-  .month-name{grid-area:name;font-weight:800;white-space:normal}
-  .month-orders{grid-area:orders;color:#5c7263;font-size:13.5px}
-  .month-revenue{grid-area:revenue;text-align:right;font-weight:800}
-  .month-revenue::before{content:"Doanh thu ";font-weight:600;color:#5c7263;font-size:13px}
-  .month-profit{grid-area:profit;text-align:right;font-weight:800}
-  .month-profit::before{content:"Lãi/lỗ ";font-weight:600;color:#5c7263;font-size:13px}
+  .month-row span{min-width:0;overflow-wrap:anywhere}
+  .month-row .month-name{grid-area:name;font-weight:800;white-space:normal;line-height:1.35}
+  .month-row .month-orders{grid-area:orders;color:#5c7263;font-size:13.5px;white-space:normal;text-align:right;line-height:1.35;padding-top:2px}
+  .month-row .month-revenue,.month-row .month-profit{
+    white-space:normal;text-align:left;font-weight:800;line-height:1.35;
+    border-top:1px solid #e2ecd2;padding-top:8px;
+  }
+  .month-row .month-revenue{grid-area:revenue}
+  .month-row .month-profit{grid-area:profit;text-align:right}
+  .month-revenue::before{content:"Doanh thu";display:block;font-weight:600;color:#5c7263;font-size:13px;margin-bottom:1px}
+  .month-profit::before{content:"Lãi/lỗ";display:block;font-weight:600;color:#5c7263;font-size:13px;margin-bottom:1px}
 }
