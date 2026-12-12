@@ -1657,20 +1657,62 @@ function cells(values) {
 }
 function rowActions(collection, id) {
   return `<td class="actions-cell"><div class="actions">
-    <button class="btn small edit" data-edit-collection="${esc(collection)}" data-edit-id="${esc(id)}">Sửa</button>
-    <button class="btn small del" data-del-collection="${esc(collection)}" data-del-id="${esc(id)}">Xoá</button>
+    <button type="button" class="btn small ghost row-menu-btn" data-row-menu data-menu-collection="${esc(collection)}" data-menu-id="${esc(id)}" aria-haspopup="menu" aria-expanded="false" aria-label="Thêm tác vụ" title="Thêm tác vụ">⋮</button>
   </div></td>`;
 }
-function bindRowActions(root) {
-  root.querySelectorAll("[data-edit-id]").forEach((b) => b.addEventListener("click", () => {
-    const collection = b.dataset.editCollection;
-    const id = b.dataset.editId;
-    const record = (DB[collection] || []).find((r) => r.id === id);
+/* Menu ba chấm dọc Sửa / Xoá cho mọi dòng bảng, dùng chung kiểu với menu
+   Báo giá tuần: gắn vào body position:fixed để không bị khung bảng cắt. */
+let rowMenuEl = null;
+function closeRowMenu() {
+  if (rowMenuEl) { rowMenuEl.remove(); rowMenuEl = null; }
+  document.querySelectorAll("[data-row-menu][aria-expanded='true']")
+    .forEach((b) => b.setAttribute("aria-expanded", "false"));
+}
+function openRowMenu(btn, collection, id) {
+  const wasOpen = rowMenuEl && rowMenuEl.dataset.collection === collection && rowMenuEl.dataset.id === id;
+  closeRowMenu();
+  if (typeof closeQuoteMenu === "function") closeQuoteMenu();
+  if (wasOpen) return;
+  const menu = document.createElement("div");
+  menu.className = "quote-menu row-menu";
+  menu.dataset.collection = collection;
+  menu.dataset.id = id;
+  menu.setAttribute("role", "menu");
+  menu.innerHTML = `
+    <button type="button" role="menuitem" data-row-edit>Sửa</button>
+    <button type="button" role="menuitem" class="danger" data-row-delete>Xoá</button>`;
+  document.body.appendChild(menu);
+  rowMenuEl = menu;
+  btn.setAttribute("aria-expanded", "true");
+  const r = btn.getBoundingClientRect();
+  const mw = menu.offsetWidth, mh = menu.offsetHeight;
+  let left = Math.max(8, Math.min(r.right - mw, window.innerWidth - mw - 8));
+  let top = r.bottom + 6;
+  if (top + mh > window.innerHeight - 8) top = Math.max(8, r.top - mh - 6);
+  menu.style.left = left + "px";
+  menu.style.top = top + "px";
+  menu.querySelector("[data-row-edit]").addEventListener("click", () => {
+    closeRowMenu();
+    const record = (DB[collection] || []).find((x) => x.id === id);
     if (record) openForm(collection, record);
     else toast("Không tìm thấy thông tin này, dữ liệu có thể đã thay đổi. Hãy tải lại trang.");
-  }));
-  root.querySelectorAll("[data-del-id]").forEach((b) => b.addEventListener("click", () => {
-    confirmDelete(b.dataset.delCollection, b.dataset.delId);
+  });
+  menu.querySelector("[data-row-delete]").addEventListener("click", () => {
+    closeRowMenu();
+    confirmDelete(collection, id);
+  });
+  const first = menu.querySelector("button");
+  if (first) first.focus();
+}
+document.addEventListener("click", (ev) => {
+  if (rowMenuEl && !rowMenuEl.contains(ev.target) && !ev.target.closest("[data-row-menu]")) closeRowMenu();
+});
+document.addEventListener("keydown", (ev) => { if (ev.key === "Escape") closeRowMenu(); });
+window.addEventListener("resize", closeRowMenu);
+window.addEventListener("scroll", closeRowMenu, true);
+function bindRowActions(root) {
+  root.querySelectorAll("[data-row-menu]").forEach((b) => b.addEventListener("click", () => {
+    openRowMenu(b, b.dataset.menuCollection, b.dataset.menuId);
   }));
   root.querySelectorAll("[data-add]").forEach((b) => b.addEventListener("click", () => openForm(b.dataset.add, null)));
   root.querySelectorAll("[data-go]").forEach((b) => b.addEventListener("click", () => go(b.dataset.go)));
@@ -2565,6 +2607,7 @@ function closeQuoteMenu() {
 function openQuoteMenu(btn, book) {
   const wasOpen = quoteMenuEl && quoteMenuEl.dataset.bookId === book.bookId;
   closeQuoteMenu();
+  if (typeof closeRowMenu === "function") closeRowMenu();
   if (wasOpen) return;
   const menu = document.createElement("div");
   menu.className = "quote-menu";
@@ -3117,8 +3160,8 @@ function viewGuide() {
       <h3>4. Thêm, sửa, xoá và tự lưu</h3>
       <ol class="guide-steps">
         ${step(1, "Thêm mới:", "bấm nút “Thêm…” ở đầu mỗi mục, điền thông tin rồi bấm Lưu.")}
-        ${step(2, "Sửa:", "bấm biểu tượng bút chì (trên điện thoại là nút “Sửa”) ở dòng cần sửa, chỉnh lại rồi bấm Lưu.")}
-        ${step(3, "Xoá:", "bấm biểu tượng thùng rác (trên điện thoại là nút “Xoá”), rồi xác nhận “Xoá hẳn”.")}
+        ${step(2, "Sửa:", "bấm nút ⋮ ở dòng cần sửa rồi chọn “Sửa”, chỉnh lại rồi bấm Lưu.")}
+        ${step(3, "Xoá:", "bấm nút ⋮ ở dòng đó, chọn “Xoá”, rồi xác nhận “Xoá hẳn”.")}
       </ol>
       <p class="guide-para">Dữ liệu <b>tự lưu ngay</b> sau khi bấm Lưu, không cần bấm nút đồng bộ nào. Mở web lên là dữ liệu mới nhất tự tải về.</p>
       <div class="guide-status-list">
@@ -3145,7 +3188,7 @@ function viewGuide() {
       <div class="guide-faq">
         ${[
           ["Khách hoặc loại rau chưa có trong danh sách?", "Thêm khách ở mục Công nợ khách, thêm loại rau ở mục Danh mục & Giá, rồi quay lại ghi đơn. Lần sau tên sẽ có sẵn để chọn nhanh."],
-          ["Nhập sai số thì sửa thế nào?", "Bấm “Sửa” ở dòng đó, chỉnh lại số đúng rồi bấm Lưu. Tổng tiền, còn nợ và lãi sẽ tự tính lại."],
+          ["Nhập sai số thì sửa thế nào?", "Bấm nút ⋮ ở dòng đó, chọn “Sửa”, chỉnh lại số đúng rồi bấm Lưu. Tổng tiền, còn nợ và lãi sẽ tự tính lại."],
           ["Khách trả một phần tiền thì ghi ở đâu?", "Mở đơn bán, ghi số tiền khách đã trả vào ô “Đã thu”. Phần còn lại tự thành còn nợ của khách."],
           ["Vì sao lãi ngày chưa đúng?", "Thường do chưa nhập chi phí ngày, hoặc tiền nhập hàng tính vào ngày mua nên ngày nhập nhiều lãi âm, ngày sau bán tiếp lãi cao. Hãy xem nhiều ngày liên tiếp và kiểm tra đã nhập đủ chi phí chưa."],
           ["Xoá nhầm có khôi phục được không?", "Không. Xoá là xoá hẳn dòng đó. Nếu lỡ xoá, hãy nhập lại dòng đó bằng nút Thêm."]
@@ -3188,7 +3231,7 @@ const SECTION_INFO = {
       <ol>
         <li>Chọn <b>Ngày giao</b> cần xem, hoặc bấm nút <b>Hôm nay</b> để về ngày hiện tại.</li>
         <li>Xem bảng <b>Hàng cần soạn theo loại</b> để chuẩn bị hàng trước giờ giao.</li>
-        <li>Bảng dưới là từng đơn giao: khách, loại rau, kg đặt, kg cân thực, tổng phải thu và còn nợ. Cần sửa đơn thì bấm Sửa ngay tại dòng đó.</li>
+        <li>Bảng dưới là từng đơn giao: khách, loại rau, kg đặt, kg cân thực, tổng phải thu và còn nợ. Cần sửa đơn thì bấm nút ⋮ ngay tại dòng đó rồi chọn Sửa.</li>
       </ol>
       <h3>Lưu ý</h3>
       <ul>
