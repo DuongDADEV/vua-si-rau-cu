@@ -1964,3 +1964,29 @@ td{border-bottom-color:#eadfc9}
     width:108px!important;padding-right:12px;
   }
 }
+
+/* ===== Công nợ: nhãn trạng thái ngắn, cân đối =====
+   Nhãn chính chỉ nêu trạng thái (Quá hạn 10 ngày, Sắp đến hạn,
+   Đến hạn hôm nay, Bình thường, Đã trả đủ) nên nằm gọn một dòng,
+   không còn hình bầu dục cao ba dòng. Phần việc cần làm đưa xuống
+   dòng phụ nhỏ dưới nhãn; cảnh báo đầy đủ vẫn ở Tổng quan. */
+#debtTable .debt-status{
+  display:inline-flex;flex-direction:column;align-items:flex-start;
+  gap:3px;max-width:100%;vertical-align:top;
+}
+#debtTable .pill.debt-status-pill{
+  display:inline-flex;align-items:center;justify-content:center;
+  min-height:28px;box-sizing:border-box;padding:4px 11px;
+  line-height:1.25;white-space:nowrap;text-align:center;
+}
+#debtTable .debt-status-note{
+  display:block;margin:0;padding-inline:2px;
+  font-size:12px;font-weight:600;line-height:1.3;white-space:nowrap;
+}
+#debtTable .debt-status-note.red{color:#b03a28}
+#debtTable .debt-status-note.orange{color:#a85b06}
+#debtTable .debt-status-note.grey{color:#5c7263}
+@media(max-width:760px){
+  #debtTable .debt-status{align-items:flex-end}
+  #debtTable .debt-status-note{text-align:right}
+}

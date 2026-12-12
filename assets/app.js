@@ -341,7 +341,7 @@ const kgOrderOf = (r) => isLump(r) ? 0 : num(r.kgOrder);
 const hasCreditDays = (v) => v !== "" && v !== null && v !== undefined && !isNaN(Number(v));
 function debtStatusOf(debt, creditDays, lots, today) {
   today = today || todayISO();
-  if (debt <= 0) return { key: "paid", label: "Đã trả đủ", level: "green", dueDate: "", daysLeft: null, overdueDays: 0 };
+  if (debt <= 0) return { key: "paid", label: "Đã trả đủ", note: "", level: "green", dueDate: "", daysLeft: null, overdueDays: 0 };
   const open = (lots || []).filter((l) => l.remaining > 0)
     .map((l) => {
       const own = hasCreditDays(l.creditDays) ? Math.max(0, Math.round(Number(l.creditDays))) : null;
@@ -352,14 +352,14 @@ function debtStatusOf(debt, creditDays, lots, today) {
     .filter((l) => l.dueDate)
     .sort((a, b) => a.dueDate.localeCompare(b.dueDate));
   if (!open.length) {
-    return { key: "unset", label: "Chưa đặt hạn nợ", level: "grey", dueDate: "", daysLeft: null, overdueDays: 0 };
+    return { key: "unset", label: "Chưa đặt hạn", note: "Cần đặt hạn nợ", level: "grey", dueDate: "", daysLeft: null, overdueDays: 0 };
   }
   const nearest = open[0];
   const daysLeft = daysBetween(today, nearest.dueDate);
-  if (daysLeft < 0) return { key: "overdue", label: `Quá hạn ${-daysLeft} ngày — cần nhắc thanh toán`, level: "red", dueDate: nearest.dueDate, daysLeft, overdueDays: -daysLeft };
-  if (daysLeft === 0) return { key: "due", label: "Đến hạn hôm nay", level: "red", dueDate: nearest.dueDate, daysLeft, overdueDays: 0 };
-  if (daysLeft <= 3) return { key: "soon", label: `Sắp đến hạn (còn ${daysLeft} ngày)`, level: "orange", dueDate: nearest.dueDate, daysLeft, overdueDays: 0 };
-  return { key: "normal", label: "Bình thường", level: "green", dueDate: nearest.dueDate, daysLeft, overdueDays: 0 };
+  if (daysLeft < 0) return { key: "overdue", label: `Quá hạn ${-daysLeft} ngày`, note: "Cần nhắc thanh toán", level: "red", dueDate: nearest.dueDate, daysLeft, overdueDays: -daysLeft };
+  if (daysLeft === 0) return { key: "due", label: "Đến hạn hôm nay", note: "Cần nhắc thu tiền", level: "red", dueDate: nearest.dueDate, daysLeft, overdueDays: 0 };
+  if (daysLeft <= 3) return { key: "soon", label: "Sắp đến hạn", note: `Còn ${daysLeft} ngày`, level: "orange", dueDate: nearest.dueDate, daysLeft, overdueDays: 0 };
+  return { key: "normal", label: "Bình thường", note: "", level: "green", dueDate: nearest.dueDate, daysLeft, overdueDays: 0 };
 }
 function customerDebt(name, creditDays) {
   const rows = DB.sales.filter((s) => s.customer === name).slice()
@@ -3838,7 +3838,7 @@ function viewDebt() {
     });
   const body = customers.map((c) => {
     const st = c.status || { key: "paid", label: "Đã trả đủ", level: "green" };
-    const warn = `<span class="pill ${st.level}">${esc(st.label)}</span>`;
+    const warn = `<span class="debt-status"><span class="pill debt-status-pill ${st.level}">${esc(st.label)}</span>${st.note ? `<span class="cell-note debt-status-note ${st.level}">${esc(st.note)}</span>` : ""}</span>`;
     const actions = c.id ? rowActions("customers", c.id)
       : `<td class="actions-cell"><div class="actions"><button class="btn small edit" data-add="customers">Đặt hạn nợ</button></div></td>`;
     return `<tr>${cells([
@@ -4182,7 +4182,7 @@ const SECTION_INFO = {
       </ol>
       <h3>Lưu ý</h3>
       <ul>
-        <li>Ngày đến hạn = ngày bán + số ngày được nợ, hiện rõ ở cột Ngày đến hạn. Còn <b>3 ngày</b> nữa web báo <b>Sắp đến hạn</b>, đúng ngày báo <b>Đến hạn hôm nay</b>, qua ngày mà chưa trả báo <b>Quá hạn — cần nhắc thanh toán</b>.</li>
+        <li>Ngày đến hạn = ngày bán + số ngày được nợ, hiện rõ ở cột Ngày đến hạn. Còn <b>3 ngày</b> nữa web báo <b>Sắp đến hạn</b>, đúng ngày báo <b>Đến hạn hôm nay</b>, qua ngày mà chưa trả báo <b>Quá hạn</b> kèm dòng nhắc thanh toán.</li>
         <li>Đơn nào có <b>hạn riêng</b> đặt ngay trên đơn bán thì tính theo hạn riêng đó, không bị hạn chung của khách ghi đè. Ví dụ cùng một khách: đơn 12/12 hạn riêng 20 ngày đến hạn 01/01, đơn 14/12 hạn riêng 15 ngày đến hạn 29/12. Tiền khách trả trừ vào khoản nợ cũ nhất trước.</li>
         <li>Cảnh báo hiện tại đây và ở Tổng quan khi mở web, web chưa tự gửi tin nhắn cho khách.</li>
       </ul>`
