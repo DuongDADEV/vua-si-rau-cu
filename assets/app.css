@@ -1282,3 +1282,6 @@ td{border-bottom-color:#eadfc9}
   .table-wrap tr.quote-group-row td{padding-block:2px}
   .qi-card{padding:11px 14px 13px;margin-bottom:14px}
 }
+
+/* Liên kết trong câu và dấu câu cuối dính liền, không rơi dấu chấm xuống dòng riêng. */
+.jump-wrap{white-space:nowrap}

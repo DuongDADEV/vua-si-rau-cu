@@ -2028,9 +2028,9 @@ function viewDashboard() {
   </div>
   <div style="margin-top:14px">${monthlyChartCard(monthlyFigures())}</div>
   <div class="card today-full" style="margin-top:14px"><h3>Việc hôm nay</h3>
-      <p>1. Nhập hàng buổi sáng ở mục <button class="jump" data-go="purchases">Nhập hàng</button>.</p>
-      <p>2. Khách đặt hàng thì ghi ở <button class="jump" data-go="sales">Bán sỉ</button>, cân xong sửa kg cân thực.</p>
-      <p>3. Soạn hàng theo mục <button class="jump" data-go="delivery">Giao hàng hôm nay</button>.</p>
+      <p>1. Nhập hàng buổi sáng ở mục <span class="jump-wrap"><button class="jump" data-go="purchases">Nhập hàng</button>.</span></p>
+      <p>2. Khách đặt hàng thì ghi ở <span class="jump-wrap"><button class="jump" data-go="sales">Bán sỉ</button>,</span> cân xong sửa kg cân thực.</p>
+      <p>3. Soạn hàng theo mục <span class="jump-wrap"><button class="jump" data-go="delivery">Giao hàng hôm nay</button>.</span></p>
       <p>4. Cuối ngày nhập chi phí ở <button class="jump" data-go="profit">Lãi lỗ theo ngày</button> để xem lãi thật.</p>
   </div>`;
 }
