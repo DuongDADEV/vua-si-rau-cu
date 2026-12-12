@@ -103,7 +103,7 @@ var COLLECTIONS = {
       ["kgReal", "Kg cân thực", "num"],
       ["price", "Giá bán/kg", "num"],
       ["goods", "Thành tiền", "num"],
-      ["packFee", "Phí bao bì (vựa chịu, trừ vào đơn)", "num"],
+      ["packFee", "Phí bao bì (vựa chịu)", "num"],
       ["shipFee", "Phí vận chuyển thu khách", "num"],
       ["total", "Tổng phải thu", "num"],
       ["paid", "Đã thu", "num"],
@@ -135,7 +135,7 @@ var COLLECTIONS = {
       ["date", "Ngày", "date"],
       ["revenue", "Doanh thu", "num"],
       ["importCost", "Tiền nhập", "num"],
-      ["packCost", "Bao bì (vựa chịu)", "num"],
+      ["packCost", "Bao bì khác (chưa ghi trên đơn)", "num"],
       ["shipCost", "Vận chuyển (vựa chịu)", "num"],
       ["staffCount", "Số nhân viên thuê theo ngày", "num"],
       ["staffWage", "Tiền công/người/ngày", "num"],
@@ -383,12 +383,15 @@ function enrich_(collection, record) {
     r.debt = r.total - num_(r.paid);
   } else if (collection === "sales") {
     r.goods = num_(r.kgReal) * num_(r.price);
-    r.total = r.goods - num_(r.packFee) + num_(r.shipFee); /* bao bì vựa chịu, trừ trực tiếp trên đơn bán */
+    r.total = r.goods + num_(r.shipFee); /* bao bì vựa chịu KHÔNG trừ vào tiền khách trả, tính vào lãi lỗ */
     r.debt = r.total - num_(r.paid);
     if (r.warning === undefined) r.warning = "";
   } else if (collection === "dayCosts") {
     r.staffTotal = num_(r.staffCount) * num_(r.staffWage);
-    r.totalCost = num_(r.packCost) + num_(r.shipCost) + r.staffTotal + num_(r.otherCost);
+    /* Bao bì ghi trên từng đơn bán trong ngày tự cộng vào chi phí bao bì,
+       cộng thêm bao bì khác nhập tay ở chi phí ngày (packCost). */
+    var packFromSales = sumByDate_("sales", r.date, "packFee");
+    r.totalCost = packFromSales + num_(r.packCost) + num_(r.shipCost) + r.staffTotal + num_(r.otherCost);
     r.revenue = sumByDate_("sales", r.date, "total");
     r.importCost = sumByDate_("purchases", r.date, "total");
     r.profit = r.revenue - r.importCost - r.totalCost;

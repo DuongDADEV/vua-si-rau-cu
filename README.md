@@ -7,8 +7,11 @@ vẫn tính lãi lỗ và công nợ),
 giao hàng hôm nay, công nợ khách theo số ngày được nợ riêng từng khách
 (sắp đến hạn trước 3 ngày, đến hạn hôm nay, quá hạn — cần nhắc thanh toán), tồn & hao hụt, lãi lỗ theo ngày,
 danh mục & giá (xuất Excel, tải Excel lên nhập/cập nhật hàng loạt, file mẫu),
-kèm trang hướng dẫn sử dụng. Phí bao bì do vựa chịu, trừ trực tiếp trên đơn bán:
-tổng phải thu = tiền hàng + vận chuyển thu khách − phí bao bì.
+kèm trang hướng dẫn sử dụng. Phí bao bì do vựa chịu, ghi trên từng đơn bán và tự cộng vào chi phí bao bì
+ở Lãi lỗ theo ngày, không trừ vào tiền khách trả:
+tổng phải thu = tiền hàng + vận chuyển thu khách.
+Ví dụ bán 900.000đ, nhập 630.000đ, bao bì 20.000đ thì khách trả 900.000đ,
+lãi thực 250.000đ.
 Dùng tốt trên điện thoại (menu 3 gạch) và máy tính (thanh mục bên trái).
 Dữ liệu tự lưu, không có nút đồng bộ thủ công.
 
@@ -57,10 +60,11 @@ thì URL cũ mới chạy code mới. Bản Code.gs hiện tại tự tạo tab 
 web tải dữ liệu lần đầu sau khi triển khai phiên bản mới; không cần tạo tay.
 Trước khi dán Code.gs mới, tính năng bảng báo giá/hạn nợ riêng chưa lưu được
 trên dữ liệu thật (web báo rõ), các mục cũ vẫn dùng bình thường.
-Bản 12/12 đổi cách tính phí bao bì (trừ vào đơn bán thay vì cộng): giao diện web
-tính đúng ngay, nhưng cần dán lại Code.gs + triển khai phiên bản mới thì cột
-Tổng phải thu/Doanh thu trong Sheet mới khớp; đơn cũ đã ghi phí bao bì theo cách
-cộng sẽ đổi tổng phải thu giảm đi 2 lần phí bao bì khi xem lại.
+Bản 12/12 chốt cách tính phí bao bì: bao bì vựa chịu ghi trên đơn bán, không trừ
+vào tiền khách trả, tự cộng vào Lãi lỗ theo ngày. Giao diện web tính đúng ngay,
+nhưng cần dán lại Code.gs + triển khai phiên bản mới thì cột Tổng phải thu/
+Doanh thu/Lãi ngày trong Sheet mới khớp. Đơn cũ đã ghi phí bao bì sẽ tính lại
+theo cách mới khi xem/sửa lại.
 
 ## Deploy Vercel
 

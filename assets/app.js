@@ -298,10 +298,11 @@ function toast(msg) {
 
 /* ---------- Tính toán ---------- */
 const saleGoods = (s) => num(s.kgReal) * num(s.price);
-/* Phí bao bì do vựa chịu, trừ trực tiếp trên đơn bán (khách chốt 12/12):
-   Tổng phải thu = tiền hàng + vận chuyển thu khách - bao bì vựa chịu.
-   Doanh thu lãi lỗ lấy theo tổng phải thu này nên bao bì không trừ lần nữa ở chi phí ngày. */
-const saleTotal = (s) => saleGoods(s) - num(s.packFee) + num(s.shipFee);
+/* Phí bao bì do vựa chịu (khách chốt 12/12): KHÔNG trừ vào tiền khách trả.
+   Tổng phải thu = tiền hàng + vận chuyển thu khách. Bao bì nhập trên từng
+   đơn bán được cộng dồn vào chi phí bao bì ở Lãi lỗ theo ngày để thấy lãi thực
+   (ví dụ bán 900k, nhập 630k, bao bì 20k -> khách trả 900k, lãi 250k). */
+const saleTotal = (s) => saleGoods(s) + num(s.shipFee);
 const saleDebt = (s) => Math.round(saleTotal(s) - num(s.paid));
 const buyTotal = (p) => num(p.kgReal) * num(p.price);
 const buyDebt = (p) => Math.round(buyTotal(p) - num(p.paid));
@@ -406,10 +407,12 @@ function dayFigures(date) {
   const revenue = sum(DB.sales.filter((s) => s.date === date), saleTotal);
   const importCost = sum(DB.purchases.filter((p) => p.date === date), buyTotal);
   const c = DB.dayCosts.find((d) => d.date === date);
-  const pack = c ? num(c.packCost) : 0, ship = c ? num(c.shipCost) : 0;
+  const packFromSales = sum(DB.sales.filter((s) => s.date === date), (s) => num(s.packFee));
+  const packOther = c ? num(c.packCost) : 0;
+  const pack = packFromSales + packOther, ship = c ? num(c.shipCost) : 0;
   const staff = c ? num(c.staffCount) * num(c.staffWage) : 0, other = c ? num(c.otherCost) : 0;
   const costs = pack + ship + staff + other;
-  return { revenue, importCost, pack, ship, staff, other, costs, profit: revenue - importCost - costs };
+  return { revenue, importCost, pack, packFromSales, packOther, ship, staff, other, costs, profit: revenue - importCost - costs };
 }
 /* Tổng hợp theo tháng: doanh thu = tổng phải thu Bán sỉ trong tháng;
    lãi tháng = cộng lãi từng ngày (doanh thu − tiền nhập − chi phí ngày) trong tháng,
@@ -425,7 +428,7 @@ function monthlyFigures() {
     return byMonth.get(key);
   };
   const touch = (r, date) => { if (date && date > r.lastDate) r.lastDate = date; };
-  for (const s of DB.sales) { const k = monthKeyOf(s.date); if (k) { const r = ensure(k); r.revenue += saleTotal(s); r.orders += 1; touch(r, s.date); } }
+  for (const s of DB.sales) { const k = monthKeyOf(s.date); if (k) { const r = ensure(k); r.revenue += saleTotal(s); r.costs += num(s.packFee); r.orders += 1; touch(r, s.date); } }
   for (const p of DB.purchases) { const k = monthKeyOf(p.date); if (k) { const r = ensure(k); r.importCost += buyTotal(p); touch(r, p.date); } }
   for (const d of DB.dayCosts) {
     const k = monthKeyOf(d.date); if (!k) continue;
@@ -691,8 +694,9 @@ function deriveRecord(collection, record, db) {
     if (r.warning === undefined) r.warning = "";
   } else if (collection === "dayCosts") {
     r.staffTotal = Math.round(num(r.staffCount) * num(r.staffWage));
-    r.totalCost = Math.round(num(r.packCost) + num(r.shipCost) + r.staffTotal + num(r.otherCost));
     const base = db || DB;
+    const packFromSales = base ? sum(base.sales.filter((s) => s.date === r.date), (s) => num(s.packFee)) : 0;
+    r.totalCost = Math.round(packFromSales + num(r.packCost) + num(r.shipCost) + r.staffTotal + num(r.otherCost));
     r.revenue = base ? Math.round(sum(base.sales.filter((s) => s.date === r.date), saleTotal)) : 0;
     r.importCost = base ? Math.round(sum(base.purchases.filter((p) => p.date === r.date), buyTotal)) : 0;
     r.profit = r.revenue - r.importCost - r.totalCost;
@@ -962,7 +966,7 @@ const SCHEMAS = {
       { key: "price", label: "Giá bán (đ/kg)", type: "number", min: 0, required: true, mode: "normal" },
       { key: "amount", label: "Tổng tiền hoá đơn (đ)", type: "number", min: 0, required: true, mode: "lump",
         placeholder: "Ví dụ: 90000" },
-      { key: "packFee", label: "Phí bao bì (vựa chịu, trừ vào đơn) (đ)", type: "number", min: 0, mode: "normal", hint: "Trừ trực tiếp khỏi tổng phải thu của khách" },
+      { key: "packFee", label: "Phí bao bì (vựa chịu) (đ)", type: "number", min: 0, mode: "normal", hint: "Tính vào lãi lỗ, không trừ vào tiền khách trả" },
       { key: "shipFee", label: "Phí vận chuyển thu khách (đ)", type: "number", min: 0, mode: "normal" },
       { key: "paid", label: "Khách đã trả (đ)", type: "number", min: 0 },
       { key: "note", label: "Ghi chú", type: "text", full: true,
@@ -970,7 +974,7 @@ const SCHEMAS = {
     ],
     preview: (r) => r.orderType === "lump"
       ? `Hoá đơn tổng: <b>${money(num(r.amount))}</b> · Còn nợ: <b>${money(num(r.amount) - num(r.paid))}</b><br>Không tính vào tồn kho, vẫn tính doanh thu, lãi lỗ và công nợ.`
-      : `Tiền hàng: <b>${money(saleGoods(r))}</b> · Tổng phải thu: <b>${money(saleTotal(r))}</b> · Còn nợ: <b>${money(saleDebt(r))}</b>`
+      : `Tiền hàng: <b>${money(saleGoods(r))}</b> · Tổng phải thu: <b>${money(saleTotal(r))}</b> · Còn nợ: <b>${money(saleDebt(r))}</b>${num(r.packFee) ? `<br>Bao bì vựa chịu: <b>${money(num(r.packFee))}</b> (tính vào lãi lỗ, khách không bị trừ)` : ""}`
   },
   customers: {
     title: "khách sỉ",
@@ -992,7 +996,7 @@ const SCHEMAS = {
     title: "chi phí ngày",
     fields: [
       { key: "date", label: "Ngày", type: "date", required: true },
-      { key: "packCost", label: "Bao bì khác chưa trừ trên đơn (đ)", type: "number", min: 0, hint: "Bao bì đã trừ trên từng đơn bán thì để 0, tránh trừ hai lần" },
+      { key: "packCost", label: "Bao bì khác (chưa ghi trên đơn) (đ)", type: "number", min: 0, hint: "Bao bì đã ghi trên đơn bán tự cộng vào lãi lỗ, chỉ nhập phần chưa ghi ở đây" },
       { key: "shipCost", label: "Vận chuyển vựa chịu (đ)", type: "number", min: 0 },
       { key: "staffCount", label: "Số nhân viên thuê theo ngày", type: "number", min: 0, step: "1" },
       { key: "staffWage", label: "Tiền công / người / ngày (đ)", type: "number", min: 0 },
@@ -2759,7 +2763,8 @@ function viewSales() {
       { label: "Kg đặt", num: true, html: isLump(s) ? "—" : kg(s.kgOrder) },
       { label: "Kg cân thực", num: true, pri: 5, html: isLump(s) ? "—" : kg(s.kgReal) },
       { label: "Giá/kg", num: true, html: isLump(s) ? "—" : money(s.price) },
-      { label: "Bao bì (−) / VC (+)", num: true, html: isLump(s) ? "—" : money(num(s.shipFee) - num(s.packFee)) },
+      { label: "Bao bì (vựa chịu)", num: true, html: isLump(s) ? "—" : money(num(s.packFee)) },
+      { label: "VC thu khách", num: true, html: isLump(s) ? "—" : money(num(s.shipFee)) },
       { label: "Tổng phải thu", num: true, pri: 4, html: `<b>${money(saleTotal(s))}</b>` },
       { label: "Đã thu", num: true, html: money(s.paid) },
       { label: "Còn nợ", num: true, pri: 3, html: debt > 0 ? `<span class="debt">${money(debt)}</span>` : `<span class="pill green">Đã trả đủ</span>` }
@@ -2770,13 +2775,14 @@ function viewSales() {
     { label: "Kg đặt", num: true, html: kg(sum(rows, kgOrderOf)) },
     { label: "Kg cân thực", num: true, html: kg(sum(rows, kgRealOf)) },
     { label: "", html: "" },
-    { label: "Bao bì (−) / VC (+)", num: true, html: money(sum(rows, (s) => num(s.shipFee) - num(s.packFee))) },
+    { label: "Bao bì (vựa chịu)", num: true, html: money(sum(rows, (s) => num(s.packFee))) },
+    { label: "VC thu khách", num: true, html: money(sum(rows, (s) => num(s.shipFee))) },
     { label: "Tổng phải thu", num: true, html: money(sum(rows, saleTotal)) },
     { label: "Đã thu", num: true, html: money(sum(rows, (s) => num(s.paid))) },
     { label: "Còn nợ", num: true, html: money(sum(rows, saleDebt)) }
   ])}<td class="actions-cell"></td></tr>` : "";
   return `    ${toolbarHTML("sales", "Thêm đơn bán", "Tìm khách, loại rau, ngày…")}
-    ${tableHTML([{ label: "Ngày" }, { label: "Khách sỉ" }, { label: "Loại rau củ" }, { label: "Kg đặt", num: true }, { label: "Kg cân thực", num: true }, { label: "Giá/kg", num: true }, { label: "Bao bì (−) / VC (+)", num: true }, { label: "Tổng phải thu", num: true }, { label: "Đã thu", num: true }, { label: "Còn nợ", num: true }], body, total)}`;
+    ${tableHTML([{ label: "Ngày" }, { label: "Khách sỉ" }, { label: "Loại rau củ" }, { label: "Kg đặt", num: true }, { label: "Kg cân thực", num: true }, { label: "Giá/kg", num: true }, { label: "Bao bì (vựa chịu)", num: true }, { label: "VC thu khách", num: true }, { label: "Tổng phải thu", num: true }, { label: "Đã thu", num: true }, { label: "Còn nợ", num: true }], body, total)}`;
 }
 
 /* Giao hàng hôm nay */
@@ -3071,10 +3077,10 @@ function viewGuide() {
       <h3>2. Quy trình một ngày</h3>
       <ol class="guide-steps">
         ${step(1, "Buổi sáng — Nhập hàng.", "Hàng về bao nhiêu kg, giá vốn bao nhiêu, đã trả nhà cung cấp bao nhiêu thì ghi vào.")}
-        ${step(2, "Trong ngày — Bán sỉ.", "Mỗi đơn giao cho khách ghi một dòng: kg đặt, kg cân thực, giá bán, phí bao bì vựa chịu trừ vào đơn, vận chuyển thu khách, đã thu.")}
+        ${step(2, "Trong ngày — Bán sỉ.", "Mỗi đơn giao cho khách ghi một dòng: kg đặt, kg cân thực, giá bán, phí bao bì vựa chịu (tính vào lãi lỗ, không trừ tiền khách), vận chuyển thu khách, đã thu.")}
         ${step(3, "Trước giờ giao — Giao hàng hôm nay.", "Mở mục này để soạn hàng theo loại, tránh sót đơn.")}
         ${step(4, "Khách trả tiền.", "Sửa đơn bán, cập nhật số tiền đã thu để công nợ giảm đúng.")}
-        ${step(5, "Cuối ngày — Tồn & hao hụt, Lãi lỗ.", "Ghi hàng hỏng/héo, nhập chi phí ngày (vận chuyển vựa chịu, nhân viên thuê theo ngày, bốc xếp và phí chợ; bao bì đã trừ trên đơn bán) rồi xem lãi thật.")}
+        ${step(5, "Cuối ngày — Tồn & hao hụt, Lãi lỗ.", "Ghi hàng hỏng/héo, nhập chi phí ngày (vận chuyển vựa chịu, nhân viên thuê theo ngày, bốc xếp và phí chợ; bao bì trên đơn bán tự cộng vào) rồi xem lãi thật.")}
       </ol>
     </section>
 
@@ -3089,7 +3095,7 @@ function viewGuide() {
           ["delivery", "Giao hàng hôm nay", "Chọn ngày giao để xem tổng hàng cần soạn theo từng loại rau.", "Bên dưới là danh sách từng đơn giao trong ngày."],
           ["debt", "Công nợ khách", "Xem mỗi khách còn nợ bao nhiêu và số ngày được nợ.", "Sắp đến hạn (còn 3 ngày), đến hạn hôm nay, quá hạn sẽ hiện cảnh báo rõ để nhắc bên mua thanh toán."],
           ["stock", "Tồn & hao hụt", "Tồn ước tính = tổng nhập - tổng bán - kg hỏng/héo.", "Bấm “Ghi hao hụt” khi có hàng hỏng, héo để số tồn đúng hơn."],
-          ["profit", "Lãi lỗ theo ngày", "Cuối ngày bấm “Thêm chi phí ngày”: vận chuyển vựa chịu, số nhân viên thuê theo ngày + tiền công, bốc xếp và phí chợ. Bao bì đã trừ trên từng đơn bán.", "Lãi ngày = doanh thu - tiền nhập hàng - chi phí ngày."],
+          ["profit", "Lãi lỗ theo ngày", "Cuối ngày bấm “Thêm chi phí ngày”: vận chuyển vựa chịu, số nhân viên thuê theo ngày + tiền công, bốc xếp và phí chợ. Bao bì ghi trên đơn bán tự cộng vào cột Bao bì.", "Lãi ngày = doanh thu - tiền nhập hàng - chi phí ngày."],
           ["catalog", "Danh mục & Giá", "Danh sách loại rau củ và bảng giá: giá nhập tham khảo, giá bán tuần này, giá khách VIP.", "Thêm loại rau mới ở đây để lần sau chọn nhanh khi nhập và bán."]
         ].map(([key, label, line1, line2]) => `
         <div class="guide-section-card">
@@ -3124,7 +3130,7 @@ function viewGuide() {
         <li><span class="warn-icon">⚠</span><span>Xoá là xoá hẳn, không khôi phục được. Kiểm tra kỹ trước khi xác nhận xoá.</span></li>
         <li><span class="warn-icon">⚠</span><span>Trước khi giao thêm cho khách đang nợ nhiều, xem trạng thái ở Công nợ khách (sắp đến hạn, quá hạn).</span></li>
         <li><span class="warn-icon">⚠</span><span>Tiền bán tính theo kg cân thực. Cân xong mới ghi đơn là chuẩn nhất.</span></li>
-        <li><span class="warn-icon">⚠</span><span>Phí bao bì vựa chịu đã trừ trực tiếp trên từng đơn bán, đừng ghi lại vào chi phí ngày kẻo trừ hai lần. Vận chuyển thu của khách cộng vào tổng phải thu; vận chuyển vựa chịu ghi ở chi phí ngày.</span></li>
+        <li><span class="warn-icon">⚠</span><span>Phí bao bì vựa chịu ghi trên từng đơn bán sẽ tự cộng vào Lãi lỗ theo ngày, không trừ vào tiền khách trả; đừng ghi lại vào chi phí ngày kẻo tính hai lần. Vận chuyển thu của khách cộng vào tổng phải thu; vận chuyển vựa chịu ghi ở chi phí ngày.</span></li>
       </ul>
     </section>
 
@@ -3262,7 +3268,7 @@ const SECTION_INFO = {
       </ol>
       <h3>Lưu ý</h3>
       <ul>
-        <li><b>Phí bao bì do vựa chịu, trừ trực tiếp trên đơn bán</b>: tổng phải thu = tiền hàng + vận chuyển thu khách − phí bao bì. Đừng ghi lại bao bì vào chi phí ngày kẻo trừ hai lần.</li>
+        <li><b>Phí bao bì do vựa chịu</b>: khách trả đủ tiền hàng + vận chuyển thu khách, bao bì không trừ vào hoá đơn khách mà tự cộng vào chi phí ở Lãi lỗ theo ngày. Ví dụ bán 900.000đ, nhập 630.000đ, bao bì 20.000đ thì lãi thực 250.000đ. Đừng ghi lại bao bì vào chi phí ngày kẻo tính hai lần.</li>
         <li>Món lẻ chỉ biết tổng tiền thì chọn <b>Hoá đơn tổng</b> khi thêm đơn: không tính tồn kho, vẫn tính doanh thu, lãi lỗ và công nợ.</li>
       </ul>`
   },
@@ -3302,7 +3308,7 @@ const SECTION_INFO = {
       <p>Tính lãi từng ngày: <b>doanh thu bán sỉ − tiền nhập hàng − bao bì, vận chuyển, nhân viên thuê theo ngày, bốc xếp và phí chợ</b>.</p>
       <h3>Cách sử dụng</h3>
       <ol>
-        <li>Mỗi ngày bấm <b>Nhập chi phí ngày</b> và ghi vận chuyển vựa chịu, số nhân viên thuê, tiền công và phí chợ. Bao bì đã trừ trên từng đơn bán, không ghi lại ở đây.</li>
+        <li>Mỗi ngày bấm <b>Nhập chi phí ngày</b> và ghi vận chuyển vựa chịu, số nhân viên thuê, tiền công và phí chợ. Bao bì đã ghi trên từng đơn bán tự cộng vào cột Bao bì; chỉ ghi thêm bao bì chưa ghi trên đơn ở ô “Bao bì khác”.</li>
         <li>Doanh thu và tiền nhập web tự lấy từ đơn bán và đơn nhập trong ngày.</li>
       </ol>
       <h3>Lưu ý</h3>
