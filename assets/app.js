@@ -3002,6 +3002,369 @@ function viewPurchases() {
     ${tableHTML([{ label: "Ngày" }, { label: "Loại rau củ" }, { label: "Nhà cung cấp" }, { label: "Kg nhận / đặt", num: true }, { label: "Giá vốn/kg", num: true }, { label: "Thành tiền / đã trả", num: true }, { label: "Còn nợ NCC", num: true }], body, total)}`;
 }
 
+/* ---------- Mục 5: Đọc đơn từ tin nhắn Zalo (dán chữ / ảnh chụp) ----------
+   Khách chỉ có Zalo thường nên không đọc tự động từ Zalo cá nhân.
+   Cách dùng: sao chép tin nhắn khách gửi, dán vào đây, web tách từng món,
+   đối chiếu Danh mục & Giá + bảng báo giá đang áp dụng của khách,
+   người dùng kiểm tra đơn nháp rồi mới bấm Lưu đơn. */
+// [msg-parser-start]
+const MSG_UNIT_WORDS = ["kg", "ki", "ky", "g", "gam", "gram", "lang", "yen", "ta", "goi", "thung", "bo", "cay", "trai", "qua", "hop", "tui", "bao", "cu", "bap", "la"];
+const MSG_ALIASES = {
+  "bap cai": "bap su", "cai bap": "bap su", "ba ro": "ba ro lot sach",
+  "ca rot": "ca rot da lat", "hanh la": "hanh la", "rau cai": "cai",
+  "bap non": "bap baby", "bap bao": "bap bao", "ot": "ot chuong"
+};
+function msgNorm(s) { return normGroupKey(String(s ?? "").replace(/[.,;:!?]+$/g, "")); }
+function msgQtyValue(raw) {
+  const s = String(raw).trim();
+  if (s.includes("/")) { const [a, b] = s.split("/").map((x) => num(x)); return b ? a / b : 0; }
+  return num(s.replace(",", "."));
+}
+function parseOrderSegment(seg) {
+  let s = " " + String(seg || "").normalize("NFC").trim() + " ";
+  if (!s.trim()) return null;
+  let note = "";
+  s = s.replace(/\(([^)]*)\)/g, (_, n) => { note = (note ? note + "; " : "") + n.trim(); return " "; });
+  let priceHint = 0;
+  s = s.replace(/gi[aá]\s*(\d+(?:[.,]\d+)?)\s*(k|ngh[iì]n|000)?/i, (_, n, k) => {
+    priceHint = msgQtyValue(n) * (k ? 1000 : 1); return " ";
+  });
+  /* Bỏ lời chào / từ đặt hàng ở đầu đoạn */
+  s = s.replace(/^\s*(anh|chi|chị|em|co|cô|chu|chú|oi|ơi|cho|lay|lấy|dat|đặt|mua|giao|ship|them|thêm|voi|với|va|và|nhe|nhé|a|ạ|oi|ơi)[\s,]+/gi, " ");
+  const qtyRe = /(\d+(?:[.,]\d+)?(?:\s*\/\s*\d+)?)\s*(kg|ki|ký|ky|g|gam|gram|lạng|lang|yến|yen|tạ|ta|gói|goi|thùng|thung|bó|bo|cây|cay|trái|trai|quả|qua|hộp|hop|túi|tui|bao|củ|cu|bắp|bap|lá|la)?(?=\s|$|,)/gi;
+  let best = null, m;
+  while ((m = qtyRe.exec(s)) !== null) {
+    const unitRaw = msgNorm(m[2] || "");
+    const atStart = s.slice(0, m.index).trim().length === 0;
+    const atEnd = s.slice(m.index + m[0].length).trim().length === 0;
+    const score = (unitRaw ? 3 : 0) + (atStart || atEnd ? 2 : 0);
+    if (!best || score > best.score) best = { qty: msgQtyValue(m[1]), unitRaw, index: m.index, len: m[0].length, score };
+  }
+  let qty = 1, unit = "kg", qtyMissing = false;
+  if (best && best.qty > 0) {
+    qty = best.qty;
+    const u = best.unitRaw;
+    if (["g", "gam", "gram"].includes(u)) { qty = qty / 1000; unit = "kg"; }
+    else if (u === "lang") { qty = qty / 10; unit = "kg"; }
+    else if (u === "yen") { qty = qty * 10; unit = "kg"; }
+    else if (u === "ta") { qty = qty * 100; unit = "kg"; }
+    else if (["kg", "ki", "ky", ""].includes(u)) unit = "kg";
+    else unit = { goi: "gói", thung: "thùng", bo: "bó", cay: "cây", trai: "trái", qua: "quả", hop: "hộp", tui: "túi", bao: "bao", cu: "củ", bap: "bắp", la: "lá" }[u] || u;
+    s = s.slice(0, best.index) + " " + s.slice(best.index + best.len);
+  } else qtyMissing = true;
+  let name = s.replace(/^[\s\-–—•*+x×:;,.]+|[\s\-–—•*+x×:;,.]+$/g, "").replace(/\s+/g, " ").trim();
+  name = name.replace(/^(cho|lay|lấy|dat|đặt|mua|giao|them|thêm)\s+/i, "").trim();
+  if (!name || /^(ok|oke|da|dạ|vang|vâng|cam on|cảm ơn|thanks?)$/i.test(msgNorm(name))) return null;
+  /* Dòng chào hỏi / mở đầu không có số lượng thì bỏ, không thành một món */
+  if (qtyMissing && /^(anh|chi|em|co|chu|oi|cho|dat|mua|giao|lay|them|voi|va|nhe|a)(\s+(anh|chi|em|co|chu|oi|cho|dat|mua|giao|lay|them|voi|va|nhe|a))*$/.test(msgNorm(name))) return null;
+  return { raw: String(seg).trim(), name, qty: Math.round(qty * 1000) / 1000, unit, note, priceHint, qtyMissing };
+}
+function parseOrderMessage(text) {
+  const cleaned = String(text || "").replace(/\r/g, "\n")
+    .replace(/^\s*(đơn hàng|don hang|đặt hàng|dat hang|order)\s*[:\-]?\s*$/gim, "")
+    .replace(/^\s*\d+\s*[.)]\s*/gm, "");
+  const protectedText = cleaned.replace(/(\d),(\d)/g, "$1.$2"); /* 5,5kg là số thập phân, không phải dấu ngăn món */
+  const parts = protectedText.split(/\n|;|•|\s\+\s|,(?=\s*\d|\s*[a-zA-ZÀ-ỹ])|\s+và\s+|\s+va\s+/i);
+  const rows = [];
+  for (const part of parts) {
+    const row = parseOrderSegment(part);
+    if (row) rows.push(row);
+  }
+  return rows;
+}
+function msgMatchScore(query, candidate) {
+  const q = msgNorm(query), c = msgNorm(candidate);
+  if (!q || !c) return 0;
+  if (q === c) return 1;
+  if (MSG_ALIASES[q] && msgNorm(MSG_ALIASES[q]) === c) return 0.97;
+  const qt = q.split(" "), ct = c.split(" ");
+  if (ct.slice(0, qt.length).join(" ") === q) return 0.93;
+  if (qt.slice(0, ct.length).join(" ") === c) return 0.9;
+  const hit = qt.filter((t) => ct.includes(t)).length;
+  const overlap = hit / Math.max(qt.length, ct.length);
+  const contain = c.includes(q) || q.includes(c) ? 0.85 : 0;
+  return Math.max(overlap, contain);
+}
+function orderCandidates(customer) {
+  const map = new Map();
+  for (const c of DB.catalog || []) {
+    map.set(msgNorm(c.name), { name: c.name, unit: c.unit || "kg", price: num(c.price), source: "Danh mục & Giá" });
+  }
+  const today = todayISO();
+  const books = allQuoteBooks().filter((b) => normName(b.customer) === normName(customer) &&
+    quoteBookStatus(b).key === "active" && (!b.from || b.from <= today) && (!b.to || b.to >= today));
+  for (const book of books) {
+    for (const item of quoteItemsOf(book)) {
+      if (num(item.price) > 0) map.set(msgNorm(item.name),
+        { name: item.name, unit: item.unit || "kg", price: num(item.price), source: "bảng báo giá của khách" });
+    }
+  }
+  return [...map.values()];
+}
+function matchOrderRow(row, customer) {
+  const scored = orderCandidates(customer)
+    .map((c) => ({ ...c, score: msgMatchScore(row.name, c.name) }))
+    .filter((c) => c.score >= 0.45)
+    .sort((a, b) => b.score - a.score);
+  const top = scored[0], second = scored[1];
+  const clear = top && top.score >= 0.85 && (!second || top.score - second.score >= 0.08 || top.score >= 0.97);
+  const price = row.priceHint || (top ? top.price : 0);
+  return {
+    ...row,
+    product: clear ? top.name : row.name,
+    price,
+    priceSource: row.priceHint ? "giá trong tin nhắn" : (top ? top.source : ""),
+    status: clear ? "ok" : "check",
+    suggestions: scored.slice(0, 3).map((c) => c.name),
+    confirmedNew: false
+  };
+}
+// [msg-parser-end]
+
+let msgOrderState = null;
+function ensureMsgOrderModal() {
+  let wrap = $("#msgOrderWrap");
+  if (wrap) return wrap;
+  wrap = document.createElement("div");
+  wrap.className = "modal-wrap";
+  wrap.id = "msgOrderWrap";
+  wrap.hidden = true;
+  wrap.innerHTML = `
+    <div class="modal msg-order-modal" role="dialog" aria-modal="true" aria-labelledby="msgOrderTitle">
+      <div class="modal-head"><h2 id="msgOrderTitle">Dán tin nhắn đặt hàng</h2>
+        <button type="button" class="icon-btn" id="msgOrderClose" aria-label="Đóng">✕</button></div>
+      <div id="msgOrderBody"></div>
+    </div>`;
+  document.body.appendChild(wrap);
+  wrap.addEventListener("click", (e) => { if (e.target === wrap) closeMsgOrder(); });
+  $("#msgOrderClose").addEventListener("click", closeMsgOrder);
+  return wrap;
+}
+function closeMsgOrder() {
+  const wrap = $("#msgOrderWrap");
+  if (wrap) wrap.hidden = true;
+  msgOrderState = null;
+}
+function openMsgOrder() {
+  const last = localStorage.getItem("vua-si-last-customer") || "";
+  msgOrderState = { step: 1, customer: last, text: "", rows: [], date: todayISO(), creditDays: "", note: "" };
+  ensureMsgOrderModal().hidden = false;
+  renderMsgOrder();
+}
+function renderMsgOrder() {
+  const st = msgOrderState;
+  if (!st) return;
+  const body = $("#msgOrderBody");
+  if (st.step === 1) {
+    body.innerHTML = `
+      <p class="msg-order-intro">Sao chép tin nhắn khách gửi trên Zalo rồi dán vào ô dưới. Web tự tách từng món và lấy giá, bác kiểm tra lại rồi mới lưu.</p>
+      <div class="form-grid">
+        <div class="field full"><label for="msgCustomer">Khách sỉ đặt hàng</label>
+          ${comboboxHTML("msgCustomer", st.customer, customerOptions(), { placeholder: "Chọn hoặc gõ tên khách", label: "Khách sỉ" })}</div>
+        <div class="field full"><label for="msgText">Tin nhắn của khách</label>
+          <textarea id="msgText" rows="7" placeholder="Ví dụ: 10kg bắp sú, 5 kg cà rốt, cải xanh 20kg, 2 thùng bắp baby, ba rô 3kg">${esc(st.text)}</textarea>
+          <span class="field-hint">Mỗi món một dòng hoặc cách nhau bằng dấu phẩy đều được. Không dấu, viết tắt vẫn đọc được.</span></div>
+      </div>
+      <div class="msg-order-tools">
+        <label class="btn ghost small msg-photo-btn">Tải ảnh chụp tin nhắn
+          <input type="file" id="msgPhoto" accept="image/*" hidden></label>
+        <span id="msgOcrStatus" class="field-hint" role="status"></span>
+      </div>
+      <p class="form-error" id="msgOrderError" role="alert"></p>
+      <div class="modal-actions">
+        <button type="button" class="btn ghost" id="msgCancel">Huỷ</button>
+        <button type="button" class="btn primary" id="msgRead">Đọc đơn</button>
+      </div>`;
+    body.querySelectorAll(".combobox").forEach((box) => bindCombobox(box));
+    $("#msgCancel").addEventListener("click", closeMsgOrder);
+    $("#msgRead").addEventListener("click", () => {
+      st.customer = $("#msgCustomer").value.trim();
+      st.text = $("#msgText").value;
+      if (!st.customer) { $("#msgOrderError").textContent = "Vui lòng chọn khách sỉ đặt hàng."; $("#msgCustomer").focus(); return; }
+      const parsed = parseOrderMessage(st.text);
+      if (!parsed.length) { $("#msgOrderError").textContent = "Chưa đọc được món nào. Hãy dán tin nhắn có tên rau và số lượng, ví dụ: cải xanh 20kg."; $("#msgText").focus(); return; }
+      localStorage.setItem("vua-si-last-customer", st.customer);
+      st.rows = parsed.map((r) => matchOrderRow(r, st.customer));
+      st.step = 2;
+      renderMsgOrder();
+    });
+    $("#msgPhoto").addEventListener("change", async (ev) => {
+      const file = ev.target.files && ev.target.files[0];
+      if (!file) return;
+      const status = $("#msgOcrStatus");
+      try {
+        status.textContent = "Đang đọc chữ trong ảnh, chờ một chút…";
+        const text = await ocrOrderImage(file, (pct) => { status.textContent = `Đang đọc chữ trong ảnh… ${pct}%`; });
+        if (!text.trim()) throw new Error("Không đọc được chữ trong ảnh này.");
+        const ta = $("#msgText");
+        ta.value = (ta.value.trim() ? ta.value.trim() + "\n" : "") + text.trim();
+        status.textContent = "Đã đọc xong, kiểm tra lại chữ rồi bấm Đọc đơn.";
+      } catch (e) {
+        status.textContent = "Chưa đọc được ảnh (" + e.message + "). Bác sao chép chữ trong tin nhắn dán vào ô trên giúp cháu nhé.";
+      }
+      ev.target.value = "";
+    });
+    const ta = $("#msgText");
+    if (st.customer) ta.focus(); else $("#msgCustomer").focus();
+    return;
+  }
+  const total = sum(st.rows, (r) => num(r.qty) * num(r.price));
+  const needCheck = st.rows.filter((r) => r.status === "check" && !r.confirmedNew).length;
+  body.innerHTML = `
+    <p class="msg-order-intro">Đơn của <b>${esc(st.customer)}</b> — kiểm tra từng món, sửa số lượng hoặc giá nếu chưa đúng, rồi bấm <b>Lưu đơn</b>.</p>
+    ${needCheck ? `<p class="msg-order-warn">⚠ Có ${needCheck} món chưa chắc đúng tên, dòng màu vàng. Bấm tên đúng gợi ý bên dưới dòng đó, hoặc bấm “Mặt hàng mới” nếu là món chưa có.</p>` : ""}
+    <div class="msg-draft-head">
+      <div class="field"><label for="msgDate">Ngày giao</label>${dateInputHTML("msgDate", st.date)}</div>
+      <div class="field"><label for="msgCredit">Số ngày được nợ (đơn này)</label>
+        <input id="msgCredit" type="number" min="0" step="1" value="${esc(st.creditDays)}" placeholder="Để trống = hạn chung">
+        <span class="field-hint">Để trống thì theo hạn chung của khách</span></div>
+    </div>
+    <div class="msg-draft-list">
+      ${st.rows.map((r, i) => `
+      <div class="msg-draft-row${r.status === "check" && !r.confirmedNew ? " need-check" : ""}" data-row="${i}">
+        <div class="msg-draft-main">
+          <span class="combobox msg-product-box"><input type="text" class="msg-product" data-i="${i}" value="${esc(r.product)}" autocomplete="off" aria-label="Tên mặt hàng">
+            <button type="button" class="combobox-btn" aria-label="Hiện danh sách mặt hàng">▾</button>
+            <span class="combobox-menu" hidden>${productOptions().map((o) => `<button type="button" class="combobox-option" data-combobox-value="${esc(o)}">${esc(o)}</button>`).join("")}</span></span>
+          <button type="button" class="btn small del msg-del" data-i="${i}" aria-label="Xoá dòng này">Xoá</button>
+        </div>
+        <div class="msg-draft-nums">
+          <label>Số lượng<input type="number" class="msg-qty" data-i="${i}" min="0" step="0.1" value="${esc(r.qty)}"></label>
+          <label>Đơn vị<input type="text" class="msg-unit" data-i="${i}" value="${esc(r.unit)}"></label>
+          <label>Giá (đ)<input type="number" class="msg-price" data-i="${i}" min="0" step="500" value="${esc(r.price)}"></label>
+          <div class="msg-line-total"><span>Thành tiền</span><b>${money(num(r.qty) * num(r.price))}</b></div>
+        </div>
+        ${r.note ? `<div class="cell-note">Ghi chú trong tin: ${esc(r.note)}</div>` : ""}
+        ${r.qtyMissing ? `<div class="cell-note msg-warn-text">Tin nhắn chưa rõ số lượng, đang để 1 — kiểm tra lại.</div>` : ""}
+        ${r.priceSource ? `<div class="cell-note">Giá lấy từ ${esc(r.priceSource)}</div>` : ""}
+        ${r.status === "check" && !r.confirmedNew ? `<div class="msg-suggest">
+          <span>Có phải món này không?</span>
+          ${r.suggestions.map((s) => `<button type="button" class="btn small ghost msg-pick" data-i="${i}" data-name="${esc(s)}">${esc(s)}</button>`).join("")}
+          <button type="button" class="btn small ghost msg-new" data-i="${i}">Mặt hàng mới: ${esc(r.name)}</button>
+        </div>` : ""}
+        ${r.confirmedNew ? `<div class="cell-note">Mặt hàng mới, sẽ thêm vào Danh mục &amp; Giá khi lưu.</div>` : ""}
+      </div>`).join("")}
+    </div>
+    <button type="button" class="btn ghost small" id="msgAddRow">+ Thêm món</button>
+    <div class="msg-draft-total">Tổng tiền đơn: <b>${money(total)}</b> · ${st.rows.length} món</div>
+    <p class="form-error" id="msgOrderError" role="alert"></p>
+    <div class="modal-actions">
+      <button type="button" class="btn ghost" id="msgBack">Quay lại sửa tin nhắn</button>
+      <button type="button" class="btn primary" id="msgSave">Lưu đơn</button>
+    </div>`;
+  bindDateInput($("#msgDate"), (iso) => { st.date = iso; });
+  body.querySelectorAll(".combobox").forEach((box) => bindCombobox(box, () => {
+    const input = box.querySelector(".msg-product");
+    if (input) applyMsgProduct(Number(input.dataset.i), input.value);
+  }));
+  const syncNums = () => {
+    body.querySelectorAll(".msg-qty").forEach((el) => { st.rows[Number(el.dataset.i)].qty = num(el.value); });
+    body.querySelectorAll(".msg-unit").forEach((el) => { st.rows[Number(el.dataset.i)].unit = el.value.trim() || "kg"; });
+    body.querySelectorAll(".msg-price").forEach((el) => { st.rows[Number(el.dataset.i)].price = num(el.value); });
+    st.creditDays = $("#msgCredit").value.trim();
+    const iso = parseDMY($("#msgDate").value);
+    if (iso) st.date = iso;
+  };
+  body.querySelectorAll(".msg-qty,.msg-price").forEach((el) => el.addEventListener("input", () => { syncNums(); renderMsgOrderTotals(); }));
+  body.querySelectorAll(".msg-del").forEach((b) => b.addEventListener("click", () => {
+    syncNums(); st.rows.splice(Number(b.dataset.i), 1); renderMsgOrder();
+  }));
+  body.querySelectorAll(".msg-pick").forEach((b) => b.addEventListener("click", () => {
+    syncNums(); applyMsgProduct(Number(b.dataset.i), b.dataset.name); renderMsgOrder();
+  }));
+  body.querySelectorAll(".msg-new").forEach((b) => b.addEventListener("click", () => {
+    syncNums();
+    const r = st.rows[Number(b.dataset.i)];
+    r.product = r.name; r.confirmedNew = true; r.status = "ok";
+    renderMsgOrder();
+  }));
+  $("#msgAddRow").addEventListener("click", () => {
+    syncNums();
+    st.rows.push({ raw: "", name: "", product: "", qty: 1, unit: "kg", price: 0, note: "", priceSource: "", status: "check", suggestions: [], confirmedNew: false, qtyMissing: false });
+    renderMsgOrder();
+  });
+  $("#msgBack").addEventListener("click", () => { syncNums(); st.step = 1; renderMsgOrder(); });
+  $("#msgSave").addEventListener("click", () => { syncNums(); saveMsgOrder(); });
+}
+function renderMsgOrderTotals() {
+  const st = msgOrderState;
+  if (!st) return;
+  document.querySelectorAll(".msg-draft-row").forEach((rowEl, i) => {
+    const r = st.rows[i];
+    const el = rowEl.querySelector(".msg-line-total b");
+    if (el && r) el.textContent = money(num(r.qty) * num(r.price));
+  });
+  const totalEl = document.querySelector(".msg-draft-total");
+  if (totalEl) totalEl.innerHTML = `Tổng tiền đơn: <b>${money(sum(st.rows, (r) => num(r.qty) * num(r.price)))}</b> · ${st.rows.length} món`;
+}
+function applyMsgProduct(i, name) {
+  const st = msgOrderState;
+  const r = st && st.rows[i];
+  if (!r || !name.trim()) return;
+  r.product = name.trim();
+  r.status = "ok";
+  r.confirmedNew = false;
+  const found = suggestedSalePrice(st.customer, r.product);
+  if (found) { r.price = found.price; r.priceSource = found.source; }
+  renderMsgOrder();
+}
+function saveMsgOrder() {
+  const st = msgOrderState;
+  if (!st) return;
+  const err = $("#msgOrderError");
+  const rows = st.rows.filter((r) => String(r.product || "").trim());
+  if (!rows.length) { err.textContent = "Đơn chưa có món nào để lưu."; return; }
+  const unchecked = rows.filter((r) => r.status === "check" && !r.confirmedNew);
+  if (unchecked.length) { err.textContent = "Còn món màu vàng chưa chọn tên đúng. Bấm tên gợi ý hoặc “Mặt hàng mới” ở từng dòng đó trước khi lưu."; return; }
+  const bad = rows.find((r) => !(num(r.qty) > 0));
+  if (bad) { err.textContent = `Món “${bad.product}” chưa có số lượng lớn hơn 0.`; return; }
+  const ops = [];
+  const existingNames = new Set((DB.catalog || []).map((c) => msgNorm(c.name)));
+  const newItems = [];
+  for (const r of rows) {
+    if (!existingNames.has(msgNorm(r.product))) {
+      existingNames.add(msgNorm(r.product));
+      newItems.push({ id: uid(), name: r.product, unit: String(r.unit || "kg").toLowerCase(), importPrice: 0, price: num(r.price), note: "" });
+    }
+  }
+  if (newItems.length) ops.push({ type: "bulkAdd", collection: "catalog", records: newItems });
+  const records = rows.map((r) => ({
+    id: uid(), date: st.date || todayISO(), customer: st.customer, product: r.product,
+    kgOrder: num(r.qty), kgReal: num(r.qty), price: num(r.price),
+    packFee: 0, shipFee: 0, paid: 0,
+    creditDays: st.creditDays === "" ? "" : Math.max(0, Math.round(num(st.creditDays))),
+    note: [r.unit && msgNorm(r.unit) !== "kg" ? `${r.qty} ${r.unit}` : "", r.note || "", "Đơn từ tin nhắn"].filter(Boolean).join(" · ")
+  }));
+  ops.push({ type: "bulkAdd", collection: "sales", records });
+  const total = sum(records, saleTotal);
+  closeMsgOrder();
+  saveBulk(ops, `Đã lưu đơn ${records.length} món cho ${st.customer}, tổng ${money(total)}.`);
+}
+/* Đọc chữ trong ảnh chụp tin nhắn ngay trong trình duyệt (thư viện miễn phí,
+   tải khi cần như bộ đọc Excel). Ảnh mờ/chữ nhỏ có thể đọc sai nên chữ
+   đọc được luôn đưa vào ô dán để người dùng kiểm tra trước khi đọc đơn. */
+let tesseractPromise = null;
+function loadTesseract() {
+  if (window.Tesseract) return Promise.resolve(window.Tesseract);
+  if (!tesseractPromise) {
+    tesseractPromise = new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = "https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js";
+      script.onload = () => window.Tesseract ? resolve(window.Tesseract) : reject(new Error("không tải được bộ đọc ảnh"));
+      script.onerror = () => { tesseractPromise = null; reject(new Error("kiểm tra kết nối mạng")); };
+      document.head.appendChild(script);
+    });
+  }
+  return tesseractPromise;
+}
+async function ocrOrderImage(file, onProgress) {
+  const Tesseract = await loadTesseract();
+  const result = await Tesseract.recognize(file, "vie+eng", {
+    logger: (m) => { if (m.status === "recognizing text" && onProgress) onProgress(Math.round(m.progress * 100)); }
+  });
+  return (result && result.data && result.data.text) || "";
+}
+
 /* Bán sỉ */
 function viewSales() {
   const rows = DB.sales.filter(matchSearch).sort((a, b) => b.date.localeCompare(a.date));
@@ -3026,7 +3389,11 @@ function viewSales() {
     { label: "Tổng phải thu", num: true, html: `${money(sum(rows, saleTotal))}<div class="cell-note">đã thu ${money(sum(rows, (s) => num(s.paid)))}</div>` },
     { label: "Còn nợ", num: true, html: money(sum(rows, saleDebt)) }
   ])}<td class="actions-cell"></td></tr>` : "";
-  return `    ${toolbarHTML("sales", "Thêm đơn bán", "Tìm khách, loại rau, ngày…")}
+  return `    <div class="toolbar">
+      <input type="search" id="searchBox" placeholder="Tìm khách, loại rau, ngày…" value="${esc(searchText)}" aria-label="Tìm kiếm">
+      <button class="btn msg-order-btn" id="msgOrderBtn" type="button">Dán tin nhắn đặt hàng</button>
+      <button class="btn" data-add="sales" style="--accent:${accentOf(section)}">+ Thêm đơn bán</button>
+    </div>
     ${tableHTML([{ label: "Ngày" }, { label: "Khách sỉ" }, { label: "Loại rau củ" }, { label: "Kg cân / đặt", num: true }, { label: "Giá/kg", num: true }, { label: "Bao bì / VC", num: true }, { label: "Tổng / đã thu", num: true }, { label: "Còn nợ", num: true }], body, total)}`;
 }
 
@@ -3495,7 +3862,8 @@ const SECTION_INFO = {
       <p>Ghi đơn bán cho khách sỉ mỗi ngày. Tiền hàng tính theo <b>kg cân thực</b>, không tính theo kg đặt.</p>
       <h3>Cách sử dụng</h3>
       <ol>
-        <li>Bấm <b>Thêm đơn bán</b>, chọn khách và loại rau củ, giá đã chốt trong bảng báo giá sẽ tự gợi ý.</li>
+        <li>Khách nhắn tin đặt hàng qua Zalo: bấm <b>Dán tin nhắn đặt hàng</b>, chọn khách, dán tin nhắn (hoặc tải ảnh chụp tin nhắn), web tự tách từng món và lấy giá theo bảng báo giá của khách. Kiểm tra đơn nháp, sửa nếu cần, rồi bấm <b>Lưu đơn</b>.</li>
+        <li>Nhập tay từng đơn: bấm <b>Thêm đơn bán</b>, chọn khách và loại rau củ, giá đã chốt trong bảng báo giá sẽ tự gợi ý.</li>
         <li>Nhập kg đặt và <b>kg cân thực</b> khi giao, web tự tính tổng phải thu.</li>
         <li>Nhập số tiền đã thu; phần chưa thu thành công nợ của khách.</li>
       </ol>
@@ -3586,6 +3954,8 @@ function render() {
   if (section === "catalog") bindCatalogActions(content);
   bindChartTips(content);
   bindSearch(render);
+  const msgBtn = $("#msgOrderBtn");
+  if (msgBtn) msgBtn.addEventListener("click", openMsgOrder);
   const quickSale = $("#quickSaleBtn");
   if (quickSale) quickSale.addEventListener("click", () => { go("sales"); openForm("sales", null); });
   const dateInput = $("#deliveryDate");

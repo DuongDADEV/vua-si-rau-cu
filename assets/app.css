@@ -791,3 +791,37 @@ th,td{padding:11px 14px}
   .table-wrap tr.quote-selected{border-color:#2e7d46;box-shadow:0 0 0 1px rgba(53,199,89,.45),var(--shadow)}
   .table-wrap td{padding-inline:0;margin-inline:0}
 }
+
+/* Mục 5: dán tin nhắn đặt hàng */
+.btn.msg-order-btn{background:linear-gradient(135deg,#0d9488,#14b8a6);border:1px solid #2dd4bf;box-shadow:0 4px 14px rgba(20,184,166,.35)}
+.msg-order-modal{max-width:860px}
+.msg-order-intro{margin:0 0 14px;color:#e8f2e4;line-height:1.55}
+.msg-order-tools{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:12px}
+.msg-photo-btn{cursor:pointer;display:inline-flex;align-items:center}
+.msg-order-warn{background:rgba(255,159,67,.14);border:1px solid rgba(255,159,67,.45);color:#ffd9ae;border-radius:12px;padding:10px 14px;margin:0 0 12px;line-height:1.5}
+.msg-draft-head{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px}
+.msg-draft-list{display:flex;flex-direction:column;gap:10px}
+.msg-draft-row{border:1px solid var(--line);border-radius:16px;padding:14px 16px;background:rgba(255,255,255,.02)}
+.msg-draft-row.need-check{border-color:rgba(255,159,67,.65);background:rgba(255,159,67,.07)}
+.msg-draft-main{display:flex;gap:10px;align-items:center}
+.msg-product-box{flex:1;min-width:0}
+.msg-product-box input{width:100%;padding:10px 42px 10px 12px;border:1px solid var(--line);border-radius:10px;background:#0a1a10;color:var(--ink);font-weight:700}
+.msg-draft-nums{display:grid;grid-template-columns:1fr .7fr 1fr 1fr;gap:10px;margin-top:10px;align-items:end}
+.msg-draft-nums label{display:flex;flex-direction:column;gap:5px;font-size:13px;font-weight:700;color:#cfe3cf}
+.msg-draft-nums input{padding:9px 11px;border:1px solid var(--line);border-radius:10px;background:#0a1a10;color:var(--ink);width:100%}
+.msg-line-total{display:flex;flex-direction:column;gap:5px;text-align:right}
+.msg-line-total span{font-size:13px;font-weight:700;color:#cfe3cf}
+.msg-line-total b{font-size:17px;color:#8fe388}
+.msg-suggest{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px;color:#ffd9ae;font-size:14px}
+.msg-warn-text{color:#ffb066}
+.msg-draft-total{margin:14px 0 4px;font-size:17px;text-align:right}
+.msg-draft-total b{color:#8fe388;font-size:20px}
+#msgAddRow{margin-top:12px}
+@media(max-width:760px){
+  .toolbar .msg-order-btn{flex:1 1 100%;order:-1;padding:13px 16px;font-size:16px}
+  .msg-draft-head{grid-template-columns:1fr}
+  .msg-draft-nums{grid-template-columns:1fr 1fr}
+  .msg-line-total{text-align:left}
+  .msg-order-modal .modal-actions{flex-wrap:wrap}
+  .msg-order-modal .modal-actions .btn{flex:1}
+}
