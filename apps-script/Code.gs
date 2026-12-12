@@ -15,7 +15,11 @@
  * - POST { token, action:"append"|"update"|"delete", collection, record }
  * - POST { token, action:"bulkAppend", groups:[{ collection, records:[...] }] }
  * - POST { token, action:"bulk", operations:[{ action, collection, record|records }] }
- *   Xoá là xoá hẳn hàng trong Sheet, các dòng sau tự dồn lên.
+ * - POST { token, action:"deleteQuoteBook", bookId } (hoặc legacy + customer/from/to)
+ *   Xoá là xoá hẳn hàng trong Sheet, các dòng sau tự dồn lên. Xoá bảng báo giá
+ *   xoá cả bảng lẫn mặt hàng theo khoảng dòng trong một lần xử lý, gọi lại khi
+ *   bảng đã mất vẫn coi như xong. Khi đọc dữ liệu, mặt hàng không thuộc bảng
+ *   nào còn tồn tại (dòng mồ côi do lần xoá lỗi trước đây) tự được dọn.
  */
 
 var TZ = "Asia/Ho_Chi_Minh";
@@ -153,7 +157,15 @@ function doGet(e) {
     checkToken_(e && e.parameter ? e.parameter.token : "");
     var action = e && e.parameter ? e.parameter.action : "";
     if (action !== "list") return json_({ ok: false, error: "Thao tác không hợp lệ" });
-    return json_({ ok: true, data: listAll_() });
+    /* Dọn dòng mồ côi cần khoá để không tranh chấp với lần ghi đang chạy;
+       không lấy được khoá thì chỉ đọc, lần đọc/ghi sau sẽ dọn. */
+    var lock = LockService.getScriptLock();
+    var locked = lock.tryLock(10000);
+    try {
+      return json_({ ok: true, data: listAll_(locked) });
+    } finally {
+      if (locked) lock.releaseLock();
+    }
   } catch (err) {
     return json_({ ok: false, error: String(err && err.message || err) });
   }
@@ -165,7 +177,9 @@ function doPost(e) {
   try {
     var body = JSON.parse(e.postData.contents || "{}");
     checkToken_(body.token);
-    if (body.action === "bulkAppend") {
+    if (body.action === "deleteQuoteBook") {
+      deleteQuoteBook_(body);
+    } else if (body.action === "bulkAppend") {
       var groups = body.groups || [{ collection: body.collection, records: body.records || [] }];
       groups.forEach(function (g) {
         var gcfg = COLLECTIONS[g.collection];
@@ -179,6 +193,7 @@ function doPost(e) {
       (body.operations || []).forEach(function (op) {
         var ocfg = COLLECTIONS[op.collection];
         if (!ocfg) throw new Error("Mục dữ liệu không hợp lệ: " + op.collection);
+        if (op.action === "deleteQuoteBook") { deleteQuoteBook_(op); return; }
         var osheet = getSheetFor_(op.collection);
         if (op.action === "append") {
           appendRecords_(osheet, ocfg, op.collection, [op.record || {}]);
@@ -214,7 +229,7 @@ function doPost(e) {
         throw new Error("Thao tác không hợp lệ: " + body.action);
       }
     }
-    return json_({ ok: true, data: listAll_() });
+    return json_({ ok: true, data: listAll_(true) });
   } catch (err) {
     return json_({ ok: false, error: String(err && err.message || err) });
   } finally {
@@ -222,23 +237,166 @@ function doPost(e) {
   }
 }
 
+/* Khoá nhận diện để tìm lại đúng dòng khi sheetRow đã dịch chuyển vì
+   thao tác xoá trước đó; đọc cả vùng dữ liệu một lần thay vì từng ô. */
+var IDENTITY_KEYS = {
+  catalog: ["name"],
+  quotes: ["customer", "from", "to", "product"],
+  quoteBooks: ["bookId"],
+  quoteItems: ["bookId", "code", "name"],
+  purchases: ["date", "product", "supplier"],
+  sales: ["date", "customer", "product"],
+  customers: ["name"],
+  spoilage: ["product"],
+  dayCosts: ["date"]
+};
+
+function identityOf_(collection, cfg, record) {
+  var keys = IDENTITY_KEYS[collection] || ["name"];
+  return keys.map(function (k) {
+    var col = cfg.columns.filter(function (c) { return c[0] === k; })[0];
+    var v = record ? record[k] : "";
+    if (col && col[2] === "date") v = readCell_(v, "date");
+    return String(v === null || v === undefined ? "" : v).trim();
+  }).join("\u0001");
+}
+
+/* Xoá các dòng theo khoảng liên tục từ dưới lên: bảng 146 mặt hàng nằm
+   liền nhau chỉ cần một lần xoá khoảng, không xoá từng dòng chậm chạp. */
+function deleteRowRanges_(sheet, rows) {
+  var uniq = {};
+  rows.forEach(function (r) { if (r >= 2) uniq[r] = true; });
+  var sorted = Object.keys(uniq).map(Number).sort(function (a, b) { return b - a; });
+  var i = 0;
+  while (i < sorted.length) {
+    var end = sorted[i];
+    var start = end;
+    while (i + 1 < sorted.length && sorted[i + 1] === start - 1) { i++; start = sorted[i]; }
+    sheet.deleteRows(start, end - start + 1);
+    i++;
+  }
+  return sorted.length;
+}
+
 function deleteRecords_(sheet, cfg, collection, records) {
-  var rows = records.map(function (record) {
-    var row = Number(record.sheetRow);
-    if (!row || row < 2 || row > sheet.getLastRow()) throw new Error("Không tìm thấy dòng cần xoá, hãy tải lại trang.");
-    verifyRowIdentity_(sheet, cfg, record, row);
-    return row;
-  }).sort(function (a, b) { return b - a; });
-  rows.forEach(function (row) {
-    if (collection === "spoilage") {
-      /* Tab Tồn & hao hụt mỗi hàng là một loại rau có công thức tồn kho:
-         xoá hao hụt chỉ đưa kg hỏng/héo về 0, không xoá hàng của loại rau. */
-      var dmgCol = columnIndex_(sheet, cfg).damaged;
-      sheet.getRange(row, dmgCol).setValue(0);
-    } else {
-      sheet.deleteRow(row); /* xoá hẳn hàng, các dòng sau dồn lên */
-    }
+  if (!records || !records.length) return;
+  var lastRow = sheet.getLastRow();
+  if (lastRow < 2) return; /* đã xoá hết: coi như xong, không báo lỗi */
+  var colIdx = columnIndex_(sheet, cfg);
+  var width = Math.max(sheet.getLastColumn(), cfg.columns.length);
+  var values = sheet.getRange(2, 1, lastRow - 1, width).getValues();
+  /* Chỉ số dòng theo khoá nhận diện, mỗi dòng chỉ dùng một lần. */
+  var byIdentity = {};
+  values.forEach(function (cells, i) {
+    var rec = {};
+    cfg.columns.forEach(function (col) { rec[col[0]] = readCell_(cells[colIdx[col[0]] - 1], col[2]); });
+    var key = identityOf_(collection, cfg, rec);
+    (byIdentity[key] = byIdentity[key] || []).push(i + 2);
   });
+  var rows = [];
+  records.forEach(function (record) {
+    var wanted = Number(record.sheetRow);
+    var key = identityOf_(collection, cfg, record);
+    var candidates = byIdentity[key] || [];
+    var row = 0;
+    if (wanted >= 2 && candidates.indexOf(wanted) >= 0) {
+      row = wanted;
+      candidates.splice(candidates.indexOf(wanted), 1);
+    } else if (candidates.length) {
+      row = candidates.shift(); /* dòng đã dịch chuyển: xoá dòng khớp nhận diện */
+    }
+    /* Không còn dòng khớp nghĩa là đã bị xoá trước đó: bỏ qua, không lỗi. */
+    if (row) rows.push(row);
+  });
+  if (collection === "spoilage") {
+    var dmgCol = colIdx.damaged;
+    rows.forEach(function (row) { sheet.getRange(row, dmgCol).setValue(0); });
+  } else {
+    deleteRowRanges_(sheet, rows);
+  }
+}
+
+/* Xoá một bảng báo giá trong MỘT lần xử lý: mặt hàng của bảng trước,
+   rồi chính bảng; xoá theo khoảng dòng. Bảng đã không còn vẫn thành công
+   (idempotent) để xoá nhiều bảng liên tục không báo lỗi xung đột. */
+function deleteQuoteBook_(body) {
+  if (body.legacy) {
+    var qcfg = COLLECTIONS.quotes;
+    var qsheet = getSheetFor_("quotes");
+    var qlast = qsheet.getLastRow();
+    if (qlast < 2) return;
+    var qidx = columnIndex_(qsheet, qcfg);
+    var qwidth = Math.max(qsheet.getLastColumn(), qcfg.columns.length);
+    var qvalues = qsheet.getRange(2, 1, qlast - 1, qwidth).getValues();
+    var qrows = [];
+    qvalues.forEach(function (cells, i) {
+      var customer = String(cells[qidx.customer - 1] || "").trim();
+      var from = readCell_(cells[qidx.from - 1], "date");
+      var to = readCell_(cells[qidx.to - 1], "date");
+      if (customer === String(body.customer || "").trim() &&
+          from === readCell_(body.from, "date") && to === readCell_(body.to, "date")) {
+        qrows.push(i + 2);
+      }
+    });
+    deleteRowRanges_(qsheet, qrows);
+    return;
+  }
+  var bookId = String(body.bookId || "").trim();
+  if (!bookId) return;
+  var icfg = COLLECTIONS.quoteItems;
+  var isheet = getSheetFor_("quoteItems");
+  var ilast = isheet.getLastRow();
+  if (ilast >= 2) {
+    var iidx = columnIndex_(isheet, icfg);
+    var ivalues = isheet.getRange(2, iidx.bookId, ilast - 1, 1).getValues();
+    var irows = [];
+    ivalues.forEach(function (cells, i) {
+      if (String(cells[0] || "").trim() === bookId) irows.push(i + 2);
+    });
+    deleteRowRanges_(isheet, irows);
+  }
+  var bcfg = COLLECTIONS.quoteBooks;
+  var bsheet = getSheetFor_("quoteBooks");
+  var blast = bsheet.getLastRow();
+  if (blast >= 2) {
+    var bidx = columnIndex_(bsheet, bcfg);
+    var bvalues = bsheet.getRange(2, bidx.bookId, blast - 1, 1).getValues();
+    var brows = [];
+    bvalues.forEach(function (cells, i) {
+      if (String(cells[0] || "").trim() === bookId) brows.push(i + 2);
+    });
+    deleteRowRanges_(bsheet, brows);
+  }
+}
+
+/* Dọn mặt hàng mồ côi: dòng chi tiết có dữ liệu nhưng mã bảng không thuộc
+   bảng báo giá nào còn tồn tại. Chỉ chạy khi đang giữ khoá ghi/đọc. */
+function cleanupOrphanQuoteItems_() {
+  var bcfg = COLLECTIONS.quoteBooks;
+  var bsheet = getSheetFor_("quoteBooks");
+  var bookIds = {};
+  var blast = bsheet.getLastRow();
+  if (blast >= 2) {
+    var bidx = columnIndex_(bsheet, bcfg);
+    bsheet.getRange(2, bidx.bookId, blast - 1, 1).getValues().forEach(function (cells) {
+      var id = String(cells[0] || "").trim();
+      if (id) bookIds[id] = true;
+    });
+  }
+  var icfg = COLLECTIONS.quoteItems;
+  var isheet = getSheetFor_("quoteItems");
+  var ilast = isheet.getLastRow();
+  if (ilast < 2) return 0;
+  var iidx = columnIndex_(isheet, icfg);
+  var width = Math.max(isheet.getLastColumn(), icfg.columns.length);
+  var values = isheet.getRange(2, 1, ilast - 1, width).getValues();
+  var rows = [];
+  values.forEach(function (cells, i) {
+    var bookId = String(cells[iidx.bookId - 1] || "").trim();
+    var hasData = cells.some(function (c) { return String(c === null || c === undefined ? "" : c).trim() !== ""; });
+    if (hasData && !bookIds[bookId]) rows.push(i + 2);
+  });
+  return deleteRowRanges_(isheet, rows);
 }
 
 function checkToken_(token) {
@@ -333,7 +491,8 @@ function columnIndex_(sheet, cfg) {
   return map;
 }
 
-function listAll_() {
+function listAll_(cleanupOrphans) {
+  if (cleanupOrphans) cleanupOrphanQuoteItems_();
   var out = {};
   Object.keys(COLLECTIONS).forEach(function (key) {
     out[key] = listCollection_(key);
@@ -453,6 +612,11 @@ function appendRecords_(sheet, cfg, collection, records) {
   });
   /* Ghi cả loạt một lần (bảng giá 146 mặt hàng không gửi/ghi từng dòng).
      appendRow cho dòng đầu để Sheet tự tìm vùng dữ liệu, phần còn lại ghi nối tiếp. */
+  if (collection === "quoteItems" || collection === "quoteBooks" || collection === "catalog") {
+    /* Ghi cả loạt một lần ngay sau dòng dữ liệu cuối. */
+    sheet.getRange(sheet.getLastRow() + 1, 1, rows.length, width).setValues(rows);
+    return;
+  }
   sheet.appendRow(rows[0]);
   if (rows.length > 1) {
     var startRow = sheet.getLastRow() + 1;
@@ -476,21 +640,4 @@ function writeRecord_(sheet, cfg, collection, record, rowNum) {
     existing[colIdx[col[0]] - 1] = writeValue_(r[col[0]], col[2]);
   });
   sheet.getRange(rowNum, 1, 1, width).setValues([existing]);
-}
-
-/* Trước khi xoá, kiểm tra dòng trong Sheet còn đúng là bản ghi web đang giữ,
-   tránh xoá nhầm khi dữ liệu đã bị dồn hàng bởi thao tác khác. */
-function verifyRowIdentity_(sheet, cfg, record, rowNum) {
-  var colIdx = columnIndex_(sheet, cfg);
-  var identityKeys = ["bookId", "customer", "name", "product"];
-  for (var i = 0; i < identityKeys.length; i++) {
-    var key = identityKeys[i];
-    var col = cfg.columns.filter(function (c) { return c[0] === key; })[0];
-    if (!col || !record[key]) continue;
-    var cell = sheet.getRange(rowNum, colIdx[key]).getValue();
-    if (String(cell).trim() !== String(record[key]).trim()) {
-      throw new Error("Dữ liệu đã thay đổi, hãy tải lại trang rồi xoá lại.");
-    }
-    return;
-  }
 }

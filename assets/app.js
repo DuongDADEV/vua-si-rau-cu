@@ -728,6 +728,16 @@ function findRowIndex(rows, op) {
 }
 function applyOp(db, op) {
   if (op.type === "bulk") { for (const sub of op.ops || []) applyOp(db, sub); return; }
+  if (op.type === "deleteQuoteBook") {
+    if (op.legacy) {
+      db.quotes = (db.quotes || []).filter((q) =>
+        !(q.customer === op.customer && q.from === op.from && q.to === op.to));
+    } else {
+      db.quoteItems = (db.quoteItems || []).filter((i) => i.bookId !== op.bookId);
+      db.quoteBooks = (db.quoteBooks || []).filter((b) => b.bookId !== op.bookId);
+    }
+    return;
+  }
   if (op.type === "bulkAdd") {
     const target = db[op.collection] || (db[op.collection] = []);
     for (const record of op.records || []) target.push(deriveRecord(op.collection, record, db));
@@ -759,6 +769,31 @@ function updateSaveIndicator() {
 async function executeOp(op) {
   try {
     let payload;
+    if (op.type === "deleteQuoteBook") {
+      /* Một yêu cầu duy nhất: hệ thống lưu trữ xoá cả bảng lẫn mặt hàng
+         theo khoảng dòng. Bản lưu trữ cũ chưa có thao tác này thì tự
+         quay về cách xoá từng dòng như trước để vẫn xoá được. */
+      payload = { action: "deleteQuoteBook", bookId: op.bookId || "",
+        legacy: !!op.legacy, customer: op.customer || "", from: op.from || "", to: op.to || "" };
+      try {
+        const data = await gasPost(payload);
+        const i = pendingOps.indexOf(op);
+        if (i >= 0) pendingOps.splice(i, 1);
+        serverDB = normalize(data.data);
+        writeCache(serverDB);
+        rebuildOptimistic();
+        renderPreserving();
+        updateSaveIndicator();
+        toast(op.successMsg || "Đã xoá bảng báo giá.");
+        return;
+      } catch (e) {
+        if (!/Thao tác không hợp lệ|Mục dữ liệu không hợp lệ/.test(String(e && e.message || e))) throw e;
+        op = { ...op, type: "bulk", ops: op.fallbackOps || [] };
+        /* rơi xuống luồng bulk bên dưới với cùng hàng chờ */
+        const idx = pendingOps.findIndex((x) => x.type === "deleteQuoteBook" && x.bookId === op.bookId && x.legacy === op.legacy);
+        if (idx >= 0) pendingOps[idx] = op;
+      }
+    }
     if (op.type === "bulk" || op.type === "bulkAdd") {
       const subs = op.type === "bulkAdd" ? [op] : (op.ops || []);
       const operations = [];
@@ -772,7 +807,12 @@ async function executeOp(op) {
         } else {
           const rows = (serverDB && serverDB[sub.collection]) || [];
           const idx = findRowIndex(rows, sub);
-          if (idx < 0) throw new Error("Không tìm thấy thông tin này trên hệ thống, dữ liệu có thể đã thay đổi.");
+          if (idx < 0) {
+            /* Đã bị xoá trước đó thì coi như xong, không báo lỗi đỏ
+               và không làm bảng đã xoá hiện lại. */
+            if (sub.type === "delete") continue;
+            throw new Error("Không tìm thấy thông tin này trên hệ thống, dữ liệu có thể đã thay đổi.");
+          }
           const target = rows[idx];
           operations.push(sub.type === "edit"
             ? { action: "update", collection: sub.collection, record: { ...deriveRecord(sub.collection, sub.record, serverDB), id: target.id, sheetRow: target.sheetRow } }
@@ -786,6 +826,15 @@ async function executeOp(op) {
     } else {
       const rows = (serverDB && serverDB[op.collection]) || [];
       const idx = findRowIndex(rows, op);
+      if (idx < 0 && op.type === "delete") {
+        const i = pendingOps.indexOf(op);
+        if (i >= 0) pendingOps.splice(i, 1);
+        rebuildOptimistic();
+        renderPreserving();
+        updateSaveIndicator();
+        toast("Đã xoá.");
+        return;
+      }
       if (idx < 0) throw new Error("Không tìm thấy thông tin này trên hệ thống, dữ liệu có thể đã thay đổi.");
       const target = rows[idx];
       payload = op.type === "edit"
@@ -2594,7 +2643,18 @@ function confirmDeleteQuoteBook(book) {
       ops.push({ type: "delete", collection: "quoteBooks", record: book, original: { ...book } });
     }
     if (selectedQuoteBookId === book.bookId) selectedQuoteBookId = "";
-    saveBulk(ops, "Đã xoá bảng báo giá.");
+    const delOp = { type: "deleteQuoteBook", legacy: !!book.legacy,
+      bookId: book.bookId || "", customer: book.customer, from: book.from, to: book.to,
+      fallbackOps: ops, successMsg: "Đã xoá bảng báo giá." };
+    if (DEMO) {
+      applyOp(DB, delOp);
+      serverDB = DB;
+      persistDemo();
+      renderPreserving();
+      toast(delOp.successMsg);
+    } else {
+      enqueueOp(delOp);
+    }
   };
 }
 
