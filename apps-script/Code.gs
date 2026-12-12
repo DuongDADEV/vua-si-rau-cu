@@ -15,7 +15,7 @@
  * - POST { token, action:"append"|"update"|"delete", collection, record }
  * - POST { token, action:"bulkAppend", groups:[{ collection, records:[...] }] }
  * - POST { token, action:"bulk", operations:[{ action, collection, record|records }] }
- * - POST { token, action:"deleteQuoteBook", bookId } (hoặc legacy + customer/from/to)
+ * - POST { token, action:"deleteQuoteBook", bookId }
  *   Xoá là xoá hẳn hàng trong Sheet, các dòng sau tự dồn lên. Xoá bảng báo giá
  *   xoá cả bảng lẫn mặt hàng theo khoảng dòng trong một lần xử lý, gọi lại khi
  *   bảng đã mất vẫn coi như xong. Khi đọc dữ liệu, mặt hàng không thuộc bảng
@@ -31,24 +31,8 @@ var COLLECTIONS = {
     columns: [
       ["name", "Loại rau củ", "text"],
       ["unit", "Đơn vị", "text"],
-      ["importPrice", "Giá nhập tham khảo", "num"],
-      ["price", "Giá bán tuần này", "num"],
-      ["vipPrice", "Giá khách VIP", "num"],
-      ["note", "Ghi chú", "text"]
-    ]
-  },
-  quotes: {
-    sheet: "Báo giá tuần",
-    columns: [
-      ["from", "Tuần từ", "date"],
-      ["to", "Tuần đến", "date"],
-      ["customer", "Khách sỉ", "text"],
-      ["product", "Loại rau củ", "text"],
-      ["prevPrice", "Giá tuần trước", "num"],
-      ["price", "Giá tuần này", "num"],
-      ["diff", "Chênh lệch (đ)", "num"],
-      ["diffPct", "Chênh lệch %", "num"],
-      ["trend", "Xu hướng", "text"],
+      ["importPrice", "Giá ĐN", "num"],
+      ["price", "Đơn giá", "num"],
       ["note", "Ghi chú", "text"]
     ]
   },
@@ -78,7 +62,7 @@ var COLLECTIONS = {
       ["unit", "ĐVT", "text"],
       ["price", "Đơn giá", "num"],
       ["note", "Ghi chú", "text"],
-      ["internalPrice", "Giá đề nghị", "numOrBlank"],
+      ["internalPrice", "Giá ĐN", "numOrBlank"],
       ["internalStatus", "Giá chốt", "text"]
     ]
   },
@@ -112,17 +96,15 @@ var COLLECTIONS = {
       ["total", "Tổng phải thu", "num"],
       ["paid", "Đã thu", "num"],
       ["debt", "Còn nợ", "num"],
-      ["warning", "Cảnh báo hạn mức", "text"],
       ["note", "Ghi chú", "text"],
       ["creditDays", "Số ngày được nợ (đơn này)", "numOrBlank"]
     ]
   },
   customers: {
     sheet: "Công nợ khách",
-    partial: true, /* chỉ ghi tên + hạn mức + số ngày được nợ, các cột còn lại là công thức tổng hợp */
+    partial: true, /* chỉ ghi tên + số ngày được nợ, các cột còn lại là tổng hợp xem trên web */
     columns: [
       ["name", "Khách sỉ", "text"],
-      ["limit", "Hạn mức nợ", "num"],
       ["creditDays", "Số ngày được nợ", "numOrBlank"]
     ]
   },
@@ -241,7 +223,6 @@ function doPost(e) {
    thao tác xoá trước đó; đọc cả vùng dữ liệu một lần thay vì từng ô. */
 var IDENTITY_KEYS = {
   catalog: ["name"],
-  quotes: ["customer", "from", "to", "product"],
   quoteBooks: ["bookId"],
   quoteItems: ["bookId", "code", "name"],
   purchases: ["date", "product", "supplier"],
@@ -328,27 +309,6 @@ function deleteRecords_(sheet, cfg, collection, records) {
    rồi chính bảng; xoá theo khoảng dòng. Bảng đã không còn vẫn thành công
    (idempotent) để xoá nhiều bảng liên tục không báo lỗi xung đột. */
 function deleteQuoteBook_(body) {
-  if (body.legacy) {
-    var qcfg = COLLECTIONS.quotes;
-    var qsheet = getSheetFor_("quotes");
-    var qlast = qsheet.getLastRow();
-    if (qlast < 2) return;
-    var qidx = columnIndex_(qsheet, qcfg);
-    var qwidth = Math.max(qsheet.getLastColumn(), qcfg.columns.length);
-    var qvalues = qsheet.getRange(2, 1, qlast - 1, qwidth).getValues();
-    var qrows = [];
-    qvalues.forEach(function (cells, i) {
-      var customer = String(cells[qidx.customer - 1] || "").trim();
-      var from = readCell_(cells[qidx.from - 1], "date");
-      var to = readCell_(cells[qidx.to - 1], "date");
-      if (customer === String(body.customer || "").trim() &&
-          from === readCell_(body.from, "date") && to === readCell_(body.to, "date")) {
-        qrows.push(i + 2);
-      }
-    });
-    deleteRowRanges_(qsheet, qrows);
-    return;
-  }
   var bookId = String(body.bookId || "").trim();
   if (!bookId) return;
   var icfg = COLLECTIONS.quoteItems;
@@ -437,9 +397,9 @@ function getSheetFor_(collection) {
   }
   if (cfg.createIfMissing) {
     if (collection === "quoteItems" && sheet.getLastColumn() > 0) {
-      /* Đổi tên cột cũ tại chỗ để dữ liệu giá cũ thành Giá đề nghị/Giá chốt,
+      /* Đổi tên cột cũ tại chỗ để dữ liệu giá cũ thành Giá ĐN/Giá chốt,
          không thêm cột trùng ở cuối làm mất dữ liệu hiển thị. */
-      var renameMap = { "Giá nội bộ": "Giá đề nghị", "Giá chốt nội bộ": "Giá chốt" };
+      var renameMap = { "Giá nội bộ": "Giá ĐN", "Giá đề nghị": "Giá ĐN", "Giá chốt nội bộ": "Giá chốt" };
       var headRange = sheet.getRange(1, 1, 1, sheet.getLastColumn());
       var headValues = headRange.getValues()[0];
       var renamed = false;
@@ -560,18 +520,13 @@ function num_(v) { var n = Number(v); return isFinite(n) ? n : 0; }
 function enrich_(collection, record) {
   var r = {};
   Object.keys(record).forEach(function (k) { r[k] = record[k]; });
-  if (collection === "quotes") {
-    r.diff = num_(r.price) - num_(r.prevPrice);
-    r.diffPct = num_(r.prevPrice) ? Math.round(r.diff / num_(r.prevPrice) * 1000) / 10 : 0;
-    r.trend = r.diff > 0 ? "Tăng" : r.diff < 0 ? "Giảm" : "Không đổi";
-  } else if (collection === "purchases") {
+  if (collection === "purchases") {
     r.total = num_(r.kgReal) * num_(r.price);
     r.debt = r.total - num_(r.paid);
   } else if (collection === "sales") {
     r.goods = num_(r.kgReal) * num_(r.price);
     r.total = r.goods + num_(r.shipFee); /* bao bì vựa chịu KHÔNG trừ vào tiền khách trả, tính vào lãi lỗ */
     r.debt = r.total - num_(r.paid);
-    if (r.warning === undefined) r.warning = "";
   } else if (collection === "dayCosts") {
     r.staffTotal = num_(r.staffCount) * num_(r.staffWage);
     /* Bao bì ghi trên từng đơn bán trong ngày tự cộng vào chi phí bao bì,
