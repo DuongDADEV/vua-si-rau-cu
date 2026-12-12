@@ -2564,7 +2564,7 @@ function viewDelivery() {
   return `<div class="toolbar">
       <label for="deliveryDate"><b>Ngày giao</b></label>
       ${dateInputHTML("deliveryDate", deliveryDate)}
-      <button class="btn ghost" id="deliveryToday">Hôm nay</button>
+      <button class="btn today-btn" id="deliveryToday">Hôm nay</button>
       <span class="pill green">${rows.length} đơn · ${kg(sum(rows, kgRealOf))} cân thực</span>
     </div>
     <div class="card" style="margin-bottom:14px"><h3>Hàng cần soạn theo loại</h3>
