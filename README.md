@@ -1,7 +1,9 @@
 # Quản lý vựa sỉ rau củ
 
 Web quản lý cho vựa sỉ rau củ: báo giá theo bảng từng khách (tải file Excel lên,
-nhân bản cho khách khác, xuất Excel đúng mẫu gửi khách), nhập hàng, bán sỉ,
+nhân bản cho khách khác, xuất Excel đúng mẫu gửi khách), nhập hàng, bán sỉ
+(gồm hoá đơn tổng cho món lẻ chỉ biết tổng tiền: không tính tồn kho,
+vẫn tính lãi lỗ và công nợ),
 giao hàng hôm nay, công nợ khách theo số ngày được nợ riêng từng khách
 (sắp đến hạn trước 3 ngày, đến hạn hôm nay, quá hạn, vượt hạn mức),
 tồn & hao hụt, lãi lỗ theo ngày, danh mục & giá, kèm trang hướng dẫn sử dụng.
