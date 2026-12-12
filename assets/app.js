@@ -936,6 +936,8 @@ const SCHEMAS = {
       { key: "group", label: "Nhóm hàng", type: "combobox", list: quoteGroupOptions, placeholder: "Chọn nhóm có sẵn hoặc gõ nhóm mới" },
       { key: "unit", label: "ĐVT", type: "text", def: "Kg" },
       { key: "price", label: "Đơn giá (đ)", type: "number", min: 0, required: true },
+      { key: "internalPrice", label: "Giá đề nghị (đ)", type: "number", min: 0 },
+      { key: "internalStatus", label: "Giá chốt", type: "text", placeholder: "Số tiền hoặc ok" },
       { key: "note", label: "Ghi chú", type: "text", full: true }
     ]
   },
@@ -1963,9 +1965,15 @@ function parseQuoteSheet(rows, sheetName) {
         unit: upper.findIndex((c) => c === "ĐVT" || c === "DVT" || c.includes("ĐƠN VỊ")),
         price: priceIdx,
         note: upper.findIndex((c) => c.includes("GHI CHÚ") || c.includes("GHI CHU")),
-        internalPrice: upper.findIndex((c) => c.includes("GIÁ ĐN") || c.includes("GIA DN")),
+        internalPrice: upper.findIndex((c) => c.includes("GIÁ ĐN") || c.includes("GIA DN") || c.includes("GIÁ ĐỀ NGHỊ") || c.includes("GIA DE NGHI")),
         internalStatus: upper.findIndex((c) => c.includes("GIÁ CHỐT") || c.includes("GIA CHOT"))
       };
+      /* File mẫu để tiêu đề GIÁ CHỐT ở hàng ngay trên hàng tiêu đề chính. */
+      if ((col.internalPrice < 0 || col.internalStatus < 0) && i > 0) {
+        const above = grid[i - 1].map((c) => c.toUpperCase());
+        if (col.internalPrice < 0) col.internalPrice = above.findIndex((c) => c.includes("GIÁ ĐN") || c.includes("GIA DN") || c.includes("GIÁ ĐỀ NGHỊ") || c.includes("GIA DE NGHI"));
+        if (col.internalStatus < 0) col.internalStatus = above.findIndex((c) => c.includes("GIÁ CHỐT") || c.includes("GIA CHOT"));
+      }
       break;
     }
   }
@@ -2032,7 +2040,7 @@ async function readQuoteWorkbook(file) {
   });
   return sheets;
 }
-/* Xuất Excel đúng mẫu khách gửi, không có cột giá nội bộ. */
+/* Xuất Excel đúng mẫu khách gửi: đủ cột Giá đề nghị và Giá chốt. */
 async function buildQuoteWorkbook(book, items) {
   const ExcelJS = await loadExcelJS();
   const wb = new ExcelJS.Workbook();
@@ -2045,7 +2053,7 @@ async function buildQuoteWorkbook(book, items) {
     return `${Number(d)}/${Number(m)}${withYear ? "/" + y : ""}`;
   };
   ws.columns = [
-    { width: 6 }, { width: 11 }, { width: 34 }, { width: 10 }, { width: 14 }, { width: 28 }
+    { width: 6 }, { width: 11 }, { width: 34 }, { width: 10 }, { width: 14 }, { width: 28 }, { width: 15 }, { width: 13 }
   ];
   const titleFont = { name: "Times New Roman", size: 15, bold: true };
   const subFont = { name: "Times New Roman", size: 14, bold: true, italic: true };
@@ -2054,23 +2062,23 @@ async function buildQuoteWorkbook(book, items) {
   const groupFont = { name: "Times New Roman", size: 12, bold: true };
   const thin = { style: "thin", color: { argb: "FFBFBFBF" } };
   const border = { top: thin, left: thin, bottom: thin, right: thin };
-  ws.mergeCells("A1:F1");
+  ws.mergeCells("A1:H1");
   ws.getCell("A1").value = `BẢNG BÁO GIÁ RAU CỦ QUẢ - THÁNG ${month}.${year}`;
   ws.getCell("A1").font = titleFont;
   ws.getCell("A1").alignment = { horizontal: "center", vertical: "middle" };
   ws.getRow(1).height = 22;
-  ws.mergeCells("A2:F2");
+  ws.mergeCells("A2:H2");
   ws.getCell("A2").value = `(Bảng báo giá được áp dụng từ ${shortDate(from, false)} - ${shortDate(to, true)})`;
   ws.getCell("A2").font = subFont;
   ws.getCell("A2").alignment = { horizontal: "center", vertical: "middle" };
   ws.getRow(2).height = 20;
   ws.getCell("A3").value = `Đơn vị mua: ${book.customer || ""}`;
   ws.getCell("A3").font = headFont;
-  ws.mergeCells("A3:F3");
+  ws.mergeCells("A3:H3");
   ws.getCell("A4").value = `Nhà cung cấp : ${book.supplier || ""}`;
   ws.getCell("A4").font = headFont;
-  ws.mergeCells("A4:F4");
-  const headers = ["STT", "MÃ HH", "TÊN HÀNG", "ĐVT", "ĐƠN GIÁ", "GHI CHÚ"];
+  ws.mergeCells("A4:H4");
+  const headers = ["STT", "MÃ HH", "TÊN HÀNG", "ĐVT", "ĐƠN GIÁ", "GHI CHÚ", "GIÁ ĐỀ NGHỊ", "GIÁ CHỐT"];
   const headerRow = ws.getRow(5);
   headers.forEach((h, i) => {
     const cell = headerRow.getCell(i + 1);
@@ -2087,28 +2095,31 @@ async function buildQuoteWorkbook(book, items) {
   for (const item of sorted) {
     if (item.group && item.group !== lastGroup) {
       lastGroup = item.group;
-      ws.mergeCells(r, 1, r, 6);
+      ws.mergeCells(r, 1, r, 8);
       const cell = ws.getCell(r, 1);
       cell.value = item.group;
       cell.font = groupFont;
       cell.alignment = { horizontal: "left", vertical: "middle" };
       cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF2F2F2" } };
-      for (let c = 1; c <= 6; c++) ws.getCell(r, c).border = border;
+      for (let c = 1; c <= 8; c++) ws.getCell(r, c).border = border;
       r++;
     }
     const row = ws.getRow(r);
-    const values = [item.stt, item.code || "", item.name || "", item.unit || "Kg", num(item.price), item.note || ""];
+    const finalRaw = item.internalStatus === undefined || item.internalStatus === null ? "" : String(item.internalStatus).trim();
+    const finalValue = /^\d+(\.\d+)?$/.test(finalRaw) ? Number(finalRaw) : finalRaw;
+    const values = [item.stt, item.code || "", item.name || "", item.unit || "Kg", num(item.price), item.note || "",
+      item.internalPrice === "" || item.internalPrice === undefined || item.internalPrice === null ? "" : num(item.internalPrice), finalValue];
     values.forEach((v, i) => {
       const cell = row.getCell(i + 1);
       cell.value = v;
       cell.font = bodyFont;
       cell.border = border;
-      cell.alignment = { vertical: "middle", wrapText: i === 2 || i === 5, horizontal: i === 0 || i === 1 || i === 3 ? "center" : i === 4 ? "right" : "left" };
-      if (i === 4) cell.numFmt = '#,##0';
+      cell.alignment = { vertical: "middle", wrapText: i === 2 || i === 5, horizontal: i === 0 || i === 1 || i === 3 ? "center" : i >= 4 && i !== 5 ? "right" : "left" };
+      if ((i === 4 || i === 6 || i === 7) && typeof v === "number") cell.numFmt = '#,##0';
     });
     r++;
   }
-  ws.pageSetup = { orientation: "portrait", paperSize: 9, fitToPage: true, fitToWidth: 1, fitToHeight: 0 };
+  ws.pageSetup = { orientation: "landscape", paperSize: 9, fitToPage: true, fitToWidth: 1, fitToHeight: 0 };
   ws.pageMargins = { left: 0.4, right: 0.4, top: 0.5, bottom: 0.5, header: 0.3, footer: 0.3 };
   ws.printTitleRows = "1:5";
   return wb;
@@ -2145,12 +2156,12 @@ async function buildCatalogWorkbook(rows, isTemplate) {
   ws.columns = [{ width: 34 }, { width: 12 }, { width: 24 }, { width: 24 }, { width: 22 }, { width: 32 }];
   const thin = { style: "thin", color: { argb: "FFBFBFBF" } };
   const border = { top: thin, left: thin, bottom: thin, right: thin };
-  ws.mergeCells("A1:F1");
+  ws.mergeCells("A1:H1");
   ws.getCell("A1").value = isTemplate ? "FILE MẪU DANH MỤC & GIÁ RAU CỦ" : "DANH MỤC & GIÁ RAU CỦ";
   ws.getCell("A1").font = { name: "Times New Roman", size: 15, bold: true };
   ws.getCell("A1").alignment = { horizontal: "center", vertical: "middle" };
   ws.getRow(1).height = 22;
-  ws.mergeCells("A2:F2");
+  ws.mergeCells("A2:H2");
   ws.getCell("A2").value = isTemplate
     ? "Điền mỗi mặt hàng một dòng rồi tải file này lên ở mục Danh mục & Giá. Xoá 2 dòng ví dụ trước khi tải lên."
     : `Xuất ngày ${dmy(todayISO())} · ${rows.length} mặt hàng`;
@@ -2636,12 +2647,19 @@ function viewQuotes() {
       }
       const priceCell = selected.legacy
         ? `<b>${money(i.price)}</b>`
-        : `<span class="quote-price-edit"><input type="number" min="0" step="500" value="${num(i.price)}" data-item-price="${esc(i.id)}" aria-label="Đơn giá ${esc(i.name)}"><span>đ</span></span>`;
+        : `<span class="quote-price-edit"><input type="number" min="0" step="500" value="${num(i.price)}" data-item-price="${esc(i.id)}" data-item-field="price" aria-label="Đơn giá ${esc(i.name)}"><span>đ</span></span>`;
+      const suggestedCell = selected.legacy
+        ? (i.internalPrice === "" || i.internalPrice === undefined ? "—" : money(i.internalPrice))
+        : `<span class="quote-price-edit"><input type="number" min="0" step="500" value="${i.internalPrice === "" || i.internalPrice === undefined || i.internalPrice === null ? "" : num(i.internalPrice)}" placeholder="—" data-item-price="${esc(i.id)}" data-item-field="internalPrice" aria-label="Giá đề nghị ${esc(i.name)}"><span>đ</span></span>`;
+      const finalCell = selected.legacy
+        ? esc(i.internalStatus || "—")
+        : `<span class="quote-price-edit"><input type="text" value="${esc(i.internalStatus || "")}" placeholder="—" data-item-price="${esc(i.id)}" data-item-field="internalStatus" aria-label="Giá chốt ${esc(i.name)}"></span>`;
       return groupRow + `<tr>${cells([
         { label: "STT / Mã", num: true, html: `${esc(i.stt)}<div class="cell-note">${esc(i.code || "")}</div>` },
-        { label: "Tên hàng", html: `<b>${esc(i.name)}</b><div class="cell-note">${esc(i.unit || "Kg")}</div>`, wrap: true, pri: 1 },
+        { label: "Tên hàng", html: `<b>${esc(i.name)}</b><div class="cell-note">${esc(i.unit || "Kg")}${i.note ? " · " + esc(i.note) : ""}</div>`, wrap: true, pri: 1 },
         { label: "Đơn giá", num: true, html: priceCell, pri: 2 },
-        { label: "Giá nội bộ", num: true, html: `${i.internalPrice === "" || i.internalPrice === undefined ? "—" : money(i.internalPrice)}${i.note ? `<div class="cell-note">${esc(i.note)}</div>` : ""}` }
+        { label: "Giá đề nghị", num: true, html: suggestedCell, pri: 3 },
+        { label: "Giá chốt", num: true, html: finalCell, pri: 4 }
       ])}${selected.legacy ? `<td class="actions-cell"></td>` : rowActions("quoteItems", i.id)}</tr>`;
     }).join("");
     detail = `<div class="card quote-detail" style="margin-top:14px">
@@ -2657,9 +2675,9 @@ function viewQuotes() {
         <button class="btn ghost" data-quote-copy="${esc(selected.bookId)}">Nhân bản cho khách khác</button>
       </div>
       ${items.length ? `<div class="table-wrap"><table><thead><tr>
-        <th class="num">STT / Mã</th><th>Tên hàng</th><th class="num">Đơn giá</th><th class="num">Giá nội bộ / ghi chú</th><th class="actions-head"></th>
+        <th class="num">STT / Mã</th><th>Tên hàng</th><th class="num">Đơn giá</th><th class="num">Giá đề nghị</th><th class="num">Giá chốt</th><th class="actions-head"></th>
         </tr></thead><tbody>${itemRows}</tbody></table></div>
-        <p class="chart-note">Sửa đơn giá ngay trong ô rồi bấm ra ngoài là tự lưu. Cột giá nội bộ chỉ để vựa xem, không xuất ra file gửi khách.</p>`
+        <p class="chart-note">Sửa Đơn giá, Giá đề nghị và Giá chốt ngay trong ô rồi bấm ra ngoài là tự lưu. Giá chốt nhập số tiền hoặc chữ như ok. Cả ba cột giá đều có trên file Excel xuất ra.</p>`
         : `<p class="empty">Không có mặt hàng nào khớp tìm kiếm.</p>`}
     </div>`;
   }
@@ -2721,9 +2739,13 @@ function bindQuoteActions(root) {
     input.addEventListener("change", () => {
       const item = (DB.quoteItems || []).find((i) => i.id === input.dataset.itemPrice);
       if (!item) return;
-      const price = Math.max(0, Math.round(num(input.value)));
-      if (price === num(item.price)) return;
-      saveRecord("quoteItems", { ...item, price }, false);
+      const field = input.dataset.itemField || "price";
+      let value;
+      if (field === "internalStatus") value = input.value.trim();
+      else if (field === "internalPrice") value = input.value.trim() === "" ? "" : Math.max(0, Math.round(num(input.value)));
+      else value = Math.max(0, Math.round(num(input.value)));
+      if (String(item[field] ?? "") === String(value)) return;
+      saveRecord("quoteItems", { ...item, [field]: value }, false);
     });
     input.addEventListener("keydown", (ev) => { if (ev.key === "Enter") input.blur(); });
   });
@@ -3221,7 +3243,7 @@ const SECTION_INFO = {
       <h3>Lưu ý</h3>
       <ul>
         <li>Bảng cũ được giữ làm lịch sử để tra lại giá tuần trước.</li>
-        <li>Cột <b>giá nội bộ</b> chỉ để vựa xem, không xuất ra file gửi khách.</li>
+        <li><b>Giá đề nghị</b> và <b>Giá chốt</b> sửa trực tiếp trong bảng, giá chốt nhập số tiền hoặc chữ như ok, cả hai đều có trên file Excel xuất ra.</li>
       </ul>`
   },
   purchases: {

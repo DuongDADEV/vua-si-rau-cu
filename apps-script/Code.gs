@@ -74,8 +74,8 @@ var COLLECTIONS = {
       ["unit", "ĐVT", "text"],
       ["price", "Đơn giá", "num"],
       ["note", "Ghi chú", "text"],
-      ["internalPrice", "Giá nội bộ", "numOrBlank"],
-      ["internalStatus", "Giá chốt nội bộ", "text"]
+      ["internalPrice", "Giá đề nghị", "numOrBlank"],
+      ["internalStatus", "Giá chốt", "text"]
     ]
   },
   purchases: {
@@ -270,6 +270,20 @@ function getSheetFor_(collection) {
     sheet = ss.insertSheet(cfg.sheet);
   }
   if (cfg.createIfMissing) {
+    if (collection === "quoteItems" && sheet.getLastColumn() > 0) {
+      /* Đổi tên cột cũ tại chỗ để dữ liệu giá cũ thành Giá đề nghị/Giá chốt,
+         không thêm cột trùng ở cuối làm mất dữ liệu hiển thị. */
+      var renameMap = { "Giá nội bộ": "Giá đề nghị", "Giá chốt nội bộ": "Giá chốt" };
+      var headRange = sheet.getRange(1, 1, 1, sheet.getLastColumn());
+      var headValues = headRange.getValues()[0];
+      var renamed = false;
+      headValues = headValues.map(function (h) {
+        var key = String(h || "").trim();
+        if (renameMap[key]) { renamed = true; return renameMap[key]; }
+        return h;
+      });
+      if (renamed) headRange.setValues([headValues]);
+    }
     var headers = cfg.columns.map(function (c) { return c[1]; });
     var current = sheet.getLastColumn() > 0
       ? sheet.getRange(1, 1, 1, Math.max(sheet.getLastColumn(), headers.length)).getValues()[0]
