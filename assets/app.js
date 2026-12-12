@@ -977,7 +977,6 @@ const SCHEMAS = {
     fields: [
       { key: "name", label: "Tên khách sỉ", type: "text", required: true },
       { key: "creditDays", label: "Số ngày được nợ", type: "number", min: 0, step: "1", allowEmpty: true, placeholder: "Ví dụ: 30", hint: "0 = trả ngay, để trống = chưa đặt" },
-      { key: "limit", label: "Hạn mức nợ (đ) — không bắt buộc", type: "number", min: 0, hint: "Chỉ để tham khảo, web nhắc nợ theo số ngày" },
       { key: "note", label: "Ghi chú", type: "text", full: true }
     ]
   },
@@ -3273,7 +3272,7 @@ const SECTION_INFO = {
       <p>Theo dõi mỗi khách còn nợ bao nhiêu, nợ từ khi nào và đã đến hạn trả chưa, để nhắc thu tiền kịp thời.</p>
       <h3>Cách sử dụng</h3>
       <ol>
-        <li>Bấm <b>Thêm khách / hạn nợ</b>, đặt <b>số ngày được nợ</b> riêng cho từng khách, ví dụ 30 ngày. Để 0 là trả ngay. Hạn mức tiền chỉ để tham khảo, không bắt buộc.</li>
+        <li>Bấm <b>Thêm khách / hạn nợ</b>, đặt <b>số ngày được nợ</b> riêng cho từng khách, ví dụ 30 ngày. Để 0 là trả ngay, để trống là chưa đặt.</li>
         <li>Khi khách trả tiền, sửa số <b>Đã thu</b> trong đơn bán; tiền thu trừ vào đơn nợ cũ nhất trước.</li>
       </ol>
       <h3>Lưu ý</h3>

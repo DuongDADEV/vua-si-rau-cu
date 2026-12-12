@@ -5,8 +5,7 @@ nhân bản cho khách khác, xuất Excel đúng mẫu gửi khách), nhập h�
 (gồm hoá đơn tổng cho món lẻ chỉ biết tổng tiền: không tính tồn kho,
 vẫn tính lãi lỗ và công nợ),
 giao hàng hôm nay, công nợ khách theo số ngày được nợ riêng từng khách
-(sắp đến hạn trước 3 ngày, đến hạn hôm nay, quá hạn — cần nhắc thanh toán;
-hạn mức tiền chỉ tham khảo), tồn & hao hụt, lãi lỗ theo ngày,
+(sắp đến hạn trước 3 ngày, đến hạn hôm nay, quá hạn — cần nhắc thanh toán), tồn & hao hụt, lãi lỗ theo ngày,
 danh mục & giá (xuất Excel, tải Excel lên nhập/cập nhật hàng loạt, file mẫu),
 kèm trang hướng dẫn sử dụng. Phí bao bì do vựa chịu, trừ trực tiếp trên đơn bán:
 tổng phải thu = tiền hàng + vận chuyển thu khách − phí bao bì.
