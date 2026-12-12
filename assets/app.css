@@ -1856,3 +1856,34 @@ td{border-bottom-color:#eadfc9}
   .table-wrap td .cell-note.nowrap-note{white-space:normal}
 }
 #debtTable .debt-age-note{white-space:normal;overflow-wrap:break-word}
+
+/* ===== Nhãn Hoá đơn tổng luôn một dòng =====
+   Lớp "nội dung trong phạm vi ô" ở trên cho nhãn xuống dòng theo
+   cột hẹp nên "Hoá đơn tổng" bị tách hai dòng. Nhãn này ngắn, giữ
+   một dòng gọn; đồng thời nới cột Loại rau củ ở các bảng có nhãn
+   (Nhập hàng cột 2, Bán sỉ cột 3, Giao hàng cột 2; khi chọn xoá
+   hàng loạt cột lùi thêm một) đủ chỗ cho nhãn, không đè cột kề. */
+.pill.lump,.table-wrap .pill.lump{
+  white-space:nowrap;max-width:none;overflow-wrap:normal;
+  word-break:normal;padding:3px 9px;
+}
+@media(min-width:761px){
+  .table-wrap table:has(.pill.lump):has(>thead>tr>th:nth-child(6):last-child)
+    th:nth-child(2),.table-wrap table:has(.pill.lump):has(>thead>tr>th:nth-child(6):last-child)
+    td:nth-child(2){width:136px}
+  .table-wrap table:has(.pill.lump):has(>thead>tr>th:nth-child(8):last-child)
+    th:nth-child(2),.table-wrap table:has(.pill.lump):has(>thead>tr>th:nth-child(8):last-child)
+    td:nth-child(2){width:136px}
+  .table-wrap table:has(.pill.lump):has(>thead>tr>th:nth-child(9):last-child)
+    th:nth-child(3),.table-wrap table:has(.pill.lump):has(>thead>tr>th:nth-child(9):last-child)
+    td:nth-child(3){width:136px}
+  .table-wrap.bulk-selecting table:has(.pill.lump):has(>thead>tr>th:nth-child(9):last-child)
+    th:nth-child(3),.table-wrap.bulk-selecting table:has(.pill.lump):has(>thead>tr>th:nth-child(9):last-child)
+    td:nth-child(3){width:136px}
+  .table-wrap.bulk-selecting table:has(.pill.lump):has(>thead>tr>th:nth-child(10):last-child)
+    th:nth-child(4),.table-wrap.bulk-selecting table:has(.pill.lump):has(>thead>tr>th:nth-child(10):last-child)
+    td:nth-child(4){width:136px}
+}
+@media(max-width:760px){
+  .table-wrap td .pill.lump{white-space:nowrap}
+}
