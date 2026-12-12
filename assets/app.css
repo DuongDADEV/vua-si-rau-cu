@@ -1868,22 +1868,29 @@ td{border-bottom-color:#eadfc9}
   word-break:normal;padding:3px 9px;
 }
 @media(min-width:761px){
-  .table-wrap table:has(.pill.lump):has(>thead>tr>th:nth-child(6):last-child)
-    th:nth-child(2),.table-wrap table:has(.pill.lump):has(>thead>tr>th:nth-child(6):last-child)
+  .table-wrap.product-table table:has(>thead>tr>th:nth-child(6):last-child)
+    th:nth-child(2),.table-wrap.product-table table:has(>thead>tr>th:nth-child(6):last-child)
     td:nth-child(2){width:136px}
-  .table-wrap table:has(.pill.lump):has(>thead>tr>th:nth-child(8):last-child)
-    th:nth-child(2),.table-wrap table:has(.pill.lump):has(>thead>tr>th:nth-child(8):last-child)
+  .table-wrap.product-table table:has(>thead>tr>th:nth-child(8):last-child)
+    th:nth-child(2),.table-wrap.product-table table:has(>thead>tr>th:nth-child(8):last-child)
     td:nth-child(2){width:136px}
-  .table-wrap table:has(.pill.lump):has(>thead>tr>th:nth-child(9):last-child)
-    th:nth-child(3),.table-wrap table:has(.pill.lump):has(>thead>tr>th:nth-child(9):last-child)
+  .table-wrap.product-table table:has(>thead>tr>th:nth-child(9):last-child)
+    th:nth-child(3),.table-wrap.product-table table:has(>thead>tr>th:nth-child(9):last-child)
     td:nth-child(3){width:136px}
-  .table-wrap.bulk-selecting table:has(.pill.lump):has(>thead>tr>th:nth-child(9):last-child)
-    th:nth-child(3),.table-wrap.bulk-selecting table:has(.pill.lump):has(>thead>tr>th:nth-child(9):last-child)
+  .table-wrap.product-table.bulk-selecting table:has(>thead>tr>th:nth-child(9):last-child)
+    th:nth-child(3),.table-wrap.product-table.bulk-selecting table:has(>thead>tr>th:nth-child(9):last-child)
     td:nth-child(3){width:136px}
-  .table-wrap.bulk-selecting table:has(.pill.lump):has(>thead>tr>th:nth-child(10):last-child)
-    th:nth-child(4),.table-wrap.bulk-selecting table:has(.pill.lump):has(>thead>tr>th:nth-child(10):last-child)
+  .table-wrap.product-table.bulk-selecting table:has(>thead>tr>th:nth-child(10):last-child)
+    th:nth-child(4),.table-wrap.product-table.bulk-selecting table:has(>thead>tr>th:nth-child(10):last-child)
     td:nth-child(4){width:136px}
 }
 @media(max-width:760px){
   .table-wrap td .pill.lump{white-space:nowrap}
+}
+
+/* Ghi chú Đơn từ tin nhắn một dòng gọn mọi nơi (bảng máy tính,
+   thẻ điện thoại, Giao hàng hôm nay), không đè nội dung kề:
+   cột Loại rau củ đã nới 136px ở lớp trên đủ chứa cụm này. */
+.msg-note,.table-wrap .msg-note{
+  white-space:nowrap;overflow-wrap:normal;word-break:normal;
 }

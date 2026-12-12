@@ -317,9 +317,19 @@ const buyDebt = (p) => Math.round(buyTotal(p) - num(p.paid));
 const LUMP_PRODUCT = "Hoá đơn tổng";
 const isLump = (r) => !!r && String(r.product || "").trim().toLowerCase() === LUMP_PRODUCT.toLowerCase();
 const lumpBadge = `<span class="pill lump">Hoá đơn tổng</span>`;
+/* Ghi chú "Đơn từ tin nhắn" luôn một dòng gọn: tách riêng đoạn này
+   khỏi ghi chú dài đi kèm (vd "Tiêu xanh 2 lạng · Đơn từ tin nhắn")
+   để phần dài vẫn xuống dòng trong ô, riêng cụm này không ngắt. */
+const noteCell = (note) => {
+  if (!note) return "";
+  const parts = String(note).split(" · ").map((part) =>
+    part.trim() === "Đơn từ tin nhắn"
+      ? `<span class="msg-note">Đơn từ tin nhắn</span>` : esc(part));
+  return `<div class="cell-note">${parts.join(" · ")}</div>`;
+};
 const productCell = (r) => isLump(r)
-  ? `${lumpBadge}${r.note ? `<div class="cell-note">${esc(r.note)}</div>` : ""}`
-  : `<b>${esc(r.product)}</b>${r.note ? `<div class="cell-note">${esc(r.note)}</div>` : ""}`;
+  ? `${lumpBadge}${noteCell(r.note)}`
+  : `<b>${esc(r.product)}</b>${noteCell(r.note)}`;
 const kgRealOf = (r) => isLump(r) ? 0 : num(r.kgReal);
 const kgOrderOf = (r) => isLump(r) ? 0 : num(r.kgOrder);
 
@@ -3284,7 +3294,7 @@ function viewPurchases() {
   ])}<td class="actions-cell"></td></tr>` : "";
   return `    ${toolbarHTML("purchases", "Thêm đơn nhập", "Tìm loại rau, nhà cung cấp, ngày…", bulkDeleteButtonHTML("purchases", rows))}
     ${bulkDeleteBarHTML("purchases", rows)}
-    ${tableHTML([{ label: "Ngày" }, { label: "Loại rau củ" }, { label: "Nhà cung cấp" }, { label: "Kg nhận / đặt", num: true }, { label: "Giá vốn/kg", num: true }, { label: "Thành tiền / đã trả", num: true }, { label: "Còn nợ NCC", num: true }], body, total, { select: isBulkSelecting("purchases"), className: isBulkSelecting("purchases") ? "bulk-selecting" : "" })}`;
+    ${tableHTML([{ label: "Ngày" }, { label: "Loại rau củ" }, { label: "Nhà cung cấp" }, { label: "Kg nhận / đặt", num: true }, { label: "Giá vốn/kg", num: true }, { label: "Thành tiền / đã trả", num: true }, { label: "Còn nợ NCC", num: true }], body, total, { select: isBulkSelecting("purchases"), className: "product-table" + (isBulkSelecting("purchases") ? " bulk-selecting" : "") })}`;
 }
 
 /* ---------- Mục 5: Đọc đơn từ tin nhắn Zalo (dán chữ / ảnh chụp) ----------
@@ -3681,7 +3691,7 @@ function viewSales() {
       <button class="btn" data-add="sales" style="--accent:${accentOf(section)}">+ Thêm đơn bán</button>
     </div>
     ${bulkDeleteBarHTML("sales", rows)}
-    ${tableHTML([{ label: "Ngày" }, { label: "Khách sỉ" }, { label: "Loại rau củ" }, { label: "Kg cân / đặt", num: true }, { label: "Giá/kg", num: true }, { label: "Bao bì / VC", num: true }, { label: "Tổng / đã thu", num: true }, { label: "Còn nợ", num: true }], body, total, { select: isBulkSelecting("sales"), className: isBulkSelecting("sales") ? "bulk-selecting" : "" })}`;
+    ${tableHTML([{ label: "Ngày" }, { label: "Khách sỉ" }, { label: "Loại rau củ" }, { label: "Kg cân / đặt", num: true }, { label: "Giá/kg", num: true }, { label: "Bao bì / VC", num: true }, { label: "Tổng / đã thu", num: true }, { label: "Còn nợ", num: true }], body, total, { select: isBulkSelecting("sales"), className: "product-table" + (isBulkSelecting("sales") ? " bulk-selecting" : "") })}`;
 }
 
 /* Giao hàng hôm nay */
@@ -3719,7 +3729,7 @@ function viewDelivery() {
       ${tableHTML([{ label: "Loại rau củ" }, { label: "Số đơn", num: true }, { label: "Kg cân / đặt", num: true }], summary, "", { noActions: true })}
     </div>
     <div class="card"><h3>Danh sách đơn giao ngày ${dmy(deliveryDate)}</h3>
-      ${tableHTML([{ label: "Khách sỉ" }, { label: "Loại rau củ" }, { label: "Kg cân / đặt", num: true }, { label: "Tổng phải thu", num: true }, { label: "Còn nợ", num: true }], orders)}
+      ${tableHTML([{ label: "Khách sỉ" }, { label: "Loại rau củ" }, { label: "Kg cân / đặt", num: true }, { label: "Tổng phải thu", num: true }, { label: "Còn nợ", num: true }], orders, "", { className: "product-table" })}
     </div>`;
 }
 
