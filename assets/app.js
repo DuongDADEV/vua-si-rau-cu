@@ -3141,7 +3141,7 @@ function render() {
   if (infoBtn) {
     infoBtn.hidden = !SECTION_INFO[section];
     infoBtn.setAttribute("aria-label", "Giải thích mục " + meta.label);
-    infoBtn.title = "Giải thích mục " + meta.label;
+    infoBtn.removeAttribute("title");
   }
   const content = $("#content");
   content.dataset.section = section;
