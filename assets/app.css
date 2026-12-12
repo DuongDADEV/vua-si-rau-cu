@@ -979,3 +979,128 @@ tr.quote-selected td{background:#eef7e4}
   .qi-price:last-child .quote-price-edit input{padding-right:9px}
   .qi-price .quote-price-edit:has(input:placeholder-shown) input{padding-right:9px}
 }
+
+/* ===== Phối thêm xanh lá rau củ ===== */
+:root{
+  --bg:#eef7e3; --bg2:#dcefc9; --line:#b9dca6; --ink:#12351f; --muted:#4f6f57;
+  --green:#2f9e44; --green2:#1f7a3d; --shadow:0 8px 24px rgba(31,105,48,.13);
+}
+body{
+  background:
+    radial-gradient(900px 520px at 88% -10%,rgba(67,176,82,.30),transparent 62%),
+    radial-gradient(720px 460px at -12% 108%,rgba(126,190,82,.22),transparent 62%),
+    linear-gradient(180deg,#e7f4d7 0%,#f3f9ea 52%,#e2f1d2 100%);
+  color:var(--ink);
+}
+.sidebar{
+  background:linear-gradient(180deg,#14532d 0%,#176b35 58%,#1d7a3d 100%);
+  color:#f2fbf0;border-right:1px solid #0f4425;
+  box-shadow:8px 0 28px rgba(20,83,45,.16);
+}
+.brand .brand-line1{color:#fff}
+.brand .brand-line2{color:#a7e8ae}
+.brand .logo svg{filter:drop-shadow(0 5px 12px rgba(0,0,0,.28))}
+.nav-item{color:#e8f7e5}
+.nav-item:hover{background:rgba(255,255,255,.13);color:#fff}
+.nav-item.active{background:#f2fbf0;border-color:#f2fbf0;color:#14532d;box-shadow:0 6px 16px rgba(8,48,24,.20)}
+.nav-item .nav-icon{color:#b9efba}
+.nav-item.active .nav-icon{color:#1f7a3d}
+.top-title h1,.section-head h2,.card h3,.modal-head h2,.guide-title{color:#14532d}
+.top-title p{color:#4f6f57}
+.mobile-brand strong{color:#14532d}
+.mobile-brand .mb-section{color:#1f7a3d}
+.card,.table-wrap{border-color:#b9dca6;box-shadow:0 8px 24px rgba(31,105,48,.11)}
+.card:hover{border-color:#8fca7d;box-shadow:0 13px 30px rgba(31,105,48,.16)}
+.kpi{
+  --accent:#1f7a3d!important;
+  background:linear-gradient(180deg,#ffffff 0%,#f1f9e8 100%);
+  border-color:#a9d695;border-top:4px solid #2f9e44;
+}
+.kpi .label{color:#41634a;font-weight:650}
+.kpi .kpi-icon{background:#d9efc9;color:#176b35}
+.kpi .value{color:#176b35}
+.kpi .value.debt-value{color:#b95f06}
+.kpi .hint{color:#5b7a62}
+.btn{
+  --accent:#1f7a3d!important;
+  background:linear-gradient(135deg,#176b35,#2f9e44);
+  border:1px solid #176b35;color:#fff;
+  box-shadow:0 7px 17px rgba(31,122,61,.30);
+}
+.btn:hover{filter:brightness(1.07)}
+.btn.ghost{background:#fff;color:#176b35;border-color:#9ccc86;box-shadow:none}
+.btn.ghost:hover{background:#eaf6df}
+.btn.edit{background:#dff2d2;color:#176b35}
+.btn.edit:hover{background:#cdeabd}
+.btn.today-btn,.btn.msg-order-btn,.quick-sale{
+  background:linear-gradient(135deg,#176b35,#35b558);
+  border-color:#176b35;box-shadow:0 6px 16px rgba(31,122,61,.32);
+}
+.icon-btn{background:#fff;border-color:#a9d695;color:#176b35}
+.icon-btn:hover{background:#dff2d2}
+.toolbar input[type=search],.toolbar .date-input,.toolbar select,
+.field input,.field select,.field textarea,.pick-btn,
+.quote-price-edit input,.msg-product-box input,.msg-draft-nums input{
+  border-color:#a9d695;background:#fff;color:#12351f;
+}
+.toolbar input:focus,.toolbar select:focus,.field input:focus,.field select:focus,
+.field textarea:focus,.pick-btn:focus,.quote-price-edit input:focus{
+  border-color:#2f9e44;box-shadow:0 0 0 3px rgba(47,158,68,.20);outline:none;
+}
+thead th{background:#dff0d2;color:#315c3d}
+tbody tr:hover{background:#eaf6df}
+tr.quote-selected td{background:#ddefc9}
+.quote-group-row td,.qi-group{background:#e2f1d2;color:#245c34}
+.total-row td{background:#d9efc9;color:#12351f}
+@media(min-width:761px){
+  .topbar{background:rgba(231,244,215,.95);border-bottom-color:#b9dca6}
+  th.actions-head,td.actions-cell{background:#fff}
+  thead th.actions-head{background:#dff0d2}
+  tbody tr:hover td.actions-cell{background:#eaf6df}
+  tr.quote-selected td.actions-cell{background:#ddefc9}
+  .total-row td.actions-cell{background:#d9efc9}
+  .main,.sidebar,.modal,.table-wrap{scrollbar-color:#7fbd68 transparent}
+  .main::-webkit-scrollbar-thumb,.sidebar::-webkit-scrollbar-thumb,
+  .modal::-webkit-scrollbar-thumb,.table-wrap::-webkit-scrollbar-thumb{background:#7fbd68;background-clip:padding-box}
+}
+.modal{border-color:#a9d695;box-shadow:0 24px 60px rgba(20,83,45,.24)}
+.modal-wrap,.scrim{background:rgba(18,53,31,.46)}
+.segmented{background:#e2f1d2;border-color:#b9dca6}
+.segmented-btn{color:#41634a}
+.segmented-btn.active{background:#2f9e44;color:#fff}
+.form-preview{background:#eaf6df;border-color:#9ccc86}
+.quote-menu,.combobox-menu,.pick-menu,.date-calendar{border-color:#a9d695;box-shadow:0 18px 40px rgba(20,83,45,.20)}
+.quote-menu button:hover,.quote-menu button:active,.quote-menu button:focus,
+.combobox-option:hover,.combobox-option:active,.combobox-option.active,
+.pick-option:hover,.pick-option:active,.pick-option:focus{background:#dff2d2;color:#12351f}
+.pick-option.selected{background:#cdeabd;color:#14532d}
+.pick-check,.pick-arrow,.combobox-btn,.date-cal-btn{color:#1f7a3d}
+.date-cal-btn:hover,.combobox-btn:active{background:#dff2d2}
+.cal-nav{border-color:#a9d695;color:#176b35}
+.cal-nav:hover{border-color:#2f9e44;color:#14532d}
+.cal-day:hover{background:#dff2d2}
+.cal-day.today{color:#176b35;border-color:#2f9e44}
+.cal-day.selected{background:#1f7a3d;color:#fff}
+.chart-tip,.toast{background:#14532d;border-color:#14532d;color:#fff}
+.bar-track{background:#dceccf}
+.col-bar{fill:#2f9e44}
+.col-bar.down{fill:#d64533}
+.h-bar{fill:#35a852}
+.bar-fill{background:linear-gradient(90deg,#176b35,#43b45f)}
+.guide-nav-card,.guide-section-card,.faq-item{border-color:#b9dca6}
+.guide-nav-card:hover{background:#eaf6df;border-color:#8fca7d}
+.guide-section-card,.faq-item{background:#f7fcf1}
+.step-num,.guide-dot{background:#1f7a3d}
+.step-num.small{background:#d9efc9;color:#176b35}
+.guide-open-btn{border-color:#9ccc86;color:#176b35}
+.guide-open-btn:hover{background:#dff2d2;border-color:#2f9e44}
+.msg-draft-row{background:#f7fcf1;border-color:#b9dca6}
+.skeleton-card{border-color:#b9dca6;background:linear-gradient(100deg,#fff 40%,#e2f1d2 50%,#fff 60%);background-size:200% 100%}
+@media(max-width:760px){
+  .topbar{background:rgba(231,244,215,.96);border-bottom-color:#b9dca6}
+  .sidebar.open{box-shadow:0 0 44px rgba(18,53,31,.34)}
+  tr,.qi-card{border-color:#a9d695;box-shadow:0 8px 24px rgba(31,105,48,.11)}
+  .table-wrap tbody tr:hover{background:#fff}
+  .table-wrap tr.quote-selected{border-color:#2f9e44;box-shadow:0 0 0 1px rgba(47,158,68,.45),0 8px 24px rgba(31,105,48,.11)}
+  .qi-group{background:#e2f1d2;border-color:#b9dca6;color:#245c34}
+}
