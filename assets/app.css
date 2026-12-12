@@ -1228,3 +1228,33 @@ td{border-bottom-color:#eadfc9}
   .svg-chart .direct-sub{font-size:16px}
   .month-row{font-size:13.5px}
 }
+
+/* ===== Biểu đồ điện thoại hết ríu chữ (khung 360-390px) =====
+   Bố cục hẹp trong app.js dùng khung SVG 400 gần bề ngang thật,
+   cỡ chữ dưới đây hiện thật khoảng 13-14px, to hơn trước, không thu bé. */
+@media(max-width:600px){
+  .svg-chart .axis-label,.col-chart .axis-label{font-size:16px}
+  .svg-chart .day-label,.col-chart .day-label{font-size:16px}
+  .svg-chart .bar-name{font-size:16.5px;font-weight:700}
+  .svg-chart .value-label{font-size:16.5px}
+  .svg-chart .direct-label{font-size:16.5px}
+  .svg-chart .direct-sub{font-size:15px}
+  .chart-legend{flex-wrap:wrap;row-gap:6px}
+  /* Bảng tháng dưới biểu đồ: xếp dạng thẻ 2 cột, chữ không xuống dòng vụn */
+  .month-summary{border-top:0;margin-top:14px;display:grid;gap:10px}
+  .month-head{display:none}
+  .month-row{
+    grid-template-columns:minmax(0,1fr) auto;
+    grid-template-areas:"name revenue" "orders profit";
+    column-gap:14px;row-gap:3px;
+    padding:12px 14px;font-size:14.5px;
+    background:#f4f9ec;border:1px solid var(--earth-line,#e3d5bd);border-radius:14px;
+  }
+  .month-row span{overflow-wrap:normal;white-space:nowrap}
+  .month-name{grid-area:name;font-weight:800;white-space:normal}
+  .month-orders{grid-area:orders;color:#5c7263;font-size:13.5px}
+  .month-revenue{grid-area:revenue;text-align:right;font-weight:800}
+  .month-revenue::before{content:"Doanh thu ";font-weight:600;color:#5c7263;font-size:13px}
+  .month-profit{grid-area:profit;text-align:right;font-weight:800}
+  .month-profit::before{content:"Lãi/lỗ ";font-weight:600;color:#5c7263;font-size:13px}
+}
