@@ -1088,7 +1088,7 @@ function openForm(collection, record) {
           ${(f.options || []).map(([v, label]) => `<button type="button" class="segmented-btn${String(val) === String(v) ? " active" : ""}" data-segmented="${esc(v)}" aria-pressed="${String(val) === String(v)}">${esc(label)}</button>`).join("")}
         </span>`
       : f.type === "select"
-      ? `<select id="f-${f.key}" name="${f.key}">${(f.options || []).map(([v, label]) => `<option value="${esc(v)}"${String(val) === String(v) ? " selected" : ""}>${esc(label)}</option>`).join("")}</select>`
+      ? pickHTML("f-" + f.key, val, f.options || [], { name: f.key, label: f.label })
       : `<input id="f-${f.key}" name="${f.key}" type="${f.type}" value="${esc(val)}"
         ${f.min !== undefined ? `min="${f.min}"` : ""} ${f.step ? `step="${f.step}"` : ""}
         ${f.placeholder ? `placeholder="${esc(f.placeholder)}"` : ""}
@@ -1107,6 +1107,7 @@ function openForm(collection, record) {
   };
   wrap.querySelectorAll("[data-date-input]").forEach((el) => bindDateInput(el, updatePreview));
   wrap.querySelectorAll(".combobox").forEach((box) => bindCombobox(box, updatePreview));
+  bindPicks(wrap);
   const typeEl = document.getElementById("f-orderType");
   if (typeEl) {
     const applyMode = () => {
@@ -1191,6 +1192,84 @@ function bindCombobox(box, onChange) {
       if (onChange) onChange();
     });
   }
+}
+/* Hộp chọn tự vẽ tông xanh tối thay select mặc định (điện thoại hiện hộp trắng lạc tông).
+   Giá trị giữ ở input ẩn cùng id/name nên đọc form và lọc giữ nguyên cách cũ. */
+function pickHTML(id, val, options, opts = {}) {
+  const cur = options.find(([v]) => String(v) === String(val)) || options[0] || ["", ""];
+  return `<span class="pick"><input type="hidden" id="${id}" ${opts.name ? `name="${opts.name}"` : ""} value="${esc(cur[0])}">
+    <button type="button" class="pick-btn" aria-haspopup="listbox" aria-expanded="false" aria-label="${esc(opts.label || "Chọn")}"><span class="pick-label">${esc(cur[1])}</span><span class="pick-arrow" aria-hidden="true">▾</span></button>
+    <span class="pick-menu" role="listbox" hidden>${options.map(([v, label]) =>
+      `<button type="button" class="pick-option${String(v) === String(cur[0]) ? " selected" : ""}" role="option" aria-selected="${String(v) === String(cur[0])}" data-pick-value="${esc(v)}" data-pick-label="${esc(label)}"><span class="pick-check" aria-hidden="true">${String(v) === String(cur[0]) ? "✓" : ""}</span><span>${esc(label)}</span></button>`).join("")}</span></span>`;
+}
+function closePicks(except) {
+  document.querySelectorAll(".pick.open").forEach((box) => {
+    if (box === except) return;
+    box.classList.remove("open");
+    const menu = box.querySelector(".pick-menu"); if (menu) menu.hidden = true;
+    const btn = box.querySelector(".pick-btn"); if (btn) btn.setAttribute("aria-expanded", "false");
+  });
+}
+document.addEventListener("click", (ev) => { if (!ev.target.closest(".pick")) closePicks(); });
+document.addEventListener("keydown", (ev) => { if (ev.key === "Escape") closePicks(); });
+function bindPicks(root) {
+  (root || document).querySelectorAll(".pick:not([data-pick-bound])").forEach((box) => {
+    box.dataset.pickBound = "1";
+    const hidden = box.querySelector("input[type=hidden]");
+    const btn = box.querySelector(".pick-btn");
+    const label = box.querySelector(".pick-label");
+    const menu = box.querySelector(".pick-menu");
+    const options = [...menu.querySelectorAll(".pick-option")];
+    const setOpen = (open) => {
+      if (open) {
+        closePicks(box);
+        menu.hidden = false;
+        box.classList.add("open");
+        /* Thiếu chỗ phía dưới (gần cuối màn hình/modal) thì mở ngược lên trên */
+        const r = btn.getBoundingClientRect();
+        const below = window.innerHeight - r.bottom;
+        menu.classList.toggle("up", below < menu.offsetHeight + 12 && r.top > below);
+      } else {
+        menu.hidden = true;
+        box.classList.remove("open");
+      }
+      btn.setAttribute("aria-expanded", String(open));
+    };
+    btn.addEventListener("click", () => setOpen(menu.hidden));
+    btn.addEventListener("keydown", (ev) => {
+      if (ev.key === "ArrowDown" || ev.key === "ArrowUp") {
+        ev.preventDefault();
+        if (menu.hidden) setOpen(true);
+        const idx = options.findIndex((o) => o.classList.contains("selected"));
+        const next = ev.key === "ArrowDown" ? Math.min(idx + 1, options.length - 1) : Math.max(idx - 1, 0);
+        if (options[next]) options[next].focus();
+      }
+    });
+    menu.addEventListener("keydown", (ev) => {
+      const idx = options.indexOf(document.activeElement);
+      if (ev.key === "ArrowDown" || ev.key === "ArrowUp") {
+        ev.preventDefault();
+        const next = ev.key === "ArrowDown" ? Math.min(idx + 1, options.length - 1) : Math.max(idx - 1, 0);
+        if (options[next]) options[next].focus();
+      } else if (ev.key === "Escape") { setOpen(false); btn.focus(); }
+    });
+    for (const o of options) {
+      o.addEventListener("click", () => {
+        const changed = hidden.value !== o.dataset.pickValue;
+        hidden.value = o.dataset.pickValue;
+        label.textContent = o.dataset.pickLabel;
+        options.forEach((x) => {
+          const sel = x === o;
+          x.classList.toggle("selected", sel);
+          x.setAttribute("aria-selected", String(sel));
+          x.querySelector(".pick-check").textContent = sel ? "✓" : "";
+        });
+        setOpen(false);
+        btn.focus();
+        if (changed) hidden.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+    }
+  });
 }
 function readForm(collection) {
   const out = {};
@@ -2518,14 +2597,13 @@ function renderImportPreview(sheetIndex) {
       <td class="num">${i.internalStatus === "" || i.internalStatus === undefined || i.internalStatus === null ? "—" : (/^\d+([.,]\d+)?$/.test(String(i.internalStatus).trim()) ? money(i.internalStatus) : esc(i.internalStatus))}</td></tr>`).join("");
   $("#quoteImportPreview").innerHTML = `
     <div class="form-grid" style="margin-top:12px">
-      ${quoteField("Tuần trong file", `<select id="impSheet">${importSheets.map((s, i) =>
-        `<option value="${i}"${i === sheetIndex ? " selected" : ""}>Sheet ${esc(s.sheetName)}${s.from ? ` · ${dmy(s.from)} – ${dmy(s.to)}` : ""} · ${s.items.length} mặt hàng</option>`).join("")}</select>`, true)}
+      ${quoteField("Tuần trong file", pickHTML("impSheet", sheetIndex, importSheets.map((s, i) =>
+        [i, `Sheet ${s.sheetName}${s.from ? ` · ${dmy(s.from)} – ${dmy(s.to)}` : ""} · ${s.items.length} mặt hàng`]), { label: "Tuần trong file" }), true)}
       ${quoteField("Khách áp dụng (Đơn vị mua)", comboboxHTML("impCustomer", sheet.customer, customers, { placeholder: "Tên khách, có thể nhập khách mới", label: "Khách áp dụng" }))}
       ${quoteField("Nhà cung cấp", `<input id="impSupplier" type="text" value="${esc(sheet.supplier)}">`)}
       ${quoteField("Áp dụng từ ngày", dateInputHTML("impFrom", sheet.from || todayISO()))}
       ${quoteField("Đến ngày", dateInputHTML("impTo", sheet.to || addDaysISO(todayISO(), 6)))}
-      ${quoteField("Trạng thái khi lưu", `<select id="impStatus">
-        <option value="active">Đang áp dụng</option><option value="draft">Bản nháp (chỉnh giá rồi mới dùng)</option></select>`)}
+      ${quoteField("Trạng thái khi lưu", pickHTML("impStatus", "active", [["active", "Đang áp dụng"], ["draft", "Bản nháp (chỉnh giá rồi mới dùng)"]], { label: "Trạng thái khi lưu" }))}
       <div class="field full"><label class="check-label"><input type="checkbox" id="impCatalog" checked>
         Thêm mặt hàng mới vào Danh mục &amp; Giá để lần sau chọn nhanh (không xoá mặt hàng cũ, không đổi giá mặt hàng đã có)</label></div>
     </div>
@@ -2537,6 +2615,7 @@ function renderImportPreview(sheetIndex) {
     ${sheet.items.length > 12 ? `<p class="chart-note">Đang xem trước 12 mặt hàng đầu, khi lưu sẽ lấy đủ ${sheet.items.length} mặt hàng.</p>` : ""}`;
   $("#impSheet").addEventListener("change", (ev) => renderImportPreview(Number(ev.target.value)));
   document.querySelectorAll("#quoteImportPreview .combobox").forEach((box) => bindCombobox(box));
+  bindPicks($("#quoteImportPreview"));
   ["impFrom", "impTo"].forEach((id) => bindDateInput(document.getElementById(id)));
 }
 function saveImportedQuote() {
@@ -2788,14 +2867,11 @@ function viewQuotes() {
   }
   return `    <div class="toolbar">
       <input type="search" id="searchBox" placeholder="Tìm khách, mặt hàng…" value="${esc(searchText)}" aria-label="Tìm kiếm">
-      <select id="quoteCustomerFilter" aria-label="Lọc theo khách">
-        <option value="">Tất cả khách</option>
-        ${customers.map((c) => `<option value="${esc(c)}"${normName(c) === normName(quoteCustomerFilter) ? " selected" : ""}>${esc(c)}</option>`).join("")}
-      </select>
-      <select id="quoteStatusFilter" aria-label="Lọc theo trạng thái">
-        ${[["all", "Mọi trạng thái"], ["active", "Đang áp dụng"], ["upcoming", "Sắp áp dụng"], ["draft", "Bản nháp"], ["expired", "Đã hết hạn"]]
-          .map(([v, label]) => `<option value="${v}"${quoteStatusFilter === v ? " selected" : ""}>${label}</option>`).join("")}
-      </select>
+      ${pickHTML("quoteCustomerFilter", customers.find((c) => normName(c) === normName(quoteCustomerFilter)) || "",
+        [["", "Tất cả khách"], ...customers.map((c) => [c, c])], { label: "Lọc theo khách" })}
+      ${pickHTML("quoteStatusFilter", quoteStatusFilter,
+        [["all", "Mọi trạng thái"], ["active", "Đang áp dụng"], ["upcoming", "Sắp áp dụng"], ["draft", "Bản nháp"], ["expired", "Đã hết hạn"]],
+        { label: "Lọc theo trạng thái" })}
       <button class="btn" id="quoteImportBtn" style="--accent:${accentOf("quotes")}">Tải file Excel báo giá lên</button>
       <button class="btn ghost" data-add="quoteBooks">+ Thêm bảng trống</button>
     </div>
@@ -3459,6 +3535,7 @@ function render() {
   content.removeAttribute("aria-busy");
   content.innerHTML = VIEWS[section]();
   bindRowActions(content);
+  bindPicks(content);
   if (section === "quotes") bindQuoteActions(content);
   if (section === "catalog") bindCatalogActions(content);
   bindChartTips(content);
