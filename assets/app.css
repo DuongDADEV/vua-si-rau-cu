@@ -1537,3 +1537,141 @@ td{border-bottom-color:#eadfc9}
   .table-wrap table{min-width:920px}
   .table-wrap.quote-list table{min-width:0}
 }
+
+/* ===== Chia lại cột bảng báo giá, dồn chỗ cho cột sau =====
+   Nguyên nhân lần trước vẫn bị che: quy tắc cột số 18% và cột thao
+   tác 208px dùng :has() nên độ ưu tiên cao hơn quy tắc riêng bảng
+   báo giá (158px/228px), thành ra cột Thao tác thực tế chỉ 208px,
+   ba nút cần ~222px nên tràn sang trái che "146 món" và tên NCC,
+   nút ba chấm lòi ngoài khung. Lớp này dùng selector dài hơn hẳn
+   kèm !important cho bề ngang cột để không lớp cũ nào ghi đè được.
+   Chia cột màn 1366 (khung bảng ~1026px = 1366 - thanh bên 252 -
+   thanh cuộn 10 - đệm nội dung 44 - đệm thẻ 32 - viền thẻ 2):
+   Khách sỉ 22% (~226px, vừa tên, dồn lại theo gợi ý người dùng),
+   Áp dụng 182px (ngày một dòng), Trạng thái 136px,
+   Mặt hàng/NCC 184px, Thao tác 236px. Tổng danh nghĩa ~964px,
+   phần dư ~62px trình duyệt chia đều thêm cho các cột nên cột nào
+   cũng rộng hơn mức tối thiểu, ba nút (~206px + đệm ô 16px) nằm
+   gọn trong cột Thao tác, không tràn, không cuộn ngang.
+   Phóng to trình duyệt: khung hẹp dần, hai mốc dưới thu gọn đệm
+   và chữ nút, cột Khách sỉ co thêm, vẫn đủ chỗ cột sau. */
+@media(min-width:761px){
+  .table-wrap.quote-list{overflow-x:hidden}
+  .table-wrap.quote-list table{
+    table-layout:fixed;width:100%!important;min-width:0!important;
+  }
+  .table-wrap.quote-list table thead th:nth-child(1),
+  .table-wrap.quote-list table tbody td:nth-child(1){
+    width:22%!important;max-width:none;white-space:normal;
+    overflow-wrap:break-word;padding-inline:10px;
+  }
+  .table-wrap.quote-list table thead th:nth-child(2),
+  .table-wrap.quote-list table tbody td:nth-child(2){
+    width:182px!important;white-space:nowrap;font-size:13.5px;
+    padding-inline:10px;
+  }
+  .table-wrap.quote-list table thead th:nth-child(3),
+  .table-wrap.quote-list table tbody td:nth-child(3){
+    width:136px!important;padding-inline:10px;
+  }
+  .table-wrap.quote-list table thead th:nth-child(4),
+  .table-wrap.quote-list table tbody td:nth-child(4){
+    width:184px!important;min-width:0;white-space:normal;
+    padding-inline:10px 14px;text-align:right;
+  }
+  .table-wrap.quote-list table thead th.actions-head,
+  .table-wrap.quote-list table tbody td.actions-cell{
+    width:236px!important;min-width:0;padding-inline:8px;
+    position:static;overflow:visible;
+  }
+  .table-wrap.quote-list td.num .cell-note{
+    white-space:normal;overflow-wrap:break-word;
+  }
+  .table-wrap.quote-list .quote-actions{
+    display:flex;flex-wrap:nowrap;gap:6px;justify-content:center;
+    width:100%;
+  }
+  .table-wrap.quote-list .quote-actions .btn.small{
+    flex:0 0 auto;padding:7px 11px;font-size:13px;white-space:nowrap;
+  }
+  .table-wrap.quote-list .quote-actions .row-menu-btn,
+  .table-wrap.quote-list .quote-actions .quote-menu-btn{
+    flex:0 0 36px;width:36px;padding:7px 0;
+  }
+}
+/* Phóng to ~110-125% (khung CSS hẹp lại): thu đệm, chữ nút nhỏ hơn,
+   Khách sỉ co thêm để Mặt hàng/NCC và Thao tác vẫn đủ chỗ */
+@media(min-width:761px) and (max-width:1280px){
+  .table-wrap.quote-list table thead th:nth-child(1),
+  .table-wrap.quote-list table tbody td:nth-child(1){
+    width:18%!important;padding-inline:8px;
+  }
+  .table-wrap.quote-list table thead th:nth-child(2),
+  .table-wrap.quote-list table tbody td:nth-child(2){
+    width:170px!important;font-size:12.5px;padding-inline:8px;
+  }
+  .table-wrap.quote-list table thead th:nth-child(3),
+  .table-wrap.quote-list table tbody td:nth-child(3){
+    width:126px!important;padding-inline:8px;
+  }
+  .table-wrap.quote-list table thead th:nth-child(4),
+  .table-wrap.quote-list table tbody td:nth-child(4){
+    width:166px!important;padding-inline:8px 12px;
+  }
+  .table-wrap.quote-list table thead th.actions-head,
+  .table-wrap.quote-list table tbody td.actions-cell{
+    width:212px!important;padding-inline:6px;
+  }
+  .table-wrap.quote-list .quote-actions{gap:5px}
+  .table-wrap.quote-list .quote-actions .btn.small{
+    padding:6px 9px;font-size:12.5px;
+  }
+  .table-wrap.quote-list .quote-actions .row-menu-btn,
+  .table-wrap.quote-list .quote-actions .quote-menu-btn{
+    flex-basis:32px;width:32px;
+  }
+}
+/* Khung rất hẹp (phóng to mạnh): nút xuống hai hàng trong cột
+   Thao tác, hiện trọn, không tràn sang cột Mặt hàng/NCC */
+@media(min-width:761px) and (max-width:920px){
+  .table-wrap.quote-list table thead th:nth-child(2),
+  .table-wrap.quote-list table tbody td:nth-child(2){
+    width:162px!important;
+  }
+  .table-wrap.quote-list table thead th:nth-child(3),
+  .table-wrap.quote-list table tbody td:nth-child(3){
+    width:118px!important;
+  }
+  .table-wrap.quote-list table thead th:nth-child(4),
+  .table-wrap.quote-list table tbody td:nth-child(4){
+    width:152px!important;
+  }
+  .table-wrap.quote-list table thead th.actions-head,
+  .table-wrap.quote-list table tbody td.actions-cell{
+    width:150px!important;
+  }
+  .table-wrap.quote-list .quote-actions{flex-wrap:wrap}
+}
+/* Phóng to ~125%: co thêm Khách sỉ/Trạng thái, chữ ngày và nút
+   nhỏ hơn một nấc, tổng cột vừa khung ~753px */
+@media(min-width:761px) and (max-width:1150px){
+  .table-wrap.quote-list table thead th:nth-child(1),
+  .table-wrap.quote-list table tbody td:nth-child(1){width:15%!important}
+  .table-wrap.quote-list table thead th:nth-child(2),
+  .table-wrap.quote-list table tbody td:nth-child(2){
+    width:164px!important;font-size:12px;
+  }
+  .table-wrap.quote-list table thead th:nth-child(3),
+  .table-wrap.quote-list table tbody td:nth-child(3){width:120px!important}
+  .table-wrap.quote-list table thead th:nth-child(4),
+  .table-wrap.quote-list table tbody td:nth-child(4){width:158px!important}
+  .table-wrap.quote-list table thead th.actions-head,
+  .table-wrap.quote-list table tbody td.actions-cell{width:204px!important}
+  .table-wrap.quote-list .quote-actions .btn.small{
+    padding:6px 8px;font-size:12px;
+  }
+  .table-wrap.quote-list .quote-actions .row-menu-btn,
+  .table-wrap.quote-list .quote-actions .quote-menu-btn{
+    flex-basis:30px;width:30px;
+  }
+}
