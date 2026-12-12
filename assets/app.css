@@ -1285,3 +1285,20 @@ td{border-bottom-color:#eadfc9}
 
 /* Liên kết trong câu và dấu câu cuối dính liền, không rơi dấu chấm xuống dòng riêng. */
 .jump-wrap{white-space:nowrap}
+
+/* ===== Thanh đầu điện thoại cố định khi cuộn =====
+   Sticky cũ không giữ được trên một số trình duyệt điện thoại do
+   overflow-x:hidden ở html/body, nên cố định hẳn thanh ở mép trên.
+   Nền đặc, bóng nhẹ; z-index dưới menu trượt (40), lớp mờ (39) và
+   hộp thoại (50) để các lớp đó vẫn nằm trên thanh. Nội dung được
+   chừa đúng chiều cao thanh nên không bị che ở đầu trang. */
+@media(max-width:760px){
+  .main{padding-top:64px}
+  .topbar{
+    position:fixed;top:0;left:0;right:0;width:100%;margin-inline:0;
+    min-height:64px;z-index:30;
+    background:#e7f4d7;backdrop-filter:none;
+    border-bottom:1px solid var(--earth-line,#d8c3a1);
+    box-shadow:0 6px 18px rgba(46,110,60,.14);
+  }
+}
