@@ -1851,7 +1851,7 @@ function monthlyChartCard(months) {
 function tableHTML(headers, rowsHTML, totalHTML, opts = {}) {
   if (!rowsHTML) return `<p class="empty">Chưa có dữ liệu. Bấm nút Thêm để nhập dòng đầu tiên.</p>`;
   /* Bảng không có thao tác (vd Hàng cần soạn) không chừa cột cuối trống */
-  return `<div class="table-wrap"><table><thead><tr>${headers.map((h) => `<th class="${h.num ? "num" : ""}">${esc(h.label)}</th>`).join("")}${opts.noActions ? "" : `<th class="actions-head"></th>`}</tr></thead>
+  return `<div class="table-wrap"><table><thead><tr>${headers.map((h) => `<th class="${h.num ? "num" : ""}">${esc(h.label)}</th>`).join("")}${opts.noActions ? "" : `<th class="actions-head">Thao tác</th>`}</tr></thead>
     <tbody>${rowsHTML}${totalHTML || ""}</tbody></table></div>`;
 }
 /* Nhãn rút gọn cho thẻ điện thoại: nhãn dài xuống dòng xấu, giá trị một hàng.
@@ -2973,7 +2973,7 @@ function viewQuotes() {
         <button class="btn ghost btn-copy" data-quote-copy="${esc(selected.bookId)}">Nhân bản cho khách khác</button>
       </div>
       ${items.length ? `<div class="table-wrap quote-items-desktop"><table><thead><tr>
-        <th class="num">STT / Mã</th><th>Tên hàng</th><th class="num">Đơn giá</th><th class="num">Giá ĐN</th><th class="num">Giá chốt</th>${selected.legacy ? "" : `<th class="actions-head"></th>`}
+        <th class="num">STT / Mã</th><th>Tên hàng</th><th class="num">Đơn giá</th><th class="num">Giá ĐN</th><th class="num">Giá chốt</th>${selected.legacy ? "" : `<th class="actions-head">Thao tác</th>`}
         </tr></thead><tbody>${itemRowsHTML}</tbody></table></div>
         <div class="quote-items-mobile">${itemCardsHTML}</div>
         <p class="chart-note">Sửa Đơn giá, Giá đề nghị và Giá chốt ngay trong ô rồi bấm ra ngoài là tự lưu. Giá chốt nhập số tiền hoặc chữ như ok. Cả ba cột giá đều có trên file Excel xuất ra.</p>`
@@ -2990,8 +2990,8 @@ function viewQuotes() {
       <button class="btn btn-import" id="quoteImportBtn" style="--accent:${accentOf("quotes")}">Tải file Excel báo giá lên</button>
       <button class="btn ghost" data-add="quoteBooks">+ Thêm bảng trống</button>
     </div>
-    ${filtered.length ? `<div class="table-wrap"><table><thead><tr>
-      <th>Khách sỉ</th><th>Áp dụng</th><th>Trạng thái</th><th class="num">Mặt hàng / NCC</th><th class="actions-head"></th>
+    ${filtered.length ? `<div class="table-wrap quote-list"><table><thead><tr>
+      <th>Khách sỉ</th><th>Áp dụng</th><th>Trạng thái</th><th class="num">Mặt hàng / NCC</th><th class="actions-head">Thao tác</th>
       </tr></thead><tbody>${rows}</tbody></table></div>`
       : `<p class="empty">Chưa có bảng báo giá nào. Bấm “Tải file Excel báo giá lên” để lấy bảng giá có sẵn, hoặc thêm bảng trống rồi nhập mặt hàng.</p>`}
     ${detail}`;

@@ -1458,3 +1458,39 @@ td{border-bottom-color:#eadfc9}
   .table-wrap.quote-preview-wrap table{table-layout:auto;min-width:0}
   .table-wrap.quote-preview-wrap td:not(.num){white-space:nowrap}
 }
+
+/* ===== Tiêu đề THAO TÁC + bảng báo giá không bị dồn =====
+   Nguyên nhân dồn: quy tắc cột thao tác có nút chữ (136px) có độ ưu
+   tiên cao hơn quy tắc riêng bảng báo giá (208px) nên cột nút Xem /
+   Xuất Excel / ba chấm bị ép hẹp, nút tràn sang trái che số món và
+   tên nhà cung cấp ở cột Mặt hàng / NCC.
+   Cách sửa: cột cuối có tiêu đề Thao tác căn giữa khớp nút, bảng
+   danh sách báo giá chia độ rộng cột riêng cân đối, cột thao tác đủ
+   rộng cho ba nút, tên nhà cung cấp xuống dòng trong cột của mình. */
+@media(min-width:761px){
+  .table-wrap th.actions-head{
+    text-align:center;white-space:nowrap;
+  }
+  .table-wrap th.actions-head,.table-wrap td.actions-cell{
+    width:84px;padding-inline:6px;
+  }
+  .table-wrap table:has(td.actions-cell .btn.small:not(.row-menu-btn))
+    th.actions-head,
+  .table-wrap table:has(td.actions-cell .btn.small:not(.row-menu-btn))
+    td.actions-cell{width:140px}
+  /* Danh sách báo giá: Khách sỉ nhận phần còn lại */
+  .table-wrap.quote-list table th:nth-child(2),
+  .table-wrap.quote-list table td:nth-child(2){width:196px}
+  .table-wrap.quote-list table th:nth-child(3),
+  .table-wrap.quote-list table td:nth-child(3){width:152px}
+  .table-wrap.quote-list table th:nth-child(4),
+  .table-wrap.quote-list table td:nth-child(4){
+    width:190px;white-space:normal;padding-right:18px;
+  }
+  .table-wrap.quote-list table th.actions-head,
+  .table-wrap.quote-list table td.actions-cell{
+    width:252px;padding-inline:10px;
+  }
+  .table-wrap.quote-list .quote-actions{justify-content:center}
+  .table-wrap.quote-list td.num .cell-note{overflow-wrap:break-word}
+}
