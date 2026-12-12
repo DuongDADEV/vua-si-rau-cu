@@ -1810,3 +1810,24 @@ td{border-bottom-color:#eadfc9}
   .table-wrap.bulk-selecting td.select-empty{display:none}
   .table-wrap.bulk-selecting td.actions-cell{display:none}
 }
+
+/* ===== Nội dung phụ ngắn một dòng khi vừa =====
+   Ghi chú ngắn và tên ngắn không ngắt vụn (Đơn từ tin nhắn, Ba rô
+   lột sạch); nội dung dài vẫn xuống dòng gọn. Điện thoại thu nhãn
+   trái và khoảng cách để giá trị có thêm chỗ một dòng. */
+.nowrap-note,.one-line{white-space:nowrap}
+.table-wrap .cell-note.nowrap-note{white-space:nowrap}
+@media(max-width:760px){
+  .table-wrap td{gap:10px}
+  .table-wrap td::before{flex-basis:92px}
+  .table-wrap td .cell-note.nowrap-note{white-space:nowrap;text-align:right}
+  .table-wrap td.wrap .cell-value{text-align:right}
+}
+@media(max-width:420px){
+  .table-wrap td::before{flex-basis:88px}
+}
+@media(max-width:360px){
+  .table-wrap td{gap:8px}
+  .table-wrap td::before{flex-basis:84px}
+  .table-wrap td .cell-note.nowrap-note{font-size:11.5px}
+}

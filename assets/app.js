@@ -2068,8 +2068,16 @@ function cells(values) {
     const classes = [v.num ? "num" : "", v.wrap ? "wrap" : "", v.pri ? `pri pri-${v.pri}` : "", v.hideEmpty ? "hide-empty" : ""].filter(Boolean).join(" ");
     const style = v.pri ? ` style="--mobile-order:${v.pri}"` : "";
     /* Bọc giá trị trong một khối: ghi chú phụ (cell-note) xuống dòng nhỏ
-       dưới giá trị chính trên điện thoại, không chen ngang cạnh tên/số. */
-    return `<td data-label="${esc(MOBILE_LABELS[v.label] || v.label)}" class="${classes}"${style}><span class="cell-value">${v.html}</span></td>`;
+       dưới giá trị chính trên điện thoại, không chen ngang cạnh tên/số.
+       Nội dung phụ ngắn (Đơn từ tin nhắn, đặt X kg, đã thu, VC...) và
+       tên ngắn giữ một dòng khi vừa, tránh ngắt vụn thô; nội dung dài
+       vẫn xuống dòng gọn trong cột/thẻ. */
+    const html = String(v.html)
+      .replace(/<div class="cell-note([^"]*)">([^<]{1,32})<\/div>/g,
+        (m, extra, text) => `<div class="cell-note${extra} nowrap-note">${text}</div>`)
+      .replace(/<b>([^<]{1,22})<\/b>/g,
+        (m, text) => `<b class="one-line">${text}</b>`);
+    return `<td data-label="${esc(MOBILE_LABELS[v.label] || v.label)}" class="${classes}"${style}><span class="cell-value">${html}</span></td>`;
   }).join("");
 }
 function rowActions(collection, id) {
