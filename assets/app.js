@@ -320,20 +320,27 @@ const productCell = (r) => isLump(r)
 const kgRealOf = (r) => isLump(r) ? 0 : num(r.kgReal);
 const kgOrderOf = (r) => isLump(r) ? 0 : num(r.kgOrder);
 
-/* Công nợ theo hạn từng khách: tiền đã thu được trừ vào đơn nợ CŨ NHẤT trước
-   (FIFO theo ngày bán), phần còn lại của từng đơn có ngày đến hạn riêng
-   = ngày ghi nợ + số ngày được nợ của khách đó. */
+/* Công nợ theo hạn từng khách, có thể đặt hạn riêng từng đơn bán:
+   tiền đã thu được trừ vào đơn nợ CŨ NHẤT trước (FIFO theo ngày bán),
+   phần còn lại của từng đơn có ngày đến hạn = ngày bán + hạn riêng của
+   đơn đó (nếu đã đặt), không thì hạn chung của khách ở mục Công nợ,
+   không có cả hai thì khoản đó chưa đặt hạn nợ. */
+const hasCreditDays = (v) => v !== "" && v !== null && v !== undefined && !isNaN(Number(v));
 function debtStatusOf(debt, creditDays, lots, today) {
   today = today || todayISO();
   if (debt <= 0) return { key: "paid", label: "Đã trả đủ", level: "green", dueDate: "", daysLeft: null, overdueDays: 0 };
-  if (creditDays === "" || creditDays === null || creditDays === undefined || isNaN(Number(creditDays))) {
+  const open = (lots || []).filter((l) => l.remaining > 0)
+    .map((l) => {
+      const own = hasCreditDays(l.creditDays) ? Math.max(0, Math.round(Number(l.creditDays))) : null;
+      const shared = hasCreditDays(creditDays) ? Math.max(0, Math.round(Number(creditDays))) : null;
+      const days = own !== null ? own : shared;
+      return { ...l, creditDaysUsed: days, dueDate: days === null ? "" : addDaysISO(l.date, days) };
+    })
+    .filter((l) => l.dueDate)
+    .sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+  if (!open.length) {
     return { key: "unset", label: "Chưa đặt hạn nợ", level: "grey", dueDate: "", daysLeft: null, overdueDays: 0 };
   }
-  const days = Math.max(0, Math.round(Number(creditDays)));
-  const open = (lots || []).filter((l) => l.remaining > 0)
-    .map((l) => ({ ...l, dueDate: addDaysISO(l.date, days) }))
-    .sort((a, b) => a.dueDate.localeCompare(b.dueDate));
-  if (!open.length) return { key: "paid", label: "Đã trả đủ", level: "green", dueDate: "", daysLeft: null, overdueDays: 0 };
   const nearest = open[0];
   const daysLeft = daysBetween(today, nearest.dueDate);
   if (daysLeft < 0) return { key: "overdue", label: `Quá hạn ${-daysLeft} ngày — cần nhắc thanh toán`, level: "red", dueDate: nearest.dueDate, daysLeft, overdueDays: -daysLeft };
@@ -351,7 +358,7 @@ function customerDebt(name, creditDays) {
     const amount = Math.round(saleTotal(s));
     const covered = Math.max(0, Math.min(amount, pool));
     pool -= covered;
-    return { date: s.date, amount, remaining: amount - covered };
+    return { date: s.date, amount, remaining: amount - covered, creditDays: s.creditDays };
   }).filter((l) => l.remaining > 0);
   const oldest = lots.length ? lots[0].date : "";
   const age = oldest ? Math.max(0, daysBetween(oldest, todayISO())) : 0;
@@ -969,6 +976,8 @@ const SCHEMAS = {
       { key: "packFee", label: "Phí bao bì (vựa chịu) (đ)", type: "number", min: 0, mode: "normal", hint: "Tính vào lãi lỗ, không trừ vào tiền khách trả" },
       { key: "shipFee", label: "Phí vận chuyển thu khách (đ)", type: "number", min: 0, mode: "normal" },
       { key: "paid", label: "Khách đã trả (đ)", type: "number", min: 0 },
+      { key: "creditDays", label: "Số ngày được nợ (đơn này)", type: "number", min: 0, step: "1", allowEmpty: true,
+        placeholder: "Ví dụ: 20", hint: "Để trống thì theo hạn chung của khách ở mục Công nợ" },
       { key: "note", label: "Ghi chú", type: "text", full: true,
         placeholder: "Ví dụ: tiêu xanh 2 lạng, ngò tây 1 lạng, bí đỏ nụ 1 hộp" }
     ],
@@ -2758,7 +2767,7 @@ function viewSales() {
     const debt = saleDebt(s);
     return `<tr>${cells([
       { label: "Ngày", html: dmy(s.date), pri: 6 },
-      { label: "Khách sỉ", html: `<b>${esc(s.customer)}</b>`, wrap: true, pri: 1 },
+      { label: "Khách sỉ", html: `<b>${esc(s.customer)}</b>${hasCreditDays(s.creditDays) ? `<div class="cell-note">Hạn riêng: ${Math.max(0, Math.round(Number(s.creditDays)))} ngày</div>` : ""}`, wrap: true, pri: 1 },
       { label: "Loại rau củ", html: productCell(s), pri: 2, wrap: true },
       { label: "Kg đặt", num: true, html: isLump(s) ? "—" : kg(s.kgOrder) },
       { label: "Kg cân thực", num: true, pri: 5, html: isLump(s) ? "—" : kg(s.kgReal) },
@@ -3093,7 +3102,7 @@ function viewGuide() {
           ["purchases", "Nhập hàng", "Ghi mỗi lần nhập: loại rau, nhà cung cấp, kg đặt, kg nhận thực, giá vốn.", "Món lẻ lặt vặt chỉ biết tổng tiền thì chọn Hoá đơn tổng, ghi chi tiết các món vào ghi chú. Hoá đơn tổng không tính vào tồn kho, vẫn tính tiền nhập và lãi lỗ."],
           ["sales", "Bán sỉ", "Ghi mỗi đơn bán cho khách. Tiền tính theo kg cân thực, không theo kg đặt.", "Đơn món lẻ chỉ biết tổng tiền thì chọn Hoá đơn tổng: vẫn tính doanh thu, lãi lỗ, công nợ và hiện ở Giao hàng hôm nay, không tính vào tồn kho."],
           ["delivery", "Giao hàng hôm nay", "Chọn ngày giao để xem tổng hàng cần soạn theo từng loại rau.", "Bên dưới là danh sách từng đơn giao trong ngày."],
-          ["debt", "Công nợ khách", "Xem mỗi khách còn nợ bao nhiêu và số ngày được nợ.", "Sắp đến hạn (còn 3 ngày), đến hạn hôm nay, quá hạn sẽ hiện cảnh báo rõ để nhắc bên mua thanh toán."],
+          ["debt", "Công nợ khách", "Xem mỗi khách còn nợ bao nhiêu và số ngày được nợ.", "Sắp đến hạn (còn 3 ngày), đến hạn hôm nay, quá hạn sẽ hiện cảnh báo rõ để nhắc bên mua thanh toán. Đơn nào đặt hạn riêng ngay trên đơn bán thì tính theo hạn riêng đó, để trống thì theo hạn chung của khách."],
           ["stock", "Tồn & hao hụt", "Tồn ước tính = tổng nhập - tổng bán - kg hỏng/héo.", "Bấm “Ghi hao hụt” khi có hàng hỏng, héo để số tồn đúng hơn."],
           ["profit", "Lãi lỗ theo ngày", "Cuối ngày bấm “Thêm chi phí ngày”: vận chuyển vựa chịu, số nhân viên thuê theo ngày + tiền công, bốc xếp và phí chợ. Bao bì ghi trên đơn bán tự cộng vào cột Bao bì.", "Lãi ngày = doanh thu - tiền nhập hàng - chi phí ngày."],
           ["catalog", "Danh mục & Giá", "Danh sách loại rau củ và bảng giá: giá nhập tham khảo, giá bán tuần này, giá khách VIP.", "Thêm loại rau mới ở đây để lần sau chọn nhanh khi nhập và bán."]
@@ -3270,6 +3279,7 @@ const SECTION_INFO = {
       <ul>
         <li><b>Phí bao bì do vựa chịu</b>: khách trả đủ tiền hàng + vận chuyển thu khách, bao bì không trừ vào hoá đơn khách mà tự cộng vào chi phí ở Lãi lỗ theo ngày. Ví dụ bán 900.000đ, nhập 630.000đ, bao bì 20.000đ thì lãi thực 250.000đ. Đừng ghi lại bao bì vào chi phí ngày kẻo tính hai lần.</li>
         <li>Món lẻ chỉ biết tổng tiền thì chọn <b>Hoá đơn tổng</b> khi thêm đơn: không tính tồn kho, vẫn tính doanh thu, lãi lỗ và công nợ.</li>
+        <li>Đơn nào cho nợ khác hạn chung của khách thì nhập <b>Số ngày được nợ (đơn này)</b> ngay trên đơn đó, ví dụ đơn 12/12 cho nợ 20 ngày còn đơn 14/12 cho nợ 15 ngày. Để trống thì đơn theo hạn chung của khách ở mục Công nợ.</li>
       </ul>`
   },
   debt: {
@@ -3283,7 +3293,8 @@ const SECTION_INFO = {
       </ol>
       <h3>Lưu ý</h3>
       <ul>
-        <li>Ngày đến hạn = ngày ghi nợ + số ngày được nợ, hiện rõ ở cột Ngày đến hạn. Còn <b>3 ngày</b> nữa web báo <b>Sắp đến hạn</b>, đúng ngày báo <b>Đến hạn hôm nay</b>, qua ngày mà chưa trả báo <b>Quá hạn — cần nhắc thanh toán</b>.</li>
+        <li>Ngày đến hạn = ngày bán + số ngày được nợ, hiện rõ ở cột Ngày đến hạn. Còn <b>3 ngày</b> nữa web báo <b>Sắp đến hạn</b>, đúng ngày báo <b>Đến hạn hôm nay</b>, qua ngày mà chưa trả báo <b>Quá hạn — cần nhắc thanh toán</b>.</li>
+        <li>Đơn nào có <b>hạn riêng</b> đặt ngay trên đơn bán thì tính theo hạn riêng đó, không bị hạn chung của khách ghi đè. Ví dụ cùng một khách: đơn 12/12 hạn riêng 20 ngày đến hạn 01/01, đơn 14/12 hạn riêng 15 ngày đến hạn 29/12. Tiền khách trả trừ vào khoản nợ cũ nhất trước.</li>
         <li>Cảnh báo hiện tại đây và ở Tổng quan khi mở web, web chưa tự gửi tin nhắn cho khách.</li>
       </ul>`
   },

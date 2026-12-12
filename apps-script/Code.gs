@@ -109,7 +109,8 @@ var COLLECTIONS = {
       ["paid", "Đã thu", "num"],
       ["debt", "Còn nợ", "num"],
       ["warning", "Cảnh báo hạn mức", "text"],
-      ["note", "Ghi chú", "text"]
+      ["note", "Ghi chú", "text"],
+      ["creditDays", "Số ngày được nợ (đơn này)", "numOrBlank"]
     ]
   },
   customers: {
@@ -258,7 +259,7 @@ function getSheet_(name) {
 }
 
 /* Lấy tab của một collection, tự tạo tab + tiêu đề cho bảng báo giá nếu chưa có,
-   và tự thêm cột "Số ngày được nợ" vào CUỐI tab Công nợ khách nếu thiếu
+   và tự thêm cột hạn nợ vào CUỐI tab Công nợ khách / Bán sỉ nếu thiếu
    (không chèn giữa để không phá các cột công thức cũ). */
 function getSheetFor_(collection) {
   var cfg = COLLECTIONS[collection];
@@ -288,13 +289,17 @@ function getSheetFor_(collection) {
       });
     }
   }
-  if (collection === "customers") {
+  if (collection === "customers" || collection === "sales") {
+    /* Tự thêm cột hạn nợ vào CUỐI tab nếu thiếu: "Số ngày được nợ" ở
+       Công nợ khách, "Số ngày được nợ (đơn này)" ở Bán sỉ (hạn riêng
+       từng đơn, để trống là theo hạn chung của khách). */
+    var wantHeader = collection === "customers" ? "Số ngày được nợ" : "Số ngày được nợ (đơn này)";
     var lastCol = Math.max(sheet.getLastColumn(), 1);
-    var custHeaders = sheet.getRange(1, 1, 1, lastCol).getValues()[0].map(function (h) {
+    var headersNow = sheet.getRange(1, 1, 1, lastCol).getValues()[0].map(function (h) {
       return String(h || "").trim();
     });
-    if (custHeaders.indexOf("Số ngày được nợ") < 0) {
-      sheet.getRange(1, lastCol + 1).setValue("Số ngày được nợ").setFontWeight("bold");
+    if (headersNow.indexOf(wantHeader) < 0) {
+      sheet.getRange(1, lastCol + 1).setValue(wantHeader).setFontWeight("bold");
     }
   }
   return sheet;

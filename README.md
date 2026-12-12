@@ -56,7 +56,9 @@ không chia sẻ công khai.
 
 Mỗi lần sửa `Code.gs` sau này, phải **Triển khai → Quản lý bản triển khai → sửa → Phiên bản mới**
 thì URL cũ mới chạy code mới. Bản Code.gs hiện tại tự tạo tab **Bảng báo giá**,
-**Chi tiết báo giá** và cột **Số ngày được nợ** ở cuối tab Công nợ khách khi
+**Chi tiết báo giá**, cột **Số ngày được nợ** ở cuối tab Công nợ khách và cột
+**Số ngày được nợ (đơn này)** ở cuối tab Bán sỉ (hạn nợ riêng từng đơn bán,
+để trống là theo hạn chung của khách) khi
 web tải dữ liệu lần đầu sau khi triển khai phiên bản mới; không cần tạo tay.
 Trước khi dán Code.gs mới, tính năng bảng báo giá/hạn nợ riêng chưa lưu được
 trên dữ liệu thật (web báo rõ), các mục cũ vẫn dùng bình thường.
