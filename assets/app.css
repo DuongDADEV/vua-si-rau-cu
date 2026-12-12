@@ -1132,15 +1132,19 @@ tr.quote-selected td{background:#ddefc9}
 
 /* Hàng tiêu đề bảng: xanh lá đậm, chữ trắng, căn giữa để phân biệt rõ với dòng dữ liệu.
    Độ ưu tiên cao + !important để không bị các lớp giao diện phía trên ghi đè nhạt trở lại. */
-.table-wrap thead th,thead th{
-  background:linear-gradient(180deg,#1e7a34,#14532d)!important;
+/* Một màu xanh phẳng duy nhất cho toàn hàng, gồm cột thao tác dính phải,
+   để không bị vệt đứt màu ở cuối hàng khi cuộn ngang. */
+.table-wrap thead,.table-wrap thead tr,thead,thead tr{
+  background:#176b35!important;
+}
+.table-wrap thead th,thead th,
+.table-wrap thead th.actions-head,thead th.actions-head{
+  background:#176b35!important;
+  background-image:none!important;
   color:#ffffff!important;
   font-weight:800;
   text-align:center;
   border-bottom:2px solid #0f4023!important;
-}
-@media(min-width:761px){
-  .table-wrap thead th.actions-head{background:#14532d!important;color:#ffffff!important}
 }
 
 /* ===== Phối chút nâu đất: điểm nhấn ấm, xanh lá vẫn chủ đạo ===== */
