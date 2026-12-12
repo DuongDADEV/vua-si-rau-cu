@@ -1894,3 +1894,73 @@ td{border-bottom-color:#eadfc9}
 .msg-note,.table-wrap .msg-note{
   white-space:nowrap;overflow-wrap:normal;word-break:normal;
 }
+
+/* ===== Bán sỉ: bỏ tiêu đề THAO TÁC, căn lại cột =====
+   Cột nút ba chấm không còn chữ tiêu đề nên co vừa nút (64px thay
+   84px). Cột số trước đây mỗi cột 12% khung (5 cột = 60%) ép Ngày
+   ngắt vụn 13/12/202|6 và tên khách xuống ba dòng. Nay chia bề ngang
+   cố định vừa khung ~1026px màn 1366: Ngày 112 (ngày một dòng),
+   Khách sỉ 168 (tên dài hai dòng gọn), Loại rau củ 140 (nhãn Hoá
+   đơn tổng một dòng), Kg 96, Giá/kg 92, Bao bì/VC 96, Tổng 124,
+   Còn nợ 112, nút 64. Tổng ~1004px, dư ít chia đều, không tràn
+   khung, không đè cột. Khi chọn xoá hàng loạt thêm cột ô tích
+   54px ở đầu, các cột sau lùi một vị trí và co nhẹ cột Khách/Tổng. */
+@media(min-width:761px){
+  .table-wrap.sales-table table thead th:nth-child(1),
+  .table-wrap.sales-table table tbody td:nth-child(1){
+    width:112px!important;white-space:nowrap;padding-inline:12px;
+  }
+  .table-wrap.sales-table table thead th:nth-child(2),
+  .table-wrap.sales-table table tbody td:nth-child(2){
+    width:168px!important;max-width:none;padding-inline:12px;
+  }
+  .table-wrap.sales-table table thead th:nth-child(3),
+  .table-wrap.sales-table table tbody td:nth-child(3){
+    width:140px!important;max-width:none;padding-inline:12px;
+  }
+  .table-wrap.sales-table table thead th:nth-child(4),
+  .table-wrap.sales-table table tbody td:nth-child(4){width:96px!important}
+  .table-wrap.sales-table table thead th:nth-child(5),
+  .table-wrap.sales-table table tbody td:nth-child(5){width:92px!important}
+  .table-wrap.sales-table table thead th:nth-child(6),
+  .table-wrap.sales-table table tbody td:nth-child(6){width:96px!important}
+  .table-wrap.sales-table table thead th:nth-child(7),
+  .table-wrap.sales-table table tbody td:nth-child(7){width:124px!important}
+  .table-wrap.sales-table table thead th:nth-child(8),
+  .table-wrap.sales-table table tbody td:nth-child(8){
+    width:112px!important;padding-right:12px;
+  }
+  .table-wrap.sales-table table thead th.actions-head,
+  .table-wrap.sales-table table tbody td.actions-cell{
+    width:64px!important;padding-inline:6px;
+  }
+  /* Chọn xoá hàng loạt: cột ô tích đầu bảng, cột còn lại lùi một */
+  .table-wrap.sales-table.bulk-selecting table thead th:nth-child(1),
+  .table-wrap.sales-table.bulk-selecting table tbody td:nth-child(1){
+    width:54px!important;white-space:normal;padding-inline:6px;
+  }
+  .table-wrap.sales-table.bulk-selecting table thead th:nth-child(2),
+  .table-wrap.sales-table.bulk-selecting table tbody td:nth-child(2){
+    width:112px!important;white-space:nowrap;padding-inline:12px;
+  }
+  .table-wrap.sales-table.bulk-selecting table thead th:nth-child(3),
+  .table-wrap.sales-table.bulk-selecting table tbody td:nth-child(3){
+    width:148px!important;padding-inline:12px;
+  }
+  .table-wrap.sales-table.bulk-selecting table thead th:nth-child(4),
+  .table-wrap.sales-table.bulk-selecting table tbody td:nth-child(4){
+    width:140px!important;padding-inline:12px;
+  }
+  .table-wrap.sales-table.bulk-selecting table thead th:nth-child(5),
+  .table-wrap.sales-table.bulk-selecting table tbody td:nth-child(5){width:92px!important}
+  .table-wrap.sales-table.bulk-selecting table thead th:nth-child(6),
+  .table-wrap.sales-table.bulk-selecting table tbody td:nth-child(6){width:88px!important}
+  .table-wrap.sales-table.bulk-selecting table thead th:nth-child(7),
+  .table-wrap.sales-table.bulk-selecting table tbody td:nth-child(7){width:92px!important}
+  .table-wrap.sales-table.bulk-selecting table thead th:nth-child(8),
+  .table-wrap.sales-table.bulk-selecting table tbody td:nth-child(8){width:118px!important}
+  .table-wrap.sales-table.bulk-selecting table thead th:nth-child(9),
+  .table-wrap.sales-table.bulk-selecting table tbody td:nth-child(9){
+    width:108px!important;padding-right:12px;
+  }
+}

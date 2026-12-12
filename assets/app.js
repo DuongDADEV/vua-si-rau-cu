@@ -2060,7 +2060,7 @@ function tableHTML(headers, rowsHTML, totalHTML, opts = {}) {
   /* Bảng không có thao tác (vd Hàng cần soạn) không chừa cột cuối trống.
      Chế độ chọn nhiều để xoá thêm cột ô tích ở đầu mỗi hàng. */
   const wrapClass = ["table-wrap", opts.className || ""].filter(Boolean).join(" ");
-  return `<div class="${wrapClass}"><table><thead><tr>${opts.select ? `<th class="select-head">Chọn</th>` : ""}${headers.map((h) => `<th class="${h.num ? "num" : ""}">${esc(h.label)}</th>`).join("")}${opts.noActions ? "" : `<th class="actions-head">Thao tác</th>`}</tr></thead>
+  return `<div class="${wrapClass}"><table><thead><tr>${opts.select ? `<th class="select-head">Chọn</th>` : ""}${headers.map((h) => `<th class="${h.num ? "num" : ""}">${esc(h.label)}</th>`).join("")}${opts.noActions ? "" : `<th class="actions-head">${esc(opts.actionsLabel ?? "Thao tác")}</th>`}</tr></thead>
     <tbody>${rowsHTML}${totalHTML || ""}</tbody></table></div>`;
 }
 /* Nhãn rút gọn cho thẻ điện thoại: nhãn dài xuống dòng xấu, giá trị một hàng.
@@ -3691,7 +3691,7 @@ function viewSales() {
       <button class="btn" data-add="sales" style="--accent:${accentOf(section)}">+ Thêm đơn bán</button>
     </div>
     ${bulkDeleteBarHTML("sales", rows)}
-    ${tableHTML([{ label: "Ngày" }, { label: "Khách sỉ" }, { label: "Loại rau củ" }, { label: "Kg cân / đặt", num: true }, { label: "Giá/kg", num: true }, { label: "Bao bì / VC", num: true }, { label: "Tổng / đã thu", num: true }, { label: "Còn nợ", num: true }], body, total, { select: isBulkSelecting("sales"), className: "product-table" + (isBulkSelecting("sales") ? " bulk-selecting" : "") })}`;
+    ${tableHTML([{ label: "Ngày" }, { label: "Khách sỉ" }, { label: "Loại rau củ" }, { label: "Kg cân / đặt", num: true }, { label: "Giá/kg", num: true }, { label: "Bao bì / VC", num: true }, { label: "Tổng / đã thu", num: true }, { label: "Còn nợ", num: true }], body, total, { select: isBulkSelecting("sales"), actionsLabel: "", className: "product-table sales-table" + (isBulkSelecting("sales") ? " bulk-selecting" : "") })}`;
 }
 
 /* Giao hàng hôm nay */
