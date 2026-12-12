@@ -1399,3 +1399,62 @@ td{border-bottom-color:#eadfc9}
   background:#fffdf7;color:#8a5a33;border-color:#d8c3a1;box-shadow:none;
 }
 .btn.ghost.btn-template:hover{background:#fbf3e6}
+
+/* ===== Số tiền/tiêu đề không bị cột thao tác dính phải che =====
+   Nguyên nhân: bảng nhiều cột (Bán sỉ 9 cột) rộng hơn khung chứa,
+   cột ba chấm dính phải (position:sticky;right:0) trượt vào trong
+   khung và đè lên cột Còn nợ kề nó, cắt cụt tiêu đề và số tiền.
+   Cách sửa: bảng chia cột cố định vừa đúng bề ngang khung, cột chữ
+   xuống dòng thay vì đẩy bảng rộng ra, cột tiền đủ rộng cho số lớn,
+   cột thao tác chỉ vừa nút và tách đệm rõ khỏi cột tiền cuối.
+   Màn hình hẹp hơn: bảng giữ bề ngang tối thiểu và cuộn ngang,
+   cột thao tác không dính nữa nên không bao giờ đè lên số. */
+@media(min-width:761px){
+  .table-wrap table{table-layout:fixed;width:100%}
+  .table-wrap th,.table-wrap td{min-width:0}
+  .table-wrap td:not(.num):not(.actions-cell){white-space:normal;overflow-wrap:break-word}
+  .table-wrap .cell-note{white-space:normal}
+  .table-wrap th.num,.table-wrap td.num{
+    min-width:0;white-space:nowrap;padding-inline:10px;
+  }
+  /* Cột tiền cuối tách rõ khỏi nút ba chấm */
+  .table-wrap td.num:has(+ td.actions-cell),
+  .table-wrap th.num:has(+ th.actions-head){padding-right:16px}
+  .table-wrap th.actions-head,.table-wrap td.actions-cell{
+    width:56px;padding-inline:8px;
+  }
+  /* Bảng có nút chữ trong cột thao tác (Đặt hạn nợ, Ghi hao hụt,
+     Nhập chi phí) và bảng báo giá (Xem / Xuất Excel / ba chấm) */
+  .table-wrap table:has(td.actions-cell .btn.small:not(.row-menu-btn))
+    th.actions-head,
+  .table-wrap table:has(td.actions-cell .btn.small:not(.row-menu-btn))
+    td.actions-cell{width:136px}
+  .table-wrap table:has(td.actions-cell .quote-actions) th.actions-head,
+  .table-wrap table:has(td.actions-cell .quote-actions) td.actions-cell{
+    width:208px;
+  }
+  /* Cột số rộng hơn mức cũ theo số cột, đủ cho số tiền lớn */
+  .table-wrap table:has(>thead>tr>th:nth-child(3):last-child) th.num,
+  .table-wrap table:has(>thead>tr>th:nth-child(3):last-child) td.num{width:26%}
+  .table-wrap table:has(>thead>tr>th:nth-child(4):last-child) th.num,
+  .table-wrap table:has(>thead>tr>th:nth-child(4):last-child) td.num{width:22%}
+  .table-wrap table:has(>thead>tr>th:nth-child(5):last-child) th.num,
+  .table-wrap table:has(>thead>tr>th:nth-child(5):last-child) td.num{width:18%}
+  .table-wrap table:has(>thead>tr>th:nth-child(6):last-child) th.num,
+  .table-wrap table:has(>thead>tr>th:nth-child(6):last-child) td.num{width:16%}
+  .table-wrap table:has(>thead>tr>th:nth-child(7):last-child) th.num,
+  .table-wrap table:has(>thead>tr>th:nth-child(7):last-child) td.num{width:14.5%}
+  .table-wrap table:has(>thead>tr>th:nth-child(8):last-child) th.num,
+  .table-wrap table:has(>thead>tr>th:nth-child(8):last-child) td.num{width:13%}
+  .table-wrap table:has(>thead>tr>th:nth-child(9):last-child) th.num,
+  .table-wrap table:has(>thead>tr>th:nth-child(9):last-child) td.num{width:12%}
+}
+@media(min-width:761px) and (max-width:1279px){
+  .table-wrap table{min-width:1020px}
+  .table-wrap th.actions-head,.table-wrap td.actions-cell{position:static}
+}
+@media(min-width:761px){
+  /* Bảng xem trước trong hộp thoại giữ cách chia cột cũ, cuộn trong khung */
+  .table-wrap.quote-preview-wrap table{table-layout:auto;min-width:0}
+  .table-wrap.quote-preview-wrap td:not(.num){white-space:nowrap}
+}
