@@ -1319,3 +1319,50 @@ td{border-bottom-color:#eadfc9}
   .table-wrap tr.total-row td.actions-cell{background:#d9efc9}
   .table-wrap tr.quote-group-row td.actions-cell{background:#f7ecd9}
 }
+
+/* ===== Cột cuối liền mạch khi di chuột + tiêu đề khớp nội dung =====
+   Nguyên nhân vệt tách: hàng (tr) đổi màu có hiệu ứng mờ dần 0,15s
+   trong khi cột thao tác dính phải (td riêng, nền đặc) đổi màu ngay
+   lập tức, nên di chuột nhanh là hai phần lệch màu, vệt cắt qua nhãn.
+   Cách sửa: bỏ hẳn hiệu ứng mờ dần, tô nền lên từng ô của hàng theo
+   trạng thái, toàn hàng gồm cột dính phải luôn cùng một màu tức thì.
+   Độ rộng cột: cột số không còn co tối thiểu (width:1% cũ đẩy số dồn
+   phải, cột chữ rộng thừa), thay bằng tỉ lệ theo số cột của bảng;
+   tiêu đề căn cùng phía với nội dung (chữ trái, số phải) và cùng đệm
+   ngang nên không lệch với số/chữ bên dưới. */
+@media(min-width:761px){
+  .table-wrap tbody tr{transition:none;background:#ffffff}
+  .table-wrap tbody td{background:#ffffff}
+  .table-wrap tbody tr:hover{background:#eaf6df}
+  .table-wrap tbody tr:hover td{background:#eaf6df}
+  .table-wrap tbody tr.quote-selected{background:#ddefc9}
+  .table-wrap tbody tr.quote-selected td{background:#ddefc9}
+  .table-wrap tbody tr.quote-selected:hover td{background:#d3eabd}
+  .table-wrap tbody tr.total-row{background:#d9efc9}
+  .table-wrap tbody tr.total-row td{background:#d9efc9}
+  .table-wrap tbody tr.total-row:hover td{background:#cdeabd}
+  .table-wrap tbody tr.quote-group-row{background:#f7ecd9}
+  .table-wrap tbody tr.quote-group-row td{background:#f7ecd9}
+  .table-wrap tbody tr.quote-group-row:hover td{background:#f3e3cb}
+  /* Tiêu đề căn khớp nội dung: cột chữ trái, cột số phải */
+  .table-wrap thead th{text-align:left}
+  .table-wrap thead th.num{text-align:right}
+  /* Cột chữ không rộng thừa, cột số có tỉ lệ riêng theo số cột */
+  .table-wrap th:not(.num):not(.actions-head),
+  .table-wrap td:not(.num):not(.actions-cell){max-width:320px}
+  .table-wrap th.num,.table-wrap td.num{width:auto;min-width:104px}
+  .table-wrap table:has(>thead>tr>th:nth-child(3):last-child) th.num,
+  .table-wrap table:has(>thead>tr>th:nth-child(3):last-child) td.num{width:24%}
+  .table-wrap table:has(>thead>tr>th:nth-child(4):last-child) th.num,
+  .table-wrap table:has(>thead>tr>th:nth-child(4):last-child) td.num{width:19%}
+  .table-wrap table:has(>thead>tr>th:nth-child(5):last-child) th.num,
+  .table-wrap table:has(>thead>tr>th:nth-child(5):last-child) td.num{width:17%}
+  .table-wrap table:has(>thead>tr>th:nth-child(6):last-child) th.num,
+  .table-wrap table:has(>thead>tr>th:nth-child(6):last-child) td.num{width:15%}
+  .table-wrap table:has(>thead>tr>th:nth-child(7):last-child) th.num,
+  .table-wrap table:has(>thead>tr>th:nth-child(7):last-child) td.num{width:13%}
+  .table-wrap table:has(>thead>tr>th:nth-child(8):last-child) th.num,
+  .table-wrap table:has(>thead>tr>th:nth-child(8):last-child) td.num{width:11.5%}
+  .table-wrap table:has(>thead>tr>th:nth-child(9):last-child) th.num,
+  .table-wrap table:has(>thead>tr>th:nth-child(9):last-child) td.num{width:10.5%}
+}
