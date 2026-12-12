@@ -1191,3 +1191,40 @@ td{border-bottom-color:#eadfc9}
   td{border-bottom-color:#eadfc9}
   .qi-group{background:#f7ecd9;border-color:var(--earth-line);color:#6b4a2a}
 }
+
+/* ===== Biểu đồ dễ đọc: chữ to, tương phản rõ (máy tính + điện thoại) =====
+   SVG co theo bề ngang thẻ nên trên điện thoại chữ bị thu nhỏ theo;
+   cỡ dưới đây tính cả hệ số co đó, điện thoại tăng thêm một nấc. */
+.chart-card{padding-top:20px;overflow:visible}
+.chart-card h3,.monthly-full h3{font-size:17px;line-height:1.4;margin:2px 0 4px}
+.chart-sub{font-size:13.5px;line-height:1.45;margin:0 0 8px;color:#41634a}
+.chart-legend{font-size:13.5px;gap:18px;margin-top:10px;color:#33523c;font-weight:600}
+.chart-legend .dot-legend{width:12px;height:12px;border-radius:3px}
+.svg-chart .axis-label,.col-chart .axis-label{font-size:13.5px;fill:#41634a;font-weight:600}
+.svg-chart .day-label,.col-chart .day-label{font-size:13.5px;fill:#24402e;font-weight:700}
+.svg-chart .bar-name{font-size:14.5px;fill:#1d3a28;font-weight:600}
+.svg-chart .value-label{font-size:14px;font-weight:800;fill:#1d3a28}
+.svg-chart .direct-label{font-size:14.5px;font-weight:800;fill:#12351f}
+.svg-chart .direct-sub{font-size:13px}
+.svg-chart .flag-label{font-size:13px}
+/* Nhãn lãi/lỗ nằm trên cột xanh vẫn rõ: chữ đậm màu sẫm + viền trắng quanh chữ */
+.svg-chart .value-label.profit{fill:#7a4d00;stroke:#ffffff;stroke-width:4.5px;paint-order:stroke;stroke-linejoin:round}
+.svg-chart .value-label.neg{fill:#b91c1c;stroke:#ffffff;stroke-width:4.5px;paint-order:stroke;stroke-linejoin:round}
+.chart-tip{font-size:15px;line-height:1.55;padding:10px 14px}
+.month-row{font-size:14px}
+.month-head{font-size:12.5px}
+@media(max-width:760px){
+  .chart-card{padding:16px 14px}
+  .chart-card h3,.monthly-full h3{font-size:16.5px}
+  .chart-sub{font-size:13px}
+  .chart-legend{font-size:13px}
+  /* Thẻ điện thoại hẹp, SVG co còn khoảng 0,6 lần: tăng cỡ trong SVG
+     để chữ hiện thật khoảng 11-12px, không bé hơn chữ thường của trang */
+  .svg-chart .axis-label,.col-chart .axis-label{font-size:18px}
+  .svg-chart .day-label,.col-chart .day-label{font-size:18px}
+  .svg-chart .bar-name{font-size:19px}
+  .svg-chart .value-label{font-size:18.5px}
+  .svg-chart .direct-label{font-size:19px}
+  .svg-chart .direct-sub{font-size:16px}
+  .month-row{font-size:13.5px}
+}

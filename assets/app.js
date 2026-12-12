@@ -1473,14 +1473,15 @@ function combinedTip(r, profitLabel) {
 }
 function revenueProfitChart(rows, opts = {}) {
   if (!rows.length) return `<p class="empty">Chưa có dữ liệu.</p>`;
-  const W = opts.wide ? 980 : 560, H = opts.wide ? 310 : 272, padL = 56, padR = 16, padT = 22, padB = 36;
+  const wide = opts.wide && window.innerWidth > 760;
+  const W = wide ? 980 : 560, H = wide ? 310 : 286, padL = 66, padR = 18, padT = 32, padB = 42;
   const plotW = W - padL - padR, plotH = H - padT - padB;
   const maxV = Math.max(...rows.flatMap((r) => [r.revenue, r.profit]), 1);
   const minV = Math.min(...rows.map((r) => r.profit), 0);
   const { lo, hi, ticks } = niceScale(minV, maxV, 3);
   const y = (v) => padT + (hi - v) / (hi - lo) * plotH;
   const groupW = plotW / rows.length;
-  const barW = Math.min(opts.wide ? 110 : 64, groupW * 0.58);
+  const barW = Math.min(wide ? 110 : 64, groupW * 0.58);
   const grid = ticks.map((t) => `
     <line class="grid-line" x1="${padL}" y1="${y(t).toFixed(1)}" x2="${W - padR}" y2="${y(t).toFixed(1)}"/>
     <text class="axis-label" x="${padL - 8}" y="${(y(t) + 4).toFixed(1)}" text-anchor="end">${fmtAxis(t)}</text>`).join("");
@@ -1498,7 +1499,7 @@ function revenueProfitChart(rows, opts = {}) {
     const dotColor = r.profit < 0 ? "#ff6b57" : "#f2b705";
     /* Tối giản: chỉ ghi số lãi/lỗ của kỳ mới nhất, chi tiết còn lại ở tooltip/bảng */
     const profitLabel = i === rows.length - 1 && r.profit !== 0
-      ? `<text class="value-label ${r.profit < 0 ? "neg" : "profit"}" x="${cx.toFixed(1)}" y="${(pts[i][1] + (r.profit < 0 ? 18 : -10)).toFixed(1)}" text-anchor="middle">${fmtAxis(r.profit)}</text>` : "";
+      ? `<text class="value-label ${r.profit < 0 ? "neg" : "profit"}" x="${cx.toFixed(1)}" y="${(pts[i][1] + (r.profit < 0 ? 22 : -13)).toFixed(1)}" text-anchor="middle">${fmtAxis(r.profit)}</text>` : "";
     const revenueLabel = "";
     const showDayLabel = rows.length <= 7 || i % 3 === 0 || i === rows.length - 1;
     return `<g class="chart-group">
@@ -1537,8 +1538,8 @@ function wrapLabel(label, maxChars = 15) {
    Số hiện thẳng ở cuối cột; hover chỉ để xem thêm chi tiết. */
 function hBarChart(rows, opts = {}) {
   if (!rows.length) return `<p class="empty">Chưa có dữ liệu.</p>`;
-  const W = 560, padL = 118, padR = opts.valuePad || 76, padT = 8, padB = 26;
-  const rowH = 34;
+  const W = 560, padL = 136, padR = opts.valuePad || 92, padT = 10, padB = 32;
+  const rowH = 40;
   const H = padT + rows.length * rowH + padB;
   const plotW = W - padL - padR;
   const maxV = Math.max(...rows.map((r) => r.value), 1);
@@ -1550,14 +1551,14 @@ function hBarChart(rows, opts = {}) {
     ${ti === 0 || ti === ticks.length - 1 ? `<text class="axis-label" x="${x(t).toFixed(1)}" y="${H - 8}" text-anchor="middle">${fmtTick(t)}${opts.unit && t === ticks[ticks.length - 1] ? " " + opts.unit : ""}</text>` : ""}`).join("");
   const bars = rows.map((r, i) => {
     const cy = padT + i * rowH + rowH / 2;
-    const lines = wrapLabel(r.label);
-    const label = lines.map((ln, j) => `<text class="bar-name" x="${padL - 10}" y="${(cy + (lines.length === 1 ? 4 : j === 0 ? -1 : 13)).toFixed(1)}" text-anchor="end">${esc(ln)}</text>`).join("");
+    const lines = wrapLabel(r.label, 13);
+    const label = lines.map((ln, j) => `<text class="bar-name" x="${padL - 10}" y="${(cy + (lines.length === 1 ? 5 : j === 0 ? -2 : 16)).toFixed(1)}" text-anchor="end">${esc(ln)}</text>`).join("");
     const w = Math.max(3, x(Math.max(r.value, 0)) - padL);
     const tip = opts.tip ? opts.tip(r) : `${r.label}\n${r.text}`;
     const valueText = r.valueText || r.text || "";
     const risk = r.risk ? `<tspan fill="${r.risk === "red" ? "#ff6b57" : "#ff9f43"}"> ⚠</tspan>` : "";
-    return `${label}<rect class="h-bar chart-hover" x="${padL}" y="${(cy - 7).toFixed(1)}" width="${w.toFixed(1)}" height="14" rx="3" fill="${r.color || opts.color || "#35c759"}" style="animation-delay:${i * 50}ms"${tipAttr(tip)}></rect>
-    <text class="value-label" x="${(padL + w + 7).toFixed(1)}" y="${(cy + 4).toFixed(1)}">${esc(valueText)}${risk}${r.flag ? `<tspan fill="#ff6b57"> ⚠</tspan>` : ""}</text>`;
+    return `${label}<rect class="h-bar chart-hover" x="${padL}" y="${(cy - 8).toFixed(1)}" width="${w.toFixed(1)}" height="16" rx="3" fill="${r.color || opts.color || "#35c759"}" style="animation-delay:${i * 50}ms"${tipAttr(tip)}></rect>
+    <text class="value-label" x="${(padL + w + 8).toFixed(1)}" y="${(cy + 5).toFixed(1)}">${esc(valueText)}${risk}${r.flag ? `<tspan fill="#ff6b57"> ⚠</tspan>` : ""}</text>`;
   }).join("");
   return `<svg class="svg-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(opts.ariaLabel || "Biểu đồ ngang")}">${grid}${bars}</svg>` +
     (opts.legend ? legendHTML(opts.legend) : "");
@@ -1576,7 +1577,7 @@ function debtPairChart(customers) {
     .map((c) => ({ ...c, risk: debtRisk(c) }))
     .sort((a, b) => (b.risk.level === "red") - (a.risk.level === "red") || (b.risk.level === "amber") - (a.risk.level === "amber") || b.age - a.age || b.debt - a.debt);
   if (!rows.length) return `<p class="empty">Chưa có khách còn nợ.</p>`;
-  const W = 560, rowH = 40, padL = 112, plotR = 368, padT = 8, padB = 26;
+  const W = 560, rowH = 46, padL = 132, plotR = 352, padT = 10, padB = 32;
   const H = padT + rows.length * rowH + padB;
   const plotW = plotR - padL;
   const maxDebt = Math.max(...rows.map((c) => c.debt), 1);
@@ -1588,12 +1589,12 @@ function debtPairChart(customers) {
   const debtColors = { red: "#e64533", amber: "#ff9f43", safe: "#35c759" };
   const bars = rows.map((c, i) => {
     const cy = padT + i * rowH + rowH / 2;
-    const lines = wrapLabel(c.name, 14);
-    const label = lines.map((ln, j) => `<text class="bar-name" x="${padL - 10}" y="${(cy + (lines.length === 1 ? 4 : j === 0 ? -2 : 12)).toFixed(1)}" text-anchor="end">${esc(ln)}</text>`).join("");
+    const lines = wrapLabel(c.name, 12);
+    const label = lines.map((ln, j) => `<text class="bar-name" x="${padL - 10}" y="${(cy + (lines.length === 1 ? 5 : j === 0 ? -3 : 16)).toFixed(1)}" text-anchor="end">${esc(ln)}</text>`).join("");
     const tip = `${c.name}\nCòn nợ: ${money(c.debt)}\nSố ngày được nợ: ${c.creditDays === "" || c.creditDays === undefined ? "chưa đặt" : c.creditDays + " ngày"}\nNợ cũ nhất: ${c.debt > 0 && c.oldest ? `${dmy(c.oldest)} (${c.age} ngày)` : "không còn nợ"}${c.dueDate ? `\nĐến hạn: ${dmy(c.dueDate)}` : ""}\n${c.risk.label}`;
     return `${label}
-    <rect class="h-bar chart-hover" x="${padL}" y="${(cy - 7).toFixed(1)}" width="${Math.max(c.debt > 0 ? 3 : 0, x(c.debt) - padL).toFixed(1)}" height="14" rx="4" fill="${debtColors[c.risk.level]}" style="animation-delay:${i * 50}ms"${tipAttr(tip)}></rect>
-    <text class="direct-label" x="${plotR + 14}" y="${(cy + 4).toFixed(1)}">${money(c.debt)}</text>`;
+    <rect class="h-bar chart-hover" x="${padL}" y="${(cy - 8).toFixed(1)}" width="${Math.max(c.debt > 0 ? 3 : 0, x(c.debt) - padL).toFixed(1)}" height="16" rx="4" fill="${debtColors[c.risk.level]}" style="animation-delay:${i * 50}ms"${tipAttr(tip)}></rect>
+    <text class="direct-label" x="${plotR + 14}" y="${(cy + 5).toFixed(1)}">${money(c.debt)}</text>`;
   }).join("");
   return `<svg class="svg-chart debt-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Biểu đồ còn nợ theo khách, màu theo hạn ngày trả">${grid}${bars}</svg>` +
     legendHTML([
@@ -1604,7 +1605,7 @@ function debtPairChart(customers) {
 /* Lãi từng ngày: cột dọc xanh/đỏ quanh trục 0, số hiện ở đầu cột */
 function profitColumnChart(rows) {
   if (!rows.length) return `<p class="empty">Chưa có dữ liệu.</p>`;
-  const W = 560, H = 252, padL = 56, padR = 16, padT = 24, padB = 36;
+  const W = 560, H = 266, padL = 66, padR = 18, padT = 30, padB = 42;
   const plotW = W - padL - padR, plotH = H - padT - padB;
   const { lo, hi, ticks } = niceScale(Math.min(...rows.map((r) => r.value), 0), Math.max(...rows.map((r) => r.value), 1), 3);
   const y = (v) => padT + (hi - v) / (hi - lo) * plotH;
