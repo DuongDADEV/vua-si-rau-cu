@@ -964,3 +964,18 @@ tr.quote-selected td{background:#eef7e4}
   .qi-title b{color:#17301f}
 }
 
+
+/* Ô giá: chữ đ căn phải trong ô, đệm phải đủ rộng không đè lên số;
+   ô trống chỉ hiện dấu gạch ngang, ẩn chữ đ. */
+.quote-price-edit{position:relative;display:inline-block}
+.quote-price-edit input{padding:9px 28px 9px 11px}
+.quote-price-edit>span{position:absolute;right:11px;top:50%;transform:translateY(-50%);pointer-events:none}
+.quote-price-edit:has(input:placeholder-shown)>span{display:none}
+.quote-price-edit:has(input:placeholder-shown) input{padding-right:11px}
+@media(max-width:760px){
+  .qi-price .quote-price-edit{display:block}
+  .qi-price .quote-price-edit input{padding:10px 26px 10px 9px}
+  .qi-price .quote-price-edit>span{right:9px}
+  .qi-price:last-child .quote-price-edit input{padding-right:9px}
+  .qi-price .quote-price-edit:has(input:placeholder-shown) input{padding-right:9px}
+}
