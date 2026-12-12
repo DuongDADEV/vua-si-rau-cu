@@ -46,15 +46,15 @@ function seed() {
     sales: [
       { id: "s1", date: "2026-10-24", customer: "Sạp chợ Bà Hoa", product: "Cải ngọt", kgOrder: 28, kgReal: 26.2, price: 13000, packFee: 5100, shipFee: 5000, paid: 0, note: "Đơn nợ cũ" },
       { id: "s2", date: "2026-11-05", customer: "Tiểu thương Chị Lan", product: "Cà chua", kgOrder: 16, kgReal: 15, price: 18000, packFee: 1200, shipFee: 0, paid: 0, note: "Đơn nợ cũ" },
-      { id: "s3", date: "2026-12-08", customer: "Nhà hàng Sen Vàng", product: "Cải ngọt", kgOrder: 30, kgReal: 29.4, price: 12000, packFee: 8000, shipFee: 15000, paid: 375800, note: "" },
+      { id: "s3", date: "2026-12-08", customer: "Nhà hàng Sen Vàng", product: "Cải ngọt", kgOrder: 30, kgReal: 29.4, price: 12000, packFee: 8000, shipFee: 15000, paid: 359800, note: "" },
       { id: "s4", date: "2026-12-08", customer: "Quán cơm Anh Tuấn", product: "Bí đỏ", kgOrder: 20, kgReal: 19.6, price: 14000, packFee: 5000, shipFee: 10000, paid: 200000, note: "" },
-      { id: "s5", date: "2026-12-09", customer: "Nhà hàng Sen Vàng", product: "Bắp non", kgOrder: 15, kgReal: 14.7, price: 26000, packFee: 20000, shipFee: 25000, paid: 427200, note: "" },
-      { id: "s6", date: "2026-12-09", customer: "Sạp chợ Bà Hoa", product: "Rau muống", kgOrder: 40, kgReal: 39.2, price: 10000, packFee: 10000, shipFee: 20000, paid: 422000, note: "" },
+      { id: "s5", date: "2026-12-09", customer: "Nhà hàng Sen Vàng", product: "Bắp non", kgOrder: 15, kgReal: 14.7, price: 26000, packFee: 20000, shipFee: 25000, paid: 387200, note: "" },
+      { id: "s6", date: "2026-12-09", customer: "Sạp chợ Bà Hoa", product: "Rau muống", kgOrder: 40, kgReal: 39.2, price: 10000, packFee: 10000, shipFee: 20000, paid: 402000, note: "" },
       { id: "s7", date: "2026-12-09", customer: "Tiểu thương Chị Lan", product: "Cà rốt Đà Lạt", kgOrder: 20, kgReal: 19.5, price: 20000, packFee: 6000, shipFee: 0, paid: 300000, note: "" },
-      { id: "s8", date: "2026-12-09", customer: "Quán cơm Anh Tuấn", product: "Khoai tây", kgOrder: 25, kgReal: 24.4, price: 15000, packFee: 5000, shipFee: 12000, paid: 383000, note: "" },
-      { id: "s9", date: "2026-12-09", customer: "Nhà hàng Mạnh Hoạch", product: "Cà chua", kgOrder: 18, kgReal: 17.6, price: 18000, packFee: 6000, shipFee: 15000, paid: 337800, note: "" },
+      { id: "s8", date: "2026-12-09", customer: "Quán cơm Anh Tuấn", product: "Khoai tây", kgOrder: 25, kgReal: 24.4, price: 15000, packFee: 5000, shipFee: 12000, paid: 373000, note: "" },
+      { id: "s9", date: "2026-12-09", customer: "Nhà hàng Mạnh Hoạch", product: "Cà chua", kgOrder: 18, kgReal: 17.6, price: 18000, packFee: 6000, shipFee: 15000, paid: 325800, note: "" },
       { id: "s10", date: "2026-12-10", customer: "Nhà hàng Mạnh Hoạch", product: "Cà rốt Đà Lạt", kgOrder: 23, kgReal: 21, price: 20000, packFee: 2000, shipFee: 2000, paid: 0, note: "" },
-      { id: "s11", date: "2026-12-10", customer: "Nhà hàng Sen Vàng", product: "Hành lá", kgOrder: 10, kgReal: 9.8, price: 24000, packFee: 4000, shipFee: 10000, paid: 249200, note: "" },
+      { id: "s11", date: "2026-12-10", customer: "Nhà hàng Sen Vàng", product: "Hành lá", kgOrder: 10, kgReal: 9.8, price: 24000, packFee: 4000, shipFee: 10000, paid: 241200, note: "" },
       { id: "s12", date: "2026-12-10", customer: "Tiểu thương Chị Lan", product: "Cải ngọt", kgOrder: 22, kgReal: 21.5, price: 12000, packFee: 6000, shipFee: 0, paid: 150000, note: "" }
     ],
     quoteBooks: [
@@ -298,7 +298,10 @@ function toast(msg) {
 
 /* ---------- Tính toán ---------- */
 const saleGoods = (s) => num(s.kgReal) * num(s.price);
-const saleTotal = (s) => saleGoods(s) + num(s.packFee) + num(s.shipFee);
+/* Phí bao bì do vựa chịu, trừ trực tiếp trên đơn bán (khách chốt 12/12):
+   Tổng phải thu = tiền hàng + vận chuyển thu khách - bao bì vựa chịu.
+   Doanh thu lãi lỗ lấy theo tổng phải thu này nên bao bì không trừ lần nữa ở chi phí ngày. */
+const saleTotal = (s) => saleGoods(s) - num(s.packFee) + num(s.shipFee);
 const saleDebt = (s) => Math.round(saleTotal(s) - num(s.paid));
 const buyTotal = (p) => num(p.kgReal) * num(p.price);
 const buyDebt = (p) => Math.round(buyTotal(p) - num(p.paid));
@@ -332,7 +335,7 @@ function debtStatusOf(debt, creditDays, lots, today) {
   if (!open.length) return { key: "paid", label: "Đã trả đủ", level: "green", dueDate: "", daysLeft: null, overdueDays: 0 };
   const nearest = open[0];
   const daysLeft = daysBetween(today, nearest.dueDate);
-  if (daysLeft < 0) return { key: "overdue", label: `Quá hạn ${-daysLeft} ngày`, level: "red", dueDate: nearest.dueDate, daysLeft, overdueDays: -daysLeft };
+  if (daysLeft < 0) return { key: "overdue", label: `Quá hạn ${-daysLeft} ngày — cần nhắc thanh toán`, level: "red", dueDate: nearest.dueDate, daysLeft, overdueDays: -daysLeft };
   if (daysLeft === 0) return { key: "due", label: "Đến hạn hôm nay", level: "red", dueDate: nearest.dueDate, daysLeft, overdueDays: 0 };
   if (daysLeft <= 3) return { key: "soon", label: `Sắp đến hạn (còn ${daysLeft} ngày)`, level: "orange", dueDate: nearest.dueDate, daysLeft, overdueDays: 0 };
   return { key: "normal", label: "Bình thường", level: "green", dueDate: nearest.dueDate, daysLeft, overdueDays: 0 };
@@ -375,8 +378,8 @@ function debtWarnings() {
     const st = c.status || {};
     if (st.key === "overdue") {
       level = "red";
-      reasons.push(`quá hạn trả ${st.overdueDays} ngày (đến hạn ${dmy(st.dueDate)}) — nhắc thu tiền ngay`);
-      shortReasons.push(`QUÁ HẠN ${st.overdueDays} NGÀY`);
+      reasons.push(`quá hạn trả ${st.overdueDays} ngày (đến hạn ${dmy(st.dueDate)}) — cần nhắc bên mua thanh toán ngay`);
+      shortReasons.push(`QUÁ HẠN ${st.overdueDays} NGÀY — CẦN NHẮC THANH TOÁN`);
     } else if (st.key === "due") {
       level = "red";
       reasons.push(`đến hạn trả hôm nay (${dmy(st.dueDate)}) — nhắc thu tiền`);
@@ -392,14 +395,6 @@ function debtWarnings() {
     } else if (st.key === "unset" && c.age >= 30) {
       reasons.push(`đã nợ ${c.age} ngày, chưa đặt hạn nợ — cần nhắc nợ`);
       shortReasons.push(`Cần nhắc nợ (${c.age} ngày)`);
-    }
-    if (c.limit > 0 && c.debt > c.limit) {
-      level = "red";
-      reasons.push(`vượt hạn mức ${money(c.debt - c.limit)} (hạn mức ${money(c.limit)})`);
-      shortReasons.push("VƯỢT HẠN MỨC");
-    } else if (c.limit > 0 && c.debt > c.limit * 0.85) {
-      reasons.push(`sắp chạm hạn mức ${money(c.limit)}`);
-      shortReasons.push("Sắp chạm hạn mức");
     }
     if (reasons.length) {
       out.push({ level, customer: c.name, debt: c.debt, limit: c.limit, age: c.age, status: st, reasons, shortReasons, text: `${c.name} nợ ${money(c.debt)}: ${reasons.join("; ")}.` });
@@ -967,7 +962,7 @@ const SCHEMAS = {
       { key: "price", label: "Giá bán (đ/kg)", type: "number", min: 0, required: true, mode: "normal" },
       { key: "amount", label: "Tổng tiền hoá đơn (đ)", type: "number", min: 0, required: true, mode: "lump",
         placeholder: "Ví dụ: 90000" },
-      { key: "packFee", label: "Phí bao bì thu khách (đ)", type: "number", min: 0, mode: "normal" },
+      { key: "packFee", label: "Phí bao bì (vựa chịu, trừ vào đơn) (đ)", type: "number", min: 0, mode: "normal", hint: "Trừ trực tiếp khỏi tổng phải thu của khách" },
       { key: "shipFee", label: "Phí vận chuyển thu khách (đ)", type: "number", min: 0, mode: "normal" },
       { key: "paid", label: "Khách đã trả (đ)", type: "number", min: 0 },
       { key: "note", label: "Ghi chú", type: "text", full: true,
@@ -981,8 +976,8 @@ const SCHEMAS = {
     title: "khách sỉ",
     fields: [
       { key: "name", label: "Tên khách sỉ", type: "text", required: true },
-      { key: "limit", label: "Hạn mức nợ (đ)", type: "number", min: 0 },
-      { key: "creditDays", label: "Số ngày được nợ", type: "number", min: 0, step: "1", allowEmpty: true, placeholder: "Ví dụ: 20", hint: "0 = trả ngay, để trống = chưa đặt" },
+      { key: "creditDays", label: "Số ngày được nợ", type: "number", min: 0, step: "1", allowEmpty: true, placeholder: "Ví dụ: 30", hint: "0 = trả ngay, để trống = chưa đặt" },
+      { key: "limit", label: "Hạn mức nợ (đ) — không bắt buộc", type: "number", min: 0, hint: "Chỉ để tham khảo, web nhắc nợ theo số ngày" },
       { key: "note", label: "Ghi chú", type: "text", full: true }
     ]
   },
@@ -998,7 +993,7 @@ const SCHEMAS = {
     title: "chi phí ngày",
     fields: [
       { key: "date", label: "Ngày", type: "date", required: true },
-      { key: "packCost", label: "Bao bì vựa chịu (đ)", type: "number", min: 0 },
+      { key: "packCost", label: "Bao bì khác chưa trừ trên đơn (đ)", type: "number", min: 0, hint: "Bao bì đã trừ trên từng đơn bán thì để 0, tránh trừ hai lần" },
       { key: "shipCost", label: "Vận chuyển vựa chịu (đ)", type: "number", min: 0 },
       { key: "staffCount", label: "Số nhân viên thuê theo ngày", type: "number", min: 0, step: "1" },
       { key: "staffWage", label: "Tiền công / người / ngày (đ)", type: "number", min: 0 },
@@ -1424,24 +1419,19 @@ function hBarChart(rows, opts = {}) {
   return `<svg class="svg-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(opts.ariaLabel || "Biểu đồ ngang")}">${grid}${bars}</svg>` +
     (opts.legend ? legendHTML(opts.legend) : "");
 }
-/* Còn nợ theo khách, xếp theo rủi ro: vượt hạn mức trước, rồi % hạn mức / tuổi nợ.
-   Trục rút gọn theo khoản nợ lớn nhất để hạn mức rất lớn không ép các khoản nợ;
-   số nợ / hạn mức / % hiện thẳng ở cột phải, hạn mức bị cắt có dấu ›. */
+/* Còn nợ theo khách: một cột mỗi khách, màu theo hạn ngày trả, xếp quá hạn trước. */
+/* Rủi ro công nợ chỉ theo số ngày nợ (khách không quan trọng hạn mức tiền). */
 function debtRisk(c) {
-  const pct = c.limit > 0 ? c.debt / c.limit : 0;
   const st = c.status || {};
-  if (st.key === "overdue" || st.key === "due") return { level: "red", pct, label: st.label };
-  if (c.limit > 0 && c.debt > c.limit) return { level: "red", pct, label: "Vượt hạn mức" };
-  if (st.key === "soon") return { level: "amber", pct, label: st.label };
-  if ((c.limit > 0 && pct >= 0.85 && c.debt > 0) || (st.key === "unset" && c.age >= 30)) {
-    return { level: "amber", pct, label: st.key === "unset" && c.age >= 30 ? `Nợ ${c.age} ngày, chưa đặt hạn` : "Sắp chạm hạn mức" };
-  }
-  return { level: "safe", pct, label: c.debt > 0 ? (st.label || "Bình thường") : "An toàn" };
+  if (st.key === "overdue" || st.key === "due") return { level: "red", label: st.label };
+  if (st.key === "soon") return { level: "amber", label: st.label };
+  if (st.key === "unset" && c.age >= 30) return { level: "amber", label: `Nợ ${c.age} ngày, chưa đặt hạn` };
+  return { level: "safe", label: c.debt > 0 ? (st.label || "Bình thường") : "An toàn" };
 }
 function debtPairChart(customers) {
-  const rows = customers.filter((c) => c.debt > 0 || c.limit > 0)
+  const rows = customers.filter((c) => c.debt > 0)
     .map((c) => ({ ...c, risk: debtRisk(c) }))
-    .sort((a, b) => (b.risk.level === "red") - (a.risk.level === "red") || b.risk.pct - a.risk.pct || b.age - a.age || b.debt - a.debt);
+    .sort((a, b) => (b.risk.level === "red") - (a.risk.level === "red") || (b.risk.level === "amber") - (a.risk.level === "amber") || b.age - a.age || b.debt - a.debt);
   if (!rows.length) return `<p class="empty">Chưa có khách còn nợ.</p>`;
   const W = 560, rowH = 40, padL = 112, plotR = 368, padT = 8, padB = 26;
   const H = padT + rows.length * rowH + padB;
@@ -1457,17 +1447,15 @@ function debtPairChart(customers) {
     const cy = padT + i * rowH + rowH / 2;
     const lines = wrapLabel(c.name, 14);
     const label = lines.map((ln, j) => `<text class="bar-name" x="${padL - 10}" y="${(cy + (lines.length === 1 ? 4 : j === 0 ? -2 : 12)).toFixed(1)}" text-anchor="end">${esc(ln)}</text>`).join("");
-    const pct = c.limit > 0 ? Math.round(c.risk.pct * 100) + "%" : "chưa đặt hạn mức";
-    const tip = `${c.name}\nCòn nợ: ${money(c.debt)}\nHạn mức: ${c.limit ? money(c.limit) : "chưa đặt"} (${pct})\nSố ngày được nợ: ${c.creditDays === "" || c.creditDays === undefined ? "chưa đặt" : c.creditDays + " ngày"}\nNợ cũ nhất: ${c.debt > 0 && c.oldest ? `${dmy(c.oldest)} (${c.age} ngày)` : "không còn nợ"}${c.dueDate ? `\nĐến hạn: ${dmy(c.dueDate)}` : ""}\n${c.risk.label}`;
+    const tip = `${c.name}\nCòn nợ: ${money(c.debt)}\nSố ngày được nợ: ${c.creditDays === "" || c.creditDays === undefined ? "chưa đặt" : c.creditDays + " ngày"}\nNợ cũ nhất: ${c.debt > 0 && c.oldest ? `${dmy(c.oldest)} (${c.age} ngày)` : "không còn nợ"}${c.dueDate ? `\nĐến hạn: ${dmy(c.dueDate)}` : ""}\n${c.risk.label}`;
     return `${label}
-    <rect class="h-bar chart-hover" x="${padL}" y="${(cy - 11).toFixed(1)}" width="${Math.max(c.debt > 0 ? 3 : 0, x(c.debt) - padL).toFixed(1)}" height="9" rx="3" fill="${debtColors[c.risk.level]}" style="animation-delay:${i * 50}ms"${tipAttr(tip)}></rect>
-    <rect class="h-bar chart-hover" x="${padL}" y="${(cy + 1).toFixed(1)}" width="${Math.max(c.limit > 0 ? 3 : 0, x(c.limit) - padL).toFixed(1)}" height="9" rx="3" fill="#cfe3cf" style="animation-delay:${i * 50 + 40}ms"${tipAttr(tip)}></rect>
-    <text class="direct-label" x="${plotR + 14}" y="${(cy + 4).toFixed(1)}">${money(c.debt)}${c.limit ? ` · ${pct}` : ""}</text>`;
+    <rect class="h-bar chart-hover" x="${padL}" y="${(cy - 7).toFixed(1)}" width="${Math.max(c.debt > 0 ? 3 : 0, x(c.debt) - padL).toFixed(1)}" height="14" rx="4" fill="${debtColors[c.risk.level]}" style="animation-delay:${i * 50}ms"${tipAttr(tip)}></rect>
+    <text class="direct-label" x="${plotR + 14}" y="${(cy + 4).toFixed(1)}">${money(c.debt)}</text>`;
   }).join("");
-  return `<svg class="svg-chart debt-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Biểu đồ còn nợ và hạn mức theo khách, xếp theo rủi ro">${grid}${bars}</svg>` +
+  return `<svg class="svg-chart debt-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Biểu đồ còn nợ theo khách, màu theo hạn ngày trả">${grid}${bars}</svg>` +
     legendHTML([
-      { color: "#e64533", label: "Vượt" }, { color: "#ff9f43", label: "Sắp chạm" },
-      { color: "#35c759", label: "An toàn" }, { color: "#cfe3cf", label: "Hạn mức" }
+      { color: "#e64533", label: "Quá hạn / đến hạn" }, { color: "#ff9f43", label: "Sắp đến hạn" },
+      { color: "#35c759", label: "Bình thường" }
     ]);
 }
 /* Lãi từng ngày: cột dọc xanh/đỏ quanh trục 0, số hiện ở đầu cột */
@@ -1758,7 +1746,7 @@ function viewDashboard() {
     <div class="card kpi" style="--accent:#ff6b57"><div class="label">${sectionIcon("debt", "kpi-icon")}Tổng khách còn nợ</div><div class="value debt-value">${money(totalDebt)}</div><div class="hint">${warns.length} khách cần chú ý công nợ</div></div>
     <div class="card kpi" style="--accent:#5aa9e6"><div class="label">${sectionIcon("delivery", "kpi-icon")}Đơn giao ngày ${dmy(latest)}</div><div class="value">${delivery.length} đơn · ${kg(sum(delivery, kgRealOf))}</div><div class="hint">Kg cân thực cần giao</div></div>
   </div>
-  ${(warns.length || negativeStock.length) ? `<div class="card" style="margin-top:14px"><h3>Cần chú ý ngay</h3><div class="alert-list">${warns.map((w) => `<div class="alert-row ${w.level}"><span class="alert-icon">⚠</span><span class="alert-text"><b>${esc(w.customer)}:</b> còn nợ ${money(w.debt)}${w.limit ? ` / hạn mức ${money(w.limit)}` : ""}&nbsp;&nbsp;<span class="alert-reason">${esc(w.shortReasons.join(" · "))}</span></span></div>`).join("")}${negativeStock.map((r) => `<div class="alert-row red"><span class="alert-icon">⚠</span><span class="alert-text"><b>${esc(r.product)}:</b> tồn âm ${kg(r.stock)}&nbsp;&nbsp;<span class="alert-reason">Bán nhiều hơn nhập</span></span></div>`).join("")}</div></div>` : ""}
+  ${(warns.length || negativeStock.length) ? `<div class="card" style="margin-top:14px"><h3>Cần chú ý ngay</h3><div class="alert-list">${warns.map((w) => `<div class="alert-row ${w.level}"><span class="alert-icon">⚠</span><span class="alert-text"><b>${esc(w.customer)}:</b> còn nợ ${money(w.debt)}&nbsp;&nbsp;<span class="alert-reason">${esc(w.shortReasons.join(" · "))}</span></span></div>`).join("")}${negativeStock.map((r) => `<div class="alert-row red"><span class="alert-icon">⚠</span><span class="alert-text"><b>${esc(r.product)}:</b> tồn âm ${kg(r.stock)}&nbsp;&nbsp;<span class="alert-reason">Bán nhiều hơn nhập</span></span></div>`).join("")}</div></div>` : ""}
   <div class="grid two" style="margin-top:14px">
     <div class="card chart-card"><h3>Doanh thu &amp; lãi theo ngày</h3><p class="chart-sub">14 ngày gần nhất</p>${revenueProfitChart(dailyRows)}</div>
     <div class="card chart-card"><h3>Loại rau bán chạy</h3><p class="chart-sub">${esc(periodShort)} · kg cân thực</p>${hBarChart(topProducts, { color: "#35c759", ariaLabel: "Biểu đồ loại rau bán chạy theo kg cân thực", unit: "kg", fmtTick: (v) => String(Math.round(v)), tip: (r) => `${r.label} — ${periodLabel}\nĐã bán: ${kg(r.value)} (${r.share} tổng kg)\nDoanh thu loại này: ${money(r.revenue)}\nTồn hiện tại: ${kg(r.stock)}${r.stock < 0 ? " ⚠ tồn âm, kiểm tra phiếu nhập" : ""}` })}</div>
@@ -2133,6 +2121,198 @@ async function exportQuoteBook(book) {
   } catch (e) {
     toast("Chưa xuất được Excel: " + e.message);
   }
+}
+
+
+/* --- Excel cho Danh mục & Giá: xuất nhanh, tải lên nhập hàng loạt, file mẫu --- */
+const CATALOG_HEADERS = ["Loại rau củ", "Đơn vị", "Giá nhập tham khảo (đ/kg)", "Giá bán tuần này (đ/kg)", "Giá khách VIP (đ/kg)", "Ghi chú"];
+async function buildCatalogWorkbook(rows, isTemplate) {
+  const ExcelJS = await loadExcelJS();
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet("Danh mục & Giá");
+  ws.columns = [{ width: 34 }, { width: 12 }, { width: 24 }, { width: 24 }, { width: 22 }, { width: 32 }];
+  const thin = { style: "thin", color: { argb: "FFBFBFBF" } };
+  const border = { top: thin, left: thin, bottom: thin, right: thin };
+  ws.mergeCells("A1:F1");
+  ws.getCell("A1").value = isTemplate ? "FILE MẪU DANH MỤC & GIÁ RAU CỦ" : "DANH MỤC & GIÁ RAU CỦ";
+  ws.getCell("A1").font = { name: "Times New Roman", size: 15, bold: true };
+  ws.getCell("A1").alignment = { horizontal: "center", vertical: "middle" };
+  ws.getRow(1).height = 22;
+  ws.mergeCells("A2:F2");
+  ws.getCell("A2").value = isTemplate
+    ? "Điền mỗi mặt hàng một dòng rồi tải file này lên ở mục Danh mục & Giá. Xoá 2 dòng ví dụ trước khi tải lên."
+    : `Xuất ngày ${dmy(todayISO())} · ${rows.length} mặt hàng`;
+  ws.getCell("A2").font = { name: "Times New Roman", size: 12, italic: true };
+  ws.getCell("A2").alignment = { horizontal: "center", vertical: "middle" };
+  const headerRow = ws.getRow(3);
+  CATALOG_HEADERS.forEach((h, i) => {
+    const cell = headerRow.getCell(i + 1);
+    cell.value = h;
+    cell.font = { name: "Times New Roman", size: 12, bold: true };
+    cell.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
+    cell.border = border;
+    cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFE2EFDA" } };
+  });
+  headerRow.height = 30;
+  rows.forEach((c, idx) => {
+    const row = ws.getRow(4 + idx);
+    [c.name || "", c.unit || "kg", num(c.importPrice), num(c.price), num(c.vipPrice), c.note || ""].forEach((v, i) => {
+      const cell = row.getCell(i + 1);
+      cell.value = v;
+      cell.font = { name: "Times New Roman", size: 12 };
+      cell.border = border;
+      cell.alignment = { vertical: "middle", wrapText: i === 0 || i === 5, horizontal: i === 1 ? "center" : i >= 2 && i <= 4 ? "right" : "left" };
+      if (i >= 2 && i <= 4) cell.numFmt = "#,##0";
+    });
+  });
+  ws.freezePane = { xSplit: 0, ySplit: 3 };
+  ws.autoFilter = { from: { row: 3, column: 1 }, to: { row: 3, column: 6 } };
+  ws.pageSetup = { orientation: "landscape", paperSize: 9, fitToPage: true, fitToWidth: 1, fitToHeight: 0 };
+  ws.pageMargins = { left: 0.4, right: 0.4, top: 0.5, bottom: 0.5, header: 0.3, footer: 0.3 };
+  ws.printTitleRows = "1:3";
+  return wb;
+}
+async function downloadWorkbook(wb, filename, okMsg) {
+  const buffer = await wb.xlsx.writeBuffer();
+  const blob = new Blob([buffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  toast(okMsg);
+}
+async function exportCatalogExcel() {
+  try {
+    toast("Đang tạo file Excel…");
+    const rows = DB.catalog.slice().sort((a, b) => a.name.localeCompare(b.name, "vi"));
+    const wb = await buildCatalogWorkbook(rows, false);
+    await downloadWorkbook(wb, `Danh muc va gia - ${dmy(todayISO()).replace(/\//g, "-")}.xlsx`,
+      `Đã xuất Excel danh mục ${rows.length} mặt hàng.`);
+  } catch (e) { toast("Chưa xuất được Excel: " + e.message); }
+}
+async function downloadCatalogTemplate() {
+  try {
+    const wb = await buildCatalogWorkbook([
+      { name: "Cải ngọt (ví dụ)", unit: "kg", importPrice: 8000, price: 12000, vipPrice: 11000, note: "Xoá dòng ví dụ này" },
+      { name: "Cà chua (ví dụ)", unit: "kg", importPrice: 12000, price: 18000, vipPrice: 17000, note: "Xoá dòng ví dụ này" }
+    ], true);
+    await downloadWorkbook(wb, "File mau danh muc va gia.xlsx", "Đã tải file mẫu danh mục.");
+  } catch (e) { toast("Chưa tải được file mẫu: " + e.message); }
+}
+/* Đọc sheet danh mục: tìm dòng tiêu đề có cột loại rau/tên hàng, các cột còn lại theo tên. */
+function parseCatalogSheet(rows) {
+  const grid = (rows || []).map((r) => (r || []).map(cellText));
+  let headerRow = -1, col = {};
+  for (let i = 0; i < Math.min(grid.length, 15); i++) {
+    const upper = grid[i].map((c) => c.toUpperCase());
+    const nameIdx = upper.findIndex((c) => c.length <= 30 && /^(LOẠI RAU|LOAI RAU|TÊN HÀNG|TEN HANG|TÊN MẶT HÀNG|MẶT HÀNG|MAT HANG)/.test(c.trim()));
+    if (nameIdx < 0) continue;
+    headerRow = i;
+    col = {
+      name: nameIdx,
+      unit: upper.findIndex((c) => c === "ĐVT" || c === "DVT" || c.includes("ĐƠN VỊ") || c.includes("DON VI")),
+      importPrice: upper.findIndex((c) => c.includes("GIÁ NHẬP") || c.includes("GIA NHAP")),
+      price: upper.findIndex((c) => (c.includes("GIÁ BÁN") || c.includes("GIA BAN") || c.includes("ĐƠN GIÁ") || c.includes("DON GIA")) && !c.includes("VIP")),
+      vipPrice: upper.findIndex((c) => c.includes("VIP")),
+      note: upper.findIndex((c) => c.includes("GHI CHÚ") || c.includes("GHI CHU"))
+    };
+    break;
+  }
+  if (headerRow < 0) return null;
+  const byKey = new Map();
+  for (let i = headerRow + 1; i < grid.length; i++) {
+    const cells = grid[i];
+    const name = (cells[col.name] || "").trim();
+    if (!name || /^nhóm\b/i.test(name)) continue;
+    const raw = rows[i] || [];
+    const rec = {
+      name,
+      unit: col.unit >= 0 ? (cells[col.unit] || "").trim() || "kg" : "kg",
+      importPrice: col.importPrice >= 0 ? Math.round(cellNumber(raw[col.importPrice])) : 0,
+      price: col.price >= 0 ? Math.round(cellNumber(raw[col.price])) : 0,
+      vipPrice: col.vipPrice >= 0 ? Math.round(cellNumber(raw[col.vipPrice])) : 0,
+      note: col.note >= 0 ? (cells[col.note] || "").trim() : ""
+    };
+    byKey.set(normGroupKey(name), rec); /* trùng tên trong file: dòng sau thắng, không tạo trùng */
+  }
+  const items = [...byKey.values()];
+  return items.length ? items : null;
+}
+let catalogImportItems = [];
+function openImportCatalog() {
+  catalogImportItems = [];
+  openQuoteModal("Tải file Excel danh mục lên", `
+    <div class="form-grid">
+      ${quoteField("Chọn file Excel danh mục (.xlsx)", `<input type="file" id="catalogFile" accept=".xlsx,.xls">`, true)}
+    </div>
+    <div id="catalogImportPreview"><p class="empty">Chọn file để xem trước. Mặt hàng đã có sẽ được cập nhật giá theo file, mặt hàng mới sẽ được thêm vào, không tạo trùng tên.</p></div>
+  `, "Lưu danh mục", saveImportedCatalog);
+  $("#catalogFile").addEventListener("change", async (ev) => {
+    const file = ev.target.files && ev.target.files[0];
+    if (!file) return;
+    const box = $("#catalogImportPreview");
+    box.innerHTML = `<p class="empty">Đang đọc file…</p>`;
+    try {
+      const ExcelJS = await loadExcelJS();
+      const wb = new ExcelJS.Workbook();
+      await wb.xlsx.load(await file.arrayBuffer());
+      let items = null;
+      wb.eachSheet((ws) => {
+        if (items) return;
+        const rows = [];
+        ws.eachRow({ includeEmpty: true }, (row) => {
+          const values = [];
+          row.eachCell({ includeEmpty: true }, (cell, colNumber) => { values[colNumber - 1] = cell.value; });
+          rows[row.number - 1] = values;
+        });
+        items = parseCatalogSheet(rows);
+      });
+      if (!items) throw new Error("Không đọc được danh mục trong file. File cần có cột Loại rau củ (hoặc Tên hàng) và các cột giá.");
+      catalogImportItems = items;
+      const existingKeys = new Set(DB.catalog.map((c) => normGroupKey(c.name)));
+      const newCount = items.filter((i) => !existingKeys.has(normGroupKey(i.name))).length;
+      const preview = items.slice(0, 20).map((i) => `<tr>
+        <td>${esc(i.name)}${existingKeys.has(normGroupKey(i.name)) ? "" : ` <span class="pill green">Mới</span>`}</td>
+        <td>${esc(i.unit)}</td><td class="num">${money(i.importPrice)}</td>
+        <td class="num"><b>${money(i.price)}</b></td><td class="num">${money(i.vipPrice)}</td>
+        <td>${esc(i.note)}</td></tr>`).join("");
+      box.innerHTML = `<p><b>${items.length} mặt hàng</b> trong file: ${newCount} mặt hàng mới, ${items.length - newCount} mặt hàng đã có sẽ cập nhật giá.${items.length > 20 ? " Xem trước 20 dòng đầu:" : ""}</p>
+        <div class="table-wrap"><table><thead><tr><th>Loại rau củ</th><th>Đơn vị</th><th class="num">Giá nhập</th><th class="num">Giá bán</th><th class="num">Giá VIP</th><th>Ghi chú</th></tr></thead>
+        <tbody>${preview}</tbody></table></div>`;
+    } catch (e) {
+      catalogImportItems = [];
+      box.innerHTML = `<p class="form-error">${esc(e.message)}</p>`;
+    }
+  });
+}
+function saveImportedCatalog() {
+  if (!catalogImportItems.length) throw new Error("Hãy chọn file Excel danh mục trước.");
+  const ops = [];
+  const additions = [];
+  let updated = 0;
+  for (const item of catalogImportItems) {
+    const existing = DB.catalog.find((c) => normGroupKey(c.name) === normGroupKey(item.name));
+    if (existing) {
+      ops.push({ type: "edit", collection: "catalog", record: { ...existing, ...item, name: existing.name }, original: { ...existing } });
+      updated++;
+    } else {
+      additions.push({ id: uid(), ...item });
+    }
+  }
+  if (additions.length) ops.push({ type: "bulkAdd", collection: "catalog", records: additions });
+  saveBulk(ops, `Đã lưu danh mục: thêm ${additions.length} mặt hàng mới, cập nhật ${updated} mặt hàng.`);
+  catalogImportItems = [];
+}
+function bindCatalogActions(root) {
+  const exportBtn = $("#catalogExportBtn");
+  if (exportBtn) exportBtn.addEventListener("click", exportCatalogExcel);
+  const importBtn = $("#catalogImportBtn");
+  if (importBtn) importBtn.addEventListener("click", openImportCatalog);
+  const templateBtn = $("#catalogTemplateBtn");
+  if (templateBtn) templateBtn.addEventListener("click", downloadCatalogTemplate);
 }
 
 /* --- Hộp thoại dùng chung cho tải Excel lên / nhân bản --- */
@@ -2570,12 +2750,9 @@ function viewPurchases() {
 
 /* Bán sỉ */
 function viewSales() {
-  const limits = {}; for (const c of allCustomers()) limits[c.name] = c;
   const rows = DB.sales.filter(matchSearch).sort((a, b) => b.date.localeCompare(a.date));
   const body = rows.map((s) => {
     const debt = saleDebt(s);
-    const cust = limits[s.customer];
-    const over = cust && cust.limit > 0 && cust.debt > cust.limit;
     return `<tr>${cells([
       { label: "Ngày", html: dmy(s.date), pri: 6 },
       { label: "Khách sỉ", html: `<b>${esc(s.customer)}</b>`, wrap: true, pri: 1 },
@@ -2583,10 +2760,10 @@ function viewSales() {
       { label: "Kg đặt", num: true, html: isLump(s) ? "—" : kg(s.kgOrder) },
       { label: "Kg cân thực", num: true, pri: 5, html: isLump(s) ? "—" : kg(s.kgReal) },
       { label: "Giá/kg", num: true, html: isLump(s) ? "—" : money(s.price) },
-      { label: "Bao bì + VC", num: true, html: isLump(s) ? "—" : money(num(s.packFee) + num(s.shipFee)) },
+      { label: "Bao bì (−) / VC (+)", num: true, html: isLump(s) ? "—" : money(num(s.shipFee) - num(s.packFee)) },
       { label: "Tổng phải thu", num: true, pri: 4, html: `<b>${money(saleTotal(s))}</b>` },
       { label: "Đã thu", num: true, html: money(s.paid) },
-      { label: "Còn nợ", num: true, pri: 3, html: debt > 0 ? `<span class="debt${over ? " over" : ""}">${money(debt)}</span>` : `<span class="pill green">Đã trả đủ</span>` }
+      { label: "Còn nợ", num: true, pri: 3, html: debt > 0 ? `<span class="debt">${money(debt)}</span>` : `<span class="pill green">Đã trả đủ</span>` }
     ])}${rowActions("sales", s.id)}</tr>`;
   }).join("");
   const total = rows.length ? `<tr class="total-row">${cells([
@@ -2594,13 +2771,13 @@ function viewSales() {
     { label: "Kg đặt", num: true, html: kg(sum(rows, kgOrderOf)) },
     { label: "Kg cân thực", num: true, html: kg(sum(rows, kgRealOf)) },
     { label: "", html: "" },
-    { label: "Bao bì + VC", num: true, html: money(sum(rows, (s) => num(s.packFee) + num(s.shipFee))) },
+    { label: "Bao bì (−) / VC (+)", num: true, html: money(sum(rows, (s) => num(s.shipFee) - num(s.packFee))) },
     { label: "Tổng phải thu", num: true, html: money(sum(rows, saleTotal)) },
     { label: "Đã thu", num: true, html: money(sum(rows, (s) => num(s.paid))) },
     { label: "Còn nợ", num: true, html: money(sum(rows, saleDebt)) }
   ])}<td class="actions-cell"></td></tr>` : "";
   return `    ${toolbarHTML("sales", "Thêm đơn bán", "Tìm khách, loại rau, ngày…")}
-    ${tableHTML([{ label: "Ngày" }, { label: "Khách sỉ" }, { label: "Loại rau củ" }, { label: "Kg đặt", num: true }, { label: "Kg cân thực", num: true }, { label: "Giá/kg", num: true }, { label: "Bao bì + VC", num: true }, { label: "Tổng phải thu", num: true }, { label: "Đã thu", num: true }, { label: "Còn nợ", num: true }], body, total)}`;
+    ${tableHTML([{ label: "Ngày" }, { label: "Khách sỉ" }, { label: "Loại rau củ" }, { label: "Kg đặt", num: true }, { label: "Kg cân thực", num: true }, { label: "Giá/kg", num: true }, { label: "Bao bì (−) / VC (+)", num: true }, { label: "Tổng phải thu", num: true }, { label: "Đã thu", num: true }, { label: "Còn nợ", num: true }], body, total)}`;
 }
 
 /* Giao hàng hôm nay */
@@ -2659,15 +2836,12 @@ function debtNextActionsHTML() {
   const customers = allCustomers().filter((c) => c.debt > 0);
   const totalDebt = sum(customers, (c) => c.debt);
   const scored = customers.map((c) => {
-    const over = c.limit > 0 && c.debt > c.limit;
-    const near = !over && c.limit > 0 && c.debt > c.limit * 0.85;
     const st = c.status || {};
     const score = (st.key === "overdue" ? 120 + Math.min(30, st.overdueDays) : 0)
-      + (st.key === "due" ? 110 : 0) + (over ? 100 : 0)
+      + (st.key === "due" ? 110 : 0)
       + (st.key === "soon" ? 80 : 0)
-      + (st.key === "unset" && c.age >= 45 ? 90 : st.key === "unset" && c.age >= 30 ? 70 : 0)
-      + (near ? 50 : 0);
-    return { ...c, over, near, score };
+      + (st.key === "unset" && c.age >= 45 ? 90 : st.key === "unset" && c.age >= 30 ? 70 : 0);
+    return { ...c, score };
   }).sort((a, b) => b.score - a.score || b.debt - a.debt);
   const needRemind = scored.filter((c) => c.score > 0);
   let items;
@@ -2675,17 +2849,15 @@ function debtNextActionsHTML() {
     items = needRemind.slice(0, 4).map((c) => {
       const st = c.status || {};
       if (st.key === "overdue") return nextItem("red", c.name,
-        `nợ ${money(c.debt)}, quá hạn trả ${st.overdueDays} ngày (đến hạn ${dmy(st.dueDate)}) — nhắc thu tiền ngay${c.over ? ", chưa giao thêm" : ""}.`);
+        `nợ ${money(c.debt)}, quá hạn trả ${st.overdueDays} ngày (đến hạn ${dmy(st.dueDate)}) — cần nhắc bên mua thanh toán ngay.`);
       if (st.key === "due") return nextItem("red", c.name,
         `nợ ${money(c.debt)}, đến hạn trả hôm nay — nhắc thu tiền.`);
-      if (c.over) return nextItem("red", c.name,
-        `nợ ${money(c.debt)}, vượt hạn mức ${money(c.debt - c.limit)} — nhắc trả ngay, chưa giao thêm.`);
       if (st.key === "soon") return nextItem("orange", c.name,
         `nợ ${money(c.debt)}, sắp đến hạn trả còn ${st.daysLeft} ngày (${dmy(st.dueDate)}) — nhắc trước.`);
       if (st.key === "unset" && c.age >= 30) return nextItem(c.age >= 45 ? "red" : "orange", c.name,
         `nợ ${money(c.debt)}, đã ${c.age} ngày và chưa đặt hạn nợ — nhắc nợ, đặt số ngày được nợ cho khách này.`);
       return nextItem("orange", c.name,
-        `nợ ${money(c.debt)} / hạn mức ${money(c.limit)} — sắp chạm hạn mức, cân nhắc trước khi giao thêm.`);
+        `nợ ${money(c.debt)} — theo dõi hạn trả.`);
     }).join("");
     const shown = needRemind.slice(0, 4).map((c) => c.name);
     const nextLargest = [...customers].sort((a, b) => b.debt - a.debt).find((c) => !shown.includes(c.name));
@@ -2697,7 +2869,7 @@ function debtNextActionsHTML() {
     items = nextItem("green", "Chưa có khách quá hạn", "tiếp tục theo dõi hạn trả của từng khách.")
       + nextItem("blue", largest.name, `nợ nhiều nhất ${money(largest.debt)}${largest.dueDate ? `, đến hạn ${dmy(largest.dueDate)}` : ""} — theo dõi sát.`);
   } else {
-    items = nextItem("green", "Không còn khách nợ", "tiếp tục theo dõi hạn mức khi bán chịu.");
+    items = nextItem("green", "Không còn khách nợ", "tiếp tục theo dõi số ngày nợ khi bán chịu.");
   }
   const summary = `Tổng còn nợ <b>${money(totalDebt)}</b> · <b>${needRemind.length}</b> khách cần nhắc`;
   const button = `<button class="btn small ghost next-btn" data-scroll="debtTable">Xem bảng công nợ</button>`;
@@ -2754,19 +2926,15 @@ function viewDebt() {
     });
   const body = customers.map((c) => {
     const st = c.status || { key: "paid", label: "Đã trả đủ", level: "green" };
-    let warn = `<span class="pill ${st.level}">${esc(st.label)}</span>`;
-    if (c.limit > 0 && c.debt > c.limit) warn += ` <span class="pill red">Vượt hạn mức</span>`;
-    else if (c.limit > 0 && c.debt > c.limit * 0.85 && c.debt > 0) warn += ` <span class="pill orange">Sắp chạm hạn mức</span>`;
+    const warn = `<span class="pill ${st.level}">${esc(st.label)}</span>`;
     const actions = c.id ? rowActions("customers", c.id)
       : `<td class="actions-cell"><div class="actions"><button class="btn small edit" data-add="customers">Đặt hạn nợ</button></div></td>`;
     return `<tr>${cells([
       { label: "Khách sỉ", html: `<b>${esc(c.name)}</b>`, wrap: true, pri: 1 },
-      { label: "Hạn mức nợ", num: true, html: c.limit ? money(c.limit) : "—" },
       { label: "Số ngày được nợ", num: true, html: c.creditDays === "" || c.creditDays === undefined ? "Chưa đặt" : (num(c.creditDays) === 0 ? "Trả ngay" : `${num(c.creditDays)} ngày`), pri: 5 },
       { label: "Tổng phải thu", num: true, html: money(c.total) },
       { label: "Đã thu", num: true, html: money(c.paid) },
-      { label: "Còn nợ", num: true, pri: 2, html: c.debt > 0 ? `<span class="debt${c.limit && c.debt > c.limit ? " over" : ""}">${money(c.debt)}</span>` : `<span class="pill green">Không còn nợ</span>` },
-      { label: "Còn được nợ thêm", num: true, html: !c.limit ? "—" : c.debt > c.limit ? `<span class="neg">Vượt hạn mức ${money(c.debt - c.limit)}</span>` : money(Math.max(0, c.limit - c.debt)) },
+      { label: "Còn nợ", num: true, pri: 2, html: c.debt > 0 ? `<span class="debt${st.key === "overdue" || st.key === "due" ? " over" : ""}">${money(c.debt)}</span>` : `<span class="pill green">Không còn nợ</span>` },
       { label: "Nợ cũ nhất", html: c.debt > 0 && c.oldest ? `${dmy(c.oldest)} (${c.age} ngày)` : "—" },
       { label: "Ngày đến hạn", html: c.debt > 0 && c.dueDate ? `<b>${dmy(c.dueDate)}</b>` : "—", pri: 4 },
       { label: "Trạng thái", html: warn, pri: 3 }
@@ -2775,7 +2943,7 @@ function viewDebt() {
   const totalDebt = sum(customers, (c) => Math.max(0, c.debt));
   return `    ${toolbarHTML("customers", "Thêm khách / hạn nợ", "Tìm khách…")}
     <p><b>Tổng khách còn nợ: ${money(totalDebt)}</b></p>
-    <div id="debtTable">${tableHTML([{ label: "Khách sỉ" }, { label: "Hạn mức nợ", num: true }, { label: "Số ngày được nợ", num: true }, { label: "Tổng phải thu", num: true }, { label: "Đã thu", num: true }, { label: "Còn nợ", num: true }, { label: "Còn được nợ thêm", num: true }, { label: "Nợ cũ nhất" }, { label: "Ngày đến hạn" }, { label: "Trạng thái" }], body)}</div>
+    <div id="debtTable">${tableHTML([{ label: "Khách sỉ" }, { label: "Số ngày được nợ", num: true }, { label: "Tổng phải thu", num: true }, { label: "Đã thu", num: true }, { label: "Còn nợ", num: true }, { label: "Nợ cũ nhất" }, { label: "Ngày đến hạn" }, { label: "Trạng thái" }], body)}</div>
     <div class="chart-next-grid">
       <div class="card chart-card chart-card-half"><h3>Còn nợ theo khách</h3>
         ${debtPairChart(allCustomers())}
@@ -2859,7 +3027,13 @@ function viewCatalog() {
     { label: "Giá khách VIP (đ/kg)", num: true, pri: 4, html: money(c.vipPrice) },
     { label: "Ghi chú", html: esc(c.note || ""), wrap: true, hideEmpty: !c.note }
   ])}${rowActions("catalog", c.id)}</tr>`).join("");
-  return `${toolbarHTML("catalog", "Thêm loại rau củ", "Tìm loại rau…")}
+  return `<div class="toolbar">
+      <input type="search" id="searchBox" placeholder="Tìm loại rau…" value="${esc(searchText)}" aria-label="Tìm kiếm">
+      <button class="btn" id="catalogExportBtn" style="--accent:${accentOf("catalog")}">Xuất Excel</button>
+      <button class="btn ghost" id="catalogImportBtn">Tải file Excel lên</button>
+      <button class="btn ghost" id="catalogTemplateBtn">File mẫu</button>
+      <button class="btn ghost" data-add="catalog">+ Thêm loại rau củ</button>
+    </div>
     ${tableHTML([{ label: "Loại rau củ" }, { label: "Đơn vị" }, { label: "Giá nhập tham khảo (đ/kg)", num: true }, { label: "Giá bán tuần này (đ/kg)", num: true }, { label: "Giá khách VIP (đ/kg)", num: true }, { label: "Ghi chú" }], body)}`;
 }
 
@@ -2887,7 +3061,7 @@ function viewGuide() {
       <h3>1. Bắt đầu nhanh — lần đầu dùng</h3>
       <ol class="guide-steps">
         ${step(1, "Thêm loại rau củ.", "Vào Danh mục & Giá, bấm “Thêm loại rau củ”, nhập tên và giá bán.")}
-        ${step(2, "Thêm khách sỉ.", "Vào Công nợ khách, bấm “Thêm khách”, nhập tên khách, hạn mức nợ và số ngày được nợ (ví dụ 20 ngày, 0 là trả ngay).")}
+        ${step(2, "Thêm khách sỉ.", "Vào Công nợ khách, bấm “Thêm khách”, nhập tên khách và số ngày được nợ (ví dụ 30 ngày, 0 là trả ngay).")}
         ${step(3, "Chốt báo giá tuần (nếu có).", "Vào Báo giá tuần, bấm “Tải file Excel báo giá lên” để lấy bảng giá có sẵn, hoặc nhân bản bảng của khách này cho khách khác.")}
         ${step(4, "Nhập hàng.", "Vào Nhập hàng, ghi số kg nhận thực và giá vốn của buổi sáng.")}
         ${step(5, "Bán hàng.", "Vào Bán sỉ, bấm “Thêm đơn bán” cho mỗi đơn. Cuối ngày vào Lãi lỗ theo ngày để nhập chi phí.")}
@@ -2898,10 +3072,10 @@ function viewGuide() {
       <h3>2. Quy trình một ngày</h3>
       <ol class="guide-steps">
         ${step(1, "Buổi sáng — Nhập hàng.", "Hàng về bao nhiêu kg, giá vốn bao nhiêu, đã trả nhà cung cấp bao nhiêu thì ghi vào.")}
-        ${step(2, "Trong ngày — Bán sỉ.", "Mỗi đơn giao cho khách ghi một dòng: kg đặt, kg cân thực, giá bán, bao bì + vận chuyển thu khách, đã thu.")}
+        ${step(2, "Trong ngày — Bán sỉ.", "Mỗi đơn giao cho khách ghi một dòng: kg đặt, kg cân thực, giá bán, phí bao bì vựa chịu trừ vào đơn, vận chuyển thu khách, đã thu.")}
         ${step(3, "Trước giờ giao — Giao hàng hôm nay.", "Mở mục này để soạn hàng theo loại, tránh sót đơn.")}
         ${step(4, "Khách trả tiền.", "Sửa đơn bán, cập nhật số tiền đã thu để công nợ giảm đúng.")}
-        ${step(5, "Cuối ngày — Tồn & hao hụt, Lãi lỗ.", "Ghi hàng hỏng/héo, nhập chi phí ngày (bao bì, vận chuyển, nhân viên thuê theo ngày, bốc xếp và phí chợ) rồi xem lãi thật.")}
+        ${step(5, "Cuối ngày — Tồn & hao hụt, Lãi lỗ.", "Ghi hàng hỏng/héo, nhập chi phí ngày (vận chuyển vựa chịu, nhân viên thuê theo ngày, bốc xếp và phí chợ; bao bì đã trừ trên đơn bán) rồi xem lãi thật.")}
       </ol>
     </section>
 
@@ -2914,9 +3088,9 @@ function viewGuide() {
           ["purchases", "Nhập hàng", "Ghi mỗi lần nhập: loại rau, nhà cung cấp, kg đặt, kg nhận thực, giá vốn.", "Món lẻ lặt vặt chỉ biết tổng tiền thì chọn Hoá đơn tổng, ghi chi tiết các món vào ghi chú. Hoá đơn tổng không tính vào tồn kho, vẫn tính tiền nhập và lãi lỗ."],
           ["sales", "Bán sỉ", "Ghi mỗi đơn bán cho khách. Tiền tính theo kg cân thực, không theo kg đặt.", "Đơn món lẻ chỉ biết tổng tiền thì chọn Hoá đơn tổng: vẫn tính doanh thu, lãi lỗ, công nợ và hiện ở Giao hàng hôm nay, không tính vào tồn kho."],
           ["delivery", "Giao hàng hôm nay", "Chọn ngày giao để xem tổng hàng cần soạn theo từng loại rau.", "Bên dưới là danh sách từng đơn giao trong ngày."],
-          ["debt", "Công nợ khách", "Xem mỗi khách còn nợ bao nhiêu, hạn mức và số ngày được nợ.", "Sắp đến hạn (còn 3 ngày), đến hạn hôm nay, quá hạn hoặc vượt hạn mức sẽ hiện cảnh báo rõ để nhắc thu tiền."],
+          ["debt", "Công nợ khách", "Xem mỗi khách còn nợ bao nhiêu và số ngày được nợ.", "Sắp đến hạn (còn 3 ngày), đến hạn hôm nay, quá hạn sẽ hiện cảnh báo rõ để nhắc bên mua thanh toán."],
           ["stock", "Tồn & hao hụt", "Tồn ước tính = tổng nhập - tổng bán - kg hỏng/héo.", "Bấm “Ghi hao hụt” khi có hàng hỏng, héo để số tồn đúng hơn."],
-          ["profit", "Lãi lỗ theo ngày", "Cuối ngày bấm “Thêm chi phí ngày”: bao bì, vận chuyển vựa chịu, số nhân viên thuê theo ngày + tiền công, bốc xếp và phí chợ.", "Lãi ngày = doanh thu - tiền nhập hàng - chi phí ngày."],
+          ["profit", "Lãi lỗ theo ngày", "Cuối ngày bấm “Thêm chi phí ngày”: vận chuyển vựa chịu, số nhân viên thuê theo ngày + tiền công, bốc xếp và phí chợ. Bao bì đã trừ trên từng đơn bán.", "Lãi ngày = doanh thu - tiền nhập hàng - chi phí ngày."],
           ["catalog", "Danh mục & Giá", "Danh sách loại rau củ và bảng giá: giá nhập tham khảo, giá bán tuần này, giá khách VIP.", "Thêm loại rau mới ở đây để lần sau chọn nhanh khi nhập và bán."]
         ].map(([key, label, line1, line2]) => `
         <div class="guide-section-card">
@@ -2949,9 +3123,9 @@ function viewGuide() {
         <li><span class="warn-icon">⚠</span><span>Nhập đúng ngày bán / ngày nhập, vì lãi lỗ và tuổi nợ đều tính theo ngày.</span></li>
         <li><span class="warn-icon">⚠</span><span>Khách trả thêm tiền: mở đơn bán đó, sửa “Đã thu” thành tổng số tiền đã thu cho đơn đến nay.</span></li>
         <li><span class="warn-icon">⚠</span><span>Xoá là xoá hẳn, không khôi phục được. Kiểm tra kỹ trước khi xác nhận xoá.</span></li>
-        <li><span class="warn-icon">⚠</span><span>Trước khi giao thêm cho khách đang nợ nhiều, xem trạng thái ở Công nợ khách (sắp đến hạn, quá hạn, vượt hạn mức).</span></li>
+        <li><span class="warn-icon">⚠</span><span>Trước khi giao thêm cho khách đang nợ nhiều, xem trạng thái ở Công nợ khách (sắp đến hạn, quá hạn).</span></li>
         <li><span class="warn-icon">⚠</span><span>Tiền bán tính theo kg cân thực. Cân xong mới ghi đơn là chuẩn nhất.</span></li>
-        <li><span class="warn-icon">⚠</span><span>Bao bì + vận chuyển thu của khách (ở Bán sỉ) khác với bao bì, vận chuyển vựa tự chịu (ở chi phí ngày). Đừng ghi trùng hai chỗ.</span></li>
+        <li><span class="warn-icon">⚠</span><span>Phí bao bì vựa chịu đã trừ trực tiếp trên từng đơn bán, đừng ghi lại vào chi phí ngày kẻo trừ hai lần. Vận chuyển thu của khách cộng vào tổng phải thu; vận chuyển vựa chịu ghi ở chi phí ngày.</span></li>
       </ul>
     </section>
 
@@ -2986,7 +3160,7 @@ const SECTION_INFO = {
       <h3>Cách sử dụng</h3>
       <ol>
         <li>Mở web lên là thấy ngay các con số chính, không cần nhập gì ở mục này.</li>
-        <li>Xem mục <b>Cần chú ý ngay</b>: khách sắp đến hạn, quá hạn nợ, vượt hạn mức hoặc tồn kho âm sẽ hiện ở đây.</li>
+        <li>Xem mục <b>Cần chú ý ngay</b>: khách sắp đến hạn, quá hạn nợ hoặc tồn kho âm sẽ hiện ở đây.</li>
         <li>Bấm vào cảnh báo hoặc thẻ việc cần làm để đi thẳng tới mục liên quan xử lý.</li>
       </ol>
       <h3>Lưu ý</h3>
@@ -3019,7 +3193,7 @@ const SECTION_INFO = {
       <ol>
         <li>Bấm <b>Thêm loại rau củ</b>, nhập tên, đơn vị và các mức giá.</li>
         <li>Giá thay đổi theo tuần thì sửa giá bán tuần này tại đây.</li>
-        <li>Tải file Excel báo giá lên ở mục Báo giá tuần cũng có thể tự thêm mặt hàng mới vào danh mục này.</li>
+        <li>Bấm <b>Xuất Excel</b> để tải danh mục về, <b>Tải file Excel lên</b> để nhập/cập nhật hàng loạt (mặt hàng đã có cập nhật giá, chưa có thì thêm mới), chưa có file thì tải <b>File mẫu</b>.</li>
       </ol>
       <h3>Lưu ý</h3>
       <ul>
@@ -3089,7 +3263,7 @@ const SECTION_INFO = {
       </ol>
       <h3>Lưu ý</h3>
       <ul>
-        <li>Bao bì và vận chuyển <b>thu của khách</b> thì cộng vào tổng phải thu. Nếu vựa chịu thì để 0 và ghi vào chi phí ngày ở mục Lãi lỗ.</li>
+        <li><b>Phí bao bì do vựa chịu, trừ trực tiếp trên đơn bán</b>: tổng phải thu = tiền hàng + vận chuyển thu khách − phí bao bì. Đừng ghi lại bao bì vào chi phí ngày kẻo trừ hai lần.</li>
         <li>Món lẻ chỉ biết tổng tiền thì chọn <b>Hoá đơn tổng</b> khi thêm đơn: không tính tồn kho, vẫn tính doanh thu, lãi lỗ và công nợ.</li>
       </ul>`
   },
@@ -3099,12 +3273,12 @@ const SECTION_INFO = {
       <p>Theo dõi mỗi khách còn nợ bao nhiêu, nợ từ khi nào và đã đến hạn trả chưa, để nhắc thu tiền kịp thời.</p>
       <h3>Cách sử dụng</h3>
       <ol>
-        <li>Bấm <b>Thêm khách / hạn nợ</b>, đặt hạn mức nợ và <b>số ngày được nợ</b> riêng cho từng khách, ví dụ 20 ngày. Để 0 là trả ngay.</li>
+        <li>Bấm <b>Thêm khách / hạn nợ</b>, đặt <b>số ngày được nợ</b> riêng cho từng khách, ví dụ 30 ngày. Để 0 là trả ngay. Hạn mức tiền chỉ để tham khảo, không bắt buộc.</li>
         <li>Khi khách trả tiền, sửa số <b>Đã thu</b> trong đơn bán; tiền thu trừ vào đơn nợ cũ nhất trước.</li>
       </ol>
       <h3>Lưu ý</h3>
       <ul>
-        <li>Còn <b>3 ngày</b> nữa đến hạn web báo <b>Sắp đến hạn</b>, đúng ngày báo <b>Đến hạn hôm nay</b>, qua ngày mà chưa trả báo <b>Quá hạn</b>.</li>
+        <li>Ngày đến hạn = ngày ghi nợ + số ngày được nợ, hiện rõ ở cột Ngày đến hạn. Còn <b>3 ngày</b> nữa web báo <b>Sắp đến hạn</b>, đúng ngày báo <b>Đến hạn hôm nay</b>, qua ngày mà chưa trả báo <b>Quá hạn — cần nhắc thanh toán</b>.</li>
         <li>Cảnh báo hiện tại đây và ở Tổng quan khi mở web, web chưa tự gửi tin nhắn cho khách.</li>
       </ul>`
   },
@@ -3129,7 +3303,7 @@ const SECTION_INFO = {
       <p>Tính lãi từng ngày: <b>doanh thu bán sỉ − tiền nhập hàng − bao bì, vận chuyển, nhân viên thuê theo ngày, bốc xếp và phí chợ</b>.</p>
       <h3>Cách sử dụng</h3>
       <ol>
-        <li>Mỗi ngày bấm <b>Nhập chi phí ngày</b> và ghi bao bì, vận chuyển vựa chịu, số nhân viên thuê, tiền công và phí chợ.</li>
+        <li>Mỗi ngày bấm <b>Nhập chi phí ngày</b> và ghi vận chuyển vựa chịu, số nhân viên thuê, tiền công và phí chợ. Bao bì đã trừ trên từng đơn bán, không ghi lại ở đây.</li>
         <li>Doanh thu và tiền nhập web tự lấy từ đơn bán và đơn nhập trong ngày.</li>
       </ol>
       <h3>Lưu ý</h3>
@@ -3168,6 +3342,7 @@ function render() {
   content.innerHTML = VIEWS[section]();
   bindRowActions(content);
   if (section === "quotes") bindQuoteActions(content);
+  if (section === "catalog") bindCatalogActions(content);
   bindChartTips(content);
   bindSearch(render);
   const quickSale = $("#quickSaleBtn");

@@ -103,7 +103,7 @@ var COLLECTIONS = {
       ["kgReal", "Kg cân thực", "num"],
       ["price", "Giá bán/kg", "num"],
       ["goods", "Thành tiền", "num"],
-      ["packFee", "Phí bao bì thu khách", "num"],
+      ["packFee", "Phí bao bì (vựa chịu, trừ vào đơn)", "num"],
       ["shipFee", "Phí vận chuyển thu khách", "num"],
       ["total", "Tổng phải thu", "num"],
       ["paid", "Đã thu", "num"],
@@ -383,7 +383,7 @@ function enrich_(collection, record) {
     r.debt = r.total - num_(r.paid);
   } else if (collection === "sales") {
     r.goods = num_(r.kgReal) * num_(r.price);
-    r.total = r.goods + num_(r.packFee) + num_(r.shipFee);
+    r.total = r.goods - num_(r.packFee) + num_(r.shipFee); /* bao bì vựa chịu, trừ trực tiếp trên đơn bán */
     r.debt = r.total - num_(r.paid);
     if (r.warning === undefined) r.warning = "";
   } else if (collection === "dayCosts") {
