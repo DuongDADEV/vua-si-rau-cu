@@ -581,9 +581,9 @@ tr.quote-selected td{background:rgba(53,199,89,.07)}
 .combobox-option{font:inherit;width:100%}
 .combobox-option:hover,.combobox-option:active,.combobox-option.active{background:rgba(53,199,89,.22);color:#fff}
 
-/* Bảng gọn: đệm nhỏ, cột thao tác dính phải luôn nhìn thấy */
+/* Bảng gọn: đệm nhỏ, cột thao tác dính phải luôn nhìn thấy, không viền dọc giữa các cột */
 table{border-collapse:separate;border-spacing:0}
-th,td{padding:8px 8px;font-size:14px}
+th,td{padding:8px 8px;font-size:14px;border-left:0;border-right:0}
 th{font-size:11.5px;white-space:normal;line-height:1.3}
 td.num,th.num{font-variant-numeric:tabular-nums}
 td.wrap{min-width:110px}
@@ -591,10 +591,11 @@ td.wrap{min-width:110px}
 .actions{gap:5px;flex-wrap:nowrap}
 .btn.small{padding:6px 9px}
 @media(min-width:761px){
-  .table-wrap{position:relative}
-  th.actions-head,td.actions-cell{position:sticky;right:0;z-index:3;background:#0d2013}
-  thead th.actions-head{background:#102619;z-index:4}
-  tbody tr:hover td.actions-cell{background:#122b19}
+  .table-wrap{position:relative;background:var(--card)}
+  th.actions-head,td.actions-cell{position:sticky;right:0;z-index:3;background:var(--card);border-left:0;border-right:0;box-shadow:none}
+  thead th.actions-head{background:var(--card);z-index:4}
+  tbody tr:hover td.actions-cell{background:#0f2816}
+  tr.quote-selected td.actions-cell{background:#102c18}
   .total-row td.actions-cell{background:#122b19}
   .quote-group-row td{background:rgba(255,255,255,.045)}
 }
