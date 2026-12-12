@@ -1142,3 +1142,48 @@ tr.quote-selected td{background:#ddefc9}
 @media(min-width:761px){
   .table-wrap thead th.actions-head{background:#14532d!important;color:#ffffff!important}
 }
+
+/* ===== Phối chút nâu đất: điểm nhấn ấm, xanh lá vẫn chủ đạo ===== */
+:root{
+  --earth:#8a5a33; --earth-dark:#6f5136; --earth-line:#d8c3a1;
+  --earth-bg:#fbf3e6; --earth-soft:#f3e3cb;
+}
+body{
+  background:
+    radial-gradient(760px 420px at 96% -8%,rgba(197,141,82,.16),transparent 60%),
+    radial-gradient(900px 520px at 88% -10%,rgba(67,176,82,.30),transparent 62%),
+    radial-gradient(720px 460px at -12% 108%,rgba(126,190,82,.22),transparent 62%),
+    linear-gradient(180deg,#e7f4d7 0%,#f3f9ea 52%,#e2f1d2 100%);
+}
+.sidebar{border-right-color:#5d4429}
+.card,.table-wrap{border-color:var(--earth-line);box-shadow:0 8px 24px rgba(111,81,54,.10)}
+.card:hover{border-color:#c9a876;box-shadow:0 13px 30px rgba(111,81,54,.14)}
+.kpi{border-color:var(--earth-line)}
+.kpi .label{color:var(--earth-dark)}
+.kpi .kpi-icon{background:var(--earth-soft);color:var(--earth)}
+.kpi .hint,.top-title p,.field-hint,.guide-footer,.empty{color:#7a5c3e}
+.topbar{border-bottom-color:var(--earth-line)}
+td{border-bottom-color:#eadfc9}
+.quote-group-row td,.qi-group{background:#f7ecd9;color:#6b4a2a}
+.modal{border-color:var(--earth-line)}
+.modal-head{border-bottom:1px solid #eadfc9;padding-bottom:10px}
+.field label{color:var(--earth-dark)}
+.toolbar input[type=search],.toolbar .date-input,.toolbar select,
+.field input,.field select,.field textarea,.pick-btn,
+.quote-price-edit input,.msg-product-box input,.msg-draft-nums input{border-color:#cdbb9a}
+.segmented{background:var(--earth-bg);border-color:var(--earth-line)}
+.segmented-btn{color:var(--earth-dark)}
+.guide-bar{background:var(--earth)}
+.guide-dot{background:var(--earth)}
+.step-num.small{background:var(--earth-soft);color:var(--earth-dark)}
+.guide-nav-card,.guide-section-card,.faq-item{border-color:var(--earth-line)}
+.guide-nav-card:hover{background:var(--earth-bg);border-color:#c9a876}
+.guide-section-card,.faq-item{background:#fffdf7}
+.faq-item summary::before{color:var(--earth)}
+.msg-draft-row{border-color:var(--earth-line)}
+@media(max-width:760px){
+  .topbar{border-bottom-color:var(--earth-line)}
+  tr,.qi-card{border-color:var(--earth-line);box-shadow:0 8px 24px rgba(111,81,54,.10)}
+  td{border-bottom-color:#eadfc9}
+  .qi-group{background:#f7ecd9;border-color:var(--earth-line);color:#6b4a2a}
+}
