@@ -1130,14 +1130,15 @@ tr.quote-selected td{background:#ddefc9}
 .nav-item.active[data-section="catalog"] .nav-icon{color:#0f766e}
 .nav-item.active[data-section="guide"] .nav-icon{color:#b45309}
 
-/* Hàng tiêu đề bảng: xanh lá đậm, chữ trắng, căn giữa để phân biệt rõ với dòng dữ liệu */
-thead th{
-  background:linear-gradient(180deg,#1e7a34,#176b35);
-  color:#ffffff;
+/* Hàng tiêu đề bảng: xanh lá đậm, chữ trắng, căn giữa để phân biệt rõ với dòng dữ liệu.
+   Độ ưu tiên cao + !important để không bị các lớp giao diện phía trên ghi đè nhạt trở lại. */
+.table-wrap thead th,thead th{
+  background:linear-gradient(180deg,#1e7a34,#14532d)!important;
+  color:#ffffff!important;
   font-weight:800;
   text-align:center;
-  border-bottom:2px solid #14532d;
+  border-bottom:2px solid #0f4023!important;
 }
 @media(min-width:761px){
-  thead th.actions-head{background:#176b35;color:#ffffff}
+  .table-wrap thead th.actions-head{background:#14532d!important;color:#ffffff!important}
 }
