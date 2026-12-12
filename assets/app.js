@@ -1020,15 +1020,10 @@ function openForm(collection, record) {
     if (f.key === "orderType") val = record && isLump(record) ? "lump" : "normal";
     if (f.key === "amount") val = record && isLump(record) ? num(record.price) : "";
     if (record && isLump(record) && ["product", "kgOrder", "kgReal", "price", "packFee", "shipFee"].includes(f.key)) val = "";
-    const listId = f.list && f.type !== "combobox" ? `list-${collection}-${f.key}` : "";
-    const list = listId ? `<datalist id="${listId}">${f.list().map((o) => `<option value="${esc(o)}">`).join("")}</datalist>` : "";
     const inputHTML = f.type === "date"
       ? dateInputHTML("f-" + f.key, val, `name="${f.key}"${f.required ? " required" : ""}`)
-      : f.type === "combobox"
-      ? `<span class="combobox"><input id="f-${f.key}" name="${f.key}" type="text" value="${esc(val)}" autocomplete="off"
-          ${f.placeholder ? `placeholder="${esc(f.placeholder)}"` : ""} ${f.required ? "required" : ""}>
-          <button type="button" class="combobox-btn" data-combobox-btn="f-${f.key}" aria-label="Hiện danh sách ${esc(f.label)}">▾</button>
-          <span class="combobox-menu" data-combobox-menu="f-${f.key}" hidden>${(f.list ? f.list() : []).map((o) => `<button type="button" class="combobox-option" data-combobox-value="${esc(o)}">${esc(o)}</button>`).join("")}</span></span>`
+      : (f.type === "combobox" || f.list)
+      ? comboboxHTML("f-" + f.key, val, f.list ? f.list() : [], { name: f.key, placeholder: f.placeholder, required: f.required, label: f.label })
       : f.type === "segmented"
       ? `<span class="segmented" role="group" aria-label="${esc(f.label)}">
           <input type="hidden" id="f-${f.key}" name="${f.key}" value="${esc(val)}">
@@ -1039,12 +1034,11 @@ function openForm(collection, record) {
       : `<input id="f-${f.key}" name="${f.key}" type="${f.type}" value="${esc(val)}"
         ${f.min !== undefined ? `min="${f.min}"` : ""} ${f.step ? `step="${f.step}"` : ""}
         ${f.placeholder ? `placeholder="${esc(f.placeholder)}"` : ""}
-        ${listId ? `list="${listId}"` : ""} ${f.required ? "required" : ""}>`;
+        ${f.required ? "required" : ""}>`;
     return `<div class="field${f.full ? " full" : ""}"${f.mode ? ` data-mode="${f.mode}"` : ""}>
       <label for="f-${f.key}">${esc(f.label)}${f.required ? " *" : ""}</label>
       ${inputHTML}
       ${f.hint ? `<span class="field-hint">${esc(f.hint)}</span>` : ""}
-      ${list}
     </div>`;
   }).join("");
   const updatePreview = () => {
@@ -1081,7 +1075,14 @@ function openForm(collection, record) {
   $("#modalWrap").hidden = false;
   const first = wrap.querySelector("input"); if (first) first.focus();
 }
-/* Ô chọn có sẵn + gõ tay được (nhóm hàng): bấm vào ô hoặc nút ▾ hiện danh sách,
+/* Mọi ô gợi ý dùng chung một combobox tự vẽ theo tông app. */
+function comboboxHTML(id, val, options, opts = {}) {
+  return `<span class="combobox"><input id="${id}" ${opts.name ? `name="${opts.name}"` : ""} type="text" value="${esc(val ?? "")}" autocomplete="off"
+      ${opts.placeholder ? `placeholder="${esc(opts.placeholder)}"` : ""} ${opts.required ? "required" : ""}>
+      <button type="button" class="combobox-btn" aria-label="Hiện danh sách ${esc(opts.label || "")}">▾</button>
+      <span class="combobox-menu" hidden>${options.map((o) => `<button type="button" class="combobox-option" data-combobox-value="${esc(o)}">${esc(o)}</button>`).join("")}</span></span>`;
+}
+/* Ô chọn có sẵn + gõ tay được: bấm vào ô hoặc nút ▾ hiện danh sách,
    gõ để lọc, chạm một nhóm để chọn, gõ tên khác hẳn là tạo nhóm mới. */
 function bindCombobox(box, onChange) {
   const input = box.querySelector("input");
@@ -1091,11 +1092,13 @@ function bindCombobox(box, onChange) {
   const options = [...menu.querySelectorAll(".combobox-option")];
   if (!options.length) { if (btn) btn.hidden = true; return; }
   const show = () => {
-    const q = normGroupKey(input.value);
+    let q = normGroupKey(input.value);
+    if (options.some((o) => normGroupKey(o.dataset.comboboxValue) === q)) q = "";
     let any = false;
     for (const o of options) {
       const match = !q || normGroupKey(o.dataset.comboboxValue).includes(q);
       o.hidden = !match;
+      o.classList.remove("active");
       if (match) any = true;
     }
     menu.hidden = !any;
@@ -1105,6 +1108,21 @@ function bindCombobox(box, onChange) {
   input.addEventListener("click", show);
   input.addEventListener("input", show);
   input.addEventListener("blur", () => setTimeout(hide, 150));
+  input.addEventListener("keydown", (ev) => {
+    const visible = options.filter((o) => !o.hidden);
+    if (ev.key === "Escape") { hide(); return; }
+    if (menu.hidden || !visible.length) return;
+    const idx = visible.findIndex((o) => o.classList.contains("active"));
+    if (ev.key === "ArrowDown" || ev.key === "ArrowUp") {
+      ev.preventDefault();
+      const next = ev.key === "ArrowDown" ? Math.min(idx + 1, visible.length - 1) : Math.max(idx - 1, 0);
+      visible.forEach((o, i) => o.classList.toggle("active", i === next));
+      visible[next].scrollIntoView({ block: "nearest" });
+    } else if (ev.key === "Enter" && idx >= 0) {
+      ev.preventDefault();
+      visible[idx].click();
+    }
+  });
   if (btn) btn.addEventListener("click", () => { input.focus(); menu.hidden ? show() : hide(); });
   for (const o of options) {
     o.addEventListener("mousedown", (ev) => ev.preventDefault());
@@ -2206,8 +2224,7 @@ function renderImportPreview(sheetIndex) {
     <div class="form-grid" style="margin-top:12px">
       ${quoteField("Tuần trong file", `<select id="impSheet">${importSheets.map((s, i) =>
         `<option value="${i}"${i === sheetIndex ? " selected" : ""}>Sheet ${esc(s.sheetName)}${s.from ? ` · ${dmy(s.from)} – ${dmy(s.to)}` : ""} · ${s.items.length} mặt hàng</option>`).join("")}</select>`, true)}
-      ${quoteField("Khách áp dụng (Đơn vị mua)", `<input id="impCustomer" type="text" list="impCustomerList" value="${esc(sheet.customer)}" placeholder="Tên khách, có thể nhập khách mới">
-        <datalist id="impCustomerList">${customers.map((c) => `<option value="${esc(c)}">`).join("")}</datalist>`)}
+      ${quoteField("Khách áp dụng (Đơn vị mua)", comboboxHTML("impCustomer", sheet.customer, customers, { placeholder: "Tên khách, có thể nhập khách mới", label: "Khách áp dụng" }))}
       ${quoteField("Nhà cung cấp", `<input id="impSupplier" type="text" value="${esc(sheet.supplier)}">`)}
       ${quoteField("Áp dụng từ ngày", dateInputHTML("impFrom", sheet.from || todayISO()))}
       ${quoteField("Đến ngày", dateInputHTML("impTo", sheet.to || addDaysISO(todayISO(), 6)))}
@@ -2223,6 +2240,7 @@ function renderImportPreview(sheetIndex) {
       <tbody>${previewRows}</tbody></table></div>
     ${sheet.items.length > 12 ? `<p class="chart-note">Đang xem trước 12 mặt hàng đầu, khi lưu sẽ lấy đủ ${sheet.items.length} mặt hàng.</p>` : ""}`;
   $("#impSheet").addEventListener("change", (ev) => renderImportPreview(Number(ev.target.value)));
+  document.querySelectorAll("#quoteImportPreview .combobox").forEach((box) => bindCombobox(box));
   ["impFrom", "impTo"].forEach((id) => bindDateInput(document.getElementById(id)));
 }
 function saveImportedQuote() {
