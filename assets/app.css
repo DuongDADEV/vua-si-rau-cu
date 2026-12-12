@@ -1676,23 +1676,38 @@ td{border-bottom-color:#eadfc9}
   }
 }
 
-/* ===== Danh sách lọc/chọn điện thoại: lớp nổi trên mọi nội dung =====
-   Nguyên nhân bị đè và khung lệch: danh sách neo tuyệt đối theo ô lọc
-   chỉ rộng nửa màn hình, min-width 220px tràn lệch sang phải, còn nút
-   Tải file Excel phía sau trong thanh lọc vẽ đè lên. Nay danh sách là
-   lớp cố định theo màn hình (app.js đặt vị trí/bề ngang), z-index trên
-   thanh đầu cố định (30), menu trượt (40) và hộp thoại (50); khung
-   rộng cân đối, mục chọn đệm thoáng dễ chạm, tên dài gọn một hai dòng. */
+/* ===== Danh sách lọc/chọn: neo ngay dưới nút, rộng bằng nút =====
+   Người dùng yêu cầu danh sách hiện ngay bên dưới ô Tất cả khách /
+   Mọi trạng thái, mép thẳng hàng, bề ngang bằng nút, không bị nội
+   dung phía dưới lấp. Neo tuyệt đối trong ô chọn (left/right 0) nên
+   không trôi; lớp chứa được nâng z-index để thẻ/nút phía sau không
+   vẽ đè. z-index mục nội dung 10 vẫn dưới thanh đầu cố định (30),
+   menu trượt (40) và hộp thoại (50). */
+.pick,.combobox{position:relative}
+.pick.open,.combobox.open{z-index:300}
 .pick-menu,.combobox-menu{
-  position:fixed;left:12px;top:0;right:auto;z-index:210;
-  min-width:0;max-width:calc(100vw - 24px);
+  position:absolute;left:0;right:0;top:calc(100% + 6px);
+  width:100%;min-width:0;max-width:none;box-sizing:border-box;
+  z-index:300;max-height:340px;
   box-shadow:0 22px 48px rgba(20,83,45,.28);
 }
-.pick-option,.combobox-option{line-height:1.35}
+.pick-menu.up,.combobox-menu.up{top:auto;bottom:calc(100% + 6px)}
+.combobox input{width:100%;box-sizing:border-box}
+.pick-option,.combobox-option{line-height:1.35;white-space:normal;overflow-wrap:anywhere}
+.pick-option span:last-child{min-width:0;overflow-wrap:anywhere}
+.content>*:has(.pick.open,.combobox.open),
+.card:has(.pick.open,.combobox.open),
+.toolbar:has(.pick.open,.combobox.open),
+.section-head:has(.pick.open,.combobox.open),
+.field:has(.pick.open,.combobox.open),
+.msg-draft-row:has(.combobox.open){
+  position:relative;z-index:10;
+}
+.toolbar:has(.pick.open,.combobox.open){z-index:20}
 @media(max-width:760px){
-  .pick-menu,.combobox-menu{border-radius:18px;padding:8px}
+  .pick-menu,.combobox-menu{border-radius:16px;padding:6px}
   .pick-option,.combobox-option{
-    min-height:50px;padding:13px 14px;font-size:15.5px;border-radius:12px;
+    min-height:48px;padding:12px;font-size:15.5px;border-radius:11px;
   }
   .pick-check{flex-basis:18px;width:18px}
 }

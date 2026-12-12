@@ -1135,33 +1135,31 @@ function openForm(collection, record) {
   $("#modalWrap").hidden = false;
   const first = wrap.querySelector("input"); if (first) first.focus();
 }
-/* Danh sách xổ xuống là lớp nổi cố định theo màn hình (như lịch chọn
-   ngày, menu ba chấm): neo tuyệt đối trong ô lọc nửa màn hình khiến
-   khung hẹp lệch, tên dài xuống dòng và nút phía sau trong thanh lọc
-   đè lên danh sách. Lớp nổi nằm trên mọi nút/nội dung, bề ngang cân
-   đối vừa màn hình, tự lật lên trên khi thiếu chỗ và bám theo ô khi
-   cuộn; thanh đầu cố định điện thoại (64px) không che danh sách. */
+/* Danh sách xổ xuống neo tuyệt đối ngay dưới ô chọn: mép trái/phải
+   thẳng hàng và bề ngang đúng bằng nút/ô lọc (yêu cầu người dùng).
+   Lớp cố định theo màn hình trước đây bị khung nội dung có hiệu ứng
+   giữ lại nên danh sách trôi xuống dưới và bị thẻ phía sau lấp.
+   CSS nâng lớp chứa (thanh lọc/thẻ/mục nội dung) lên trên nội dung
+   phía dưới; ở đây chỉ quyết định mở xuống hay lật lên khi thiếu chỗ
+   và giới hạn chiều cao, không đặt left/top/width theo màn hình. */
 function placeFloatingMenu(anchor, menu) {
   if (!anchor || !menu || menu.hidden) return;
+  menu.style.removeProperty("width");
+  menu.style.removeProperty("left");
+  menu.style.removeProperty("top");
   const r = anchor.getBoundingClientRect();
-  const vw = window.innerWidth, vh = window.innerHeight;
-  const mobile = vw <= 760;
-  const width = mobile
-    ? Math.min(vw - 24, Math.max(r.width, 320))
-    : Math.min(360, Math.max(r.width, 248));
-  menu.style.width = width + "px";
-  menu.style.left = Math.max(12, Math.min(r.left, vw - width - 12)) + "px";
+  const vh = window.innerHeight;
+  const mobile = window.innerWidth <= 760;
   const topReserve = mobile && !anchor.closest(".modal-wrap") ? 72 : 12;
   const below = vh - r.bottom - 12;
   const above = r.top - topReserve - 6;
   const wanted = Math.min(menu.scrollHeight, 340);
   if (below >= wanted || below >= above) {
-    menu.style.top = (r.bottom + 6) + "px";
+    menu.classList.remove("up");
     menu.style.maxHeight = Math.max(120, Math.min(340, below - 6)) + "px";
   } else {
-    const h = Math.max(120, Math.min(340, above));
-    menu.style.maxHeight = h + "px";
-    menu.style.top = Math.max(topReserve, r.top - 6 - Math.min(wanted, h)) + "px";
+    menu.classList.add("up");
+    menu.style.maxHeight = Math.max(120, Math.min(340, above)) + "px";
   }
   menu._anchor = anchor;
 }
@@ -1180,7 +1178,7 @@ function comboboxHTML(id, val, options, opts = {}) {
   return `<span class="combobox"><input id="${id}" ${opts.name ? `name="${opts.name}"` : ""} type="text" value="${esc(val ?? "")}" autocomplete="off"
       ${opts.placeholder ? `placeholder="${esc(opts.placeholder)}"` : ""} ${opts.required ? "required" : ""}>
       <button type="button" class="combobox-btn" aria-label="Hiện danh sách ${esc(opts.label || "")}">▾</button>
-      <span class="combobox-menu" hidden>${options.map((o) => `<button type="button" class="combobox-option" data-combobox-value="${esc(o)}">${esc(o)}</button>`).join("")}</span></span>`;
+      <span class="combobox-menu" hidden>${options.map((o) => `<button type="button" class="combobox-option" data-combobox-value="${esc(o)}" title="${esc(o)}">${esc(o)}</button>`).join("")}</span></span>`;
 }
 /* Ô chọn có sẵn + gõ tay được: bấm vào ô hoặc nút ▾ hiện danh sách,
    gõ để lọc, chạm một nhóm để chọn, gõ tên khác hẳn là tạo nhóm mới. */
@@ -1202,9 +1200,10 @@ function bindCombobox(box, onChange) {
       if (match) any = true;
     }
     menu.hidden = !any;
+    box.classList.toggle("open", any);
     if (any) placeFloatingMenu(input, menu);
   };
-  const hide = () => { menu.hidden = true; };
+  const hide = () => { menu.hidden = true; box.classList.remove("open"); };
   input.addEventListener("focus", show);
   input.addEventListener("click", show);
   input.addEventListener("input", show);
@@ -1242,7 +1241,7 @@ function pickHTML(id, val, options, opts = {}) {
   return `<span class="pick"><input type="hidden" id="${id}" ${opts.name ? `name="${opts.name}"` : ""} value="${esc(cur[0])}">
     <button type="button" class="pick-btn" aria-haspopup="listbox" aria-expanded="false" aria-label="${esc(opts.label || "Chọn")}"><span class="pick-label">${esc(cur[1])}</span><span class="pick-arrow" aria-hidden="true">▾</span></button>
     <span class="pick-menu" role="listbox" hidden>${options.map(([v, label]) =>
-      `<button type="button" class="pick-option${String(v) === String(cur[0]) ? " selected" : ""}" role="option" aria-selected="${String(v) === String(cur[0])}" data-pick-value="${esc(v)}" data-pick-label="${esc(label)}"><span class="pick-check" aria-hidden="true">${String(v) === String(cur[0]) ? "✓" : ""}</span><span>${esc(label)}</span></button>`).join("")}</span></span>`;
+      `<button type="button" class="pick-option${String(v) === String(cur[0]) ? " selected" : ""}" role="option" aria-selected="${String(v) === String(cur[0])}" data-pick-value="${esc(v)}" data-pick-label="${esc(label)}" title="${esc(label)}"><span class="pick-check" aria-hidden="true">${String(v) === String(cur[0]) ? "✓" : ""}</span><span>${esc(label)}</span></button>`).join("")}</span></span>`;
 }
 function closePicks(except) {
   document.querySelectorAll(".pick.open").forEach((box) => {
@@ -3340,7 +3339,7 @@ function renderMsgOrder() {
         <div class="msg-draft-main">
           <span class="combobox msg-product-box"><input type="text" class="msg-product" data-i="${i}" value="${esc(r.product)}" autocomplete="off" aria-label="Tên mặt hàng">
             <button type="button" class="combobox-btn" aria-label="Hiện danh sách mặt hàng">▾</button>
-            <span class="combobox-menu" hidden>${productOptions().map((o) => `<button type="button" class="combobox-option" data-combobox-value="${esc(o)}">${esc(o)}</button>`).join("")}</span></span>
+            <span class="combobox-menu" hidden>${productOptions().map((o) => `<button type="button" class="combobox-option" data-combobox-value="${esc(o)}" title="${esc(o)}">${esc(o)}</button>`).join("")}</span></span>
           <button type="button" class="btn small del msg-del" data-i="${i}" aria-label="Xoá dòng này">Xoá</button>
         </div>
         <div class="msg-draft-nums">
