@@ -139,6 +139,8 @@ const num = (v) => {
   return isFinite(n) ? n : 0;
 };
 const money = (v) => Math.round(num(v)).toLocaleString("vi-VN") + "đ";
+/* Số tiền trong ô sửa giá: hiện dấu chấm ngăn nghìn khi không sửa (30.000) */
+const fmtPrice = (v) => (v === "" || v === undefined || v === null ? "" : Math.round(num(v)).toLocaleString("vi-VN"));
 const kg = (v) => num(v).toLocaleString("vi-VN", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + " kg";
 const dmy = (iso) => { if (!iso) return ""; const [y, m, d] = String(iso).slice(0, 10).split("-"); return d && m && y ? `${d}/${m}/${y}` : String(iso); };
 const todayISO = () => { const t = new Date(); return t.getFullYear() + "-" + String(t.getMonth() + 1).padStart(2, "0") + "-" + String(t.getDate()).padStart(2, "0"); };
@@ -2823,29 +2825,55 @@ function viewQuotes() {
     const items = allItems.filter((i) => !quoteItemSearch ||
       (i.name + " " + (i.code || "") + " " + (i.group || "")).toLowerCase().includes(quoteItemSearch.toLowerCase()));
     let lastGroup = null;
-    const itemRows = items.map((i) => {
+    let lastGroupCard = null;
+    const itemRows = [];
+    const itemCards = [];
+    items.forEach((i) => {
       let groupRow = "";
       if (i.group && i.group !== lastGroup) {
         lastGroup = i.group;
         groupRow = `<tr class="quote-group-row"><td colspan="6"><b>${esc(i.group)}</b></td></tr>`;
       }
+      let groupCard = "";
+      if (i.group && i.group !== lastGroupCard) {
+        lastGroupCard = i.group;
+        groupCard = `<div class="qi-group">${esc(i.group)}</div>`;
+      }
+      const finalText = /^\d+$/.test(String(i.internalStatus || "").trim())
+        ? fmtPrice(i.internalStatus) : String(i.internalStatus || "");
       const priceCell = selected.legacy
         ? `<b>${money(i.price)}</b>`
-        : `<span class="quote-price-edit"><input type="number" min="0" step="500" value="${num(i.price)}" data-item-price="${esc(i.id)}" data-item-field="price" aria-label="Đơn giá ${esc(i.name)}"><span>đ</span></span>`;
+        : `<span class="quote-price-edit"><input type="text" inputmode="numeric" autocomplete="off" value="${fmtPrice(i.price)}" data-item-price="${esc(i.id)}" data-item-field="price" aria-label="Đơn giá ${esc(i.name)}"><span>đ</span></span>`;
       const suggestedCell = selected.legacy
         ? (i.internalPrice === "" || i.internalPrice === undefined ? "—" : money(i.internalPrice))
-        : `<span class="quote-price-edit"><input type="number" min="0" step="500" value="${i.internalPrice === "" || i.internalPrice === undefined || i.internalPrice === null ? "" : num(i.internalPrice)}" placeholder="—" data-item-price="${esc(i.id)}" data-item-field="internalPrice" aria-label="Giá đề nghị ${esc(i.name)}"><span>đ</span></span>`;
+        : `<span class="quote-price-edit"><input type="text" inputmode="numeric" autocomplete="off" value="${fmtPrice(i.internalPrice)}" placeholder="—" data-item-price="${esc(i.id)}" data-item-field="internalPrice" aria-label="Giá đề nghị ${esc(i.name)}"><span>đ</span></span>`;
       const finalCell = selected.legacy
-        ? esc(i.internalStatus || "—")
-        : `<span class="quote-price-edit"><input type="text" value="${esc(i.internalStatus || "")}" placeholder="—" data-item-price="${esc(i.id)}" data-item-field="internalStatus" aria-label="Giá chốt ${esc(i.name)}"></span>`;
-      return groupRow + `<tr>${cells([
+        ? esc(finalText || "—")
+        : `<span class="quote-price-edit"><input type="text" autocomplete="off" value="${esc(finalText)}" placeholder="—" data-item-price="${esc(i.id)}" data-item-field="internalStatus" aria-label="Giá chốt ${esc(i.name)}"></span>`;
+      itemRows.push(groupRow + `<tr>${cells([
         { label: "STT / Mã", num: true, html: `${esc(i.stt)}<div class="cell-note">${esc(i.code || "")}</div>` },
         { label: "Tên hàng", html: `<b>${esc(i.name)}</b><div class="cell-note">${esc(i.unit || "Kg")}${i.note ? " · " + esc(i.note) : ""}</div>`, wrap: true, pri: 1 },
         { label: "Đơn giá", num: true, html: priceCell, pri: 2 },
         { label: "Giá đề nghị", num: true, html: suggestedCell, pri: 3 },
         { label: "Giá chốt", num: true, html: finalCell, pri: 4 }
-      ])}${selected.legacy ? `<td class="actions-cell"></td>` : rowActions("quoteItems", i.id)}</tr>`;
-    }).join("");
+      ])}${selected.legacy ? `<td class="actions-cell"></td>` : rowActions("quoteItems", i.id)}</tr>`);
+      /* Thẻ điện thoại: tên + mã/đơn vị một hàng, ba ô giá một hàng 3 cột */
+      const meta = [i.stt, i.code, i.unit || "Kg"].filter((x) => x !== "" && x !== undefined && x !== null).join(" · ");
+      itemCards.push(groupCard + `<article class="qi-card">
+        <div class="qi-head">
+          <div class="qi-title"><b>${esc(i.name)}</b> <span class="qi-meta">${esc(meta)}</span></div>
+          ${selected.legacy ? "" : `<button type="button" class="btn small ghost row-menu-btn qi-menu" data-row-menu data-menu-collection="quoteItems" data-menu-id="${esc(i.id)}" aria-haspopup="menu" aria-expanded="false" aria-label="Thêm tác vụ cho ${esc(i.name)}" title="Thêm tác vụ">⋮</button>`}
+        </div>
+        ${i.note ? `<p class="qi-note">${esc(i.note)}</p>` : ""}
+        <div class="qi-prices">
+          <label class="qi-price"><span>Đơn giá</span>${priceCell}</label>
+          <label class="qi-price"><span>Giá đề nghị</span>${suggestedCell}</label>
+          <label class="qi-price"><span>Giá chốt</span>${finalCell}</label>
+        </div>
+      </article>`);
+    });
+    const itemRowsHTML = itemRows.join("");
+    const itemCardsHTML = itemCards.join("");
     detail = `<div class="card quote-detail" style="margin-top:14px">
       <div class="section-head quote-detail-head">
         <h2>Bảng giá của ${esc(selected.customer)}</h2>
@@ -2858,9 +2886,10 @@ function viewQuotes() {
         <button class="btn ghost" data-quote-export="${esc(selected.bookId)}">Xuất Excel gửi khách</button>
         <button class="btn ghost" data-quote-copy="${esc(selected.bookId)}">Nhân bản cho khách khác</button>
       </div>
-      ${items.length ? `<div class="table-wrap"><table><thead><tr>
+      ${items.length ? `<div class="table-wrap quote-items-desktop"><table><thead><tr>
         <th class="num">STT / Mã</th><th>Tên hàng</th><th class="num">Đơn giá</th><th class="num">Giá đề nghị</th><th class="num">Giá chốt</th><th class="actions-head"></th>
-        </tr></thead><tbody>${itemRows}</tbody></table></div>
+        </tr></thead><tbody>${itemRowsHTML}</tbody></table></div>
+        <div class="quote-items-mobile">${itemCardsHTML}</div>
         <p class="chart-note">Sửa Đơn giá, Giá đề nghị và Giá chốt ngay trong ô rồi bấm ra ngoài là tự lưu. Giá chốt nhập số tiền hoặc chữ như ok. Cả ba cột giá đều có trên file Excel xuất ra.</p>`
         : `<p class="empty">Không có mặt hàng nào khớp tìm kiếm.</p>`}
     </div>`;
@@ -2922,13 +2951,22 @@ function bindQuoteActions(root) {
       if (!item) return;
       const field = input.dataset.itemField || "price";
       let value;
-      if (field === "internalStatus") value = input.value.trim();
-      else if (field === "internalPrice") value = input.value.trim() === "" ? "" : Math.max(0, Math.round(num(input.value)));
-      else value = Math.max(0, Math.round(num(input.value)));
+      /* Ô giá hiện dấu chấm ngăn nghìn (30.000) nên khi lưu chỉ lấy chữ số */
+      const digits = input.value.replace(/[^\d]/g, "");
+      if (field === "internalStatus") value = /^[\d.]+$/.test(input.value.trim()) ? digits : input.value.trim();
+      else if (field === "internalPrice") value = digits === "" ? "" : Number(digits);
+      else value = digits === "" ? 0 : Number(digits);
       if (String(item[field] ?? "") === String(value)) return;
       saveRecord("quoteItems", { ...item, [field]: value }, false);
     });
     input.addEventListener("keydown", (ev) => { if (ev.key === "Enter") input.blur(); });
+    /* Bấm vào sửa thì bỏ dấu chấm cho dễ gõ, bấm ra ngoài hiện lại 30.000 */
+    input.addEventListener("focus", () => {
+      if (/^[\d.]+$/.test(input.value.trim())) input.value = input.value.replace(/[^\d]/g, "");
+    });
+    input.addEventListener("blur", () => {
+      if (/^\d+$/.test(input.value.trim())) input.value = fmtPrice(input.value.trim());
+    });
   });
 }
 

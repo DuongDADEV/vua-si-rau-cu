@@ -665,3 +665,36 @@ td.wrap{min-width:110px}
   td::before{margin-right:auto;text-align:left}
   td.actions-cell{justify-content:stretch}
 }
+
+/* Thẻ mặt hàng báo giá trên điện thoại: tên + mã/đơn vị một hàng,
+   ba ô giá một hàng 3 cột, ba chấm nhỏ ở góc phải thẻ.
+   Máy tính giữ nguyên bảng (thẻ chỉ hiện ở khổ điện thoại). */
+.quote-items-mobile{display:none}
+/* Chữ đ nằm trong ô nhập, không lệch ra ngoài */
+.quote-price-edit{position:relative}
+.quote-price-edit input{padding-right:24px}
+.quote-price-edit>span{position:absolute;right:9px;top:50%;transform:translateY(-50%);color:var(--muted);font-weight:600;pointer-events:none}
+@media(max-width:760px){
+  .quote-items-desktop{display:none}
+  .quote-items-mobile{display:block}
+  .qi-group{margin:16px 2px 8px;padding:7px 12px;background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:10px;color:#cfe3cf;font-size:12.5px;font-weight:800;text-transform:uppercase;letter-spacing:.03em}
+  .qi-group:first-child{margin-top:2px}
+  .qi-card{background:linear-gradient(180deg,var(--card2),var(--card));border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);padding:11px 12px 12px;margin-bottom:10px}
+  .qi-head{display:flex;align-items:flex-start;gap:8px}
+  .qi-title{flex:1;min-width:0;line-height:1.35}
+  .qi-title b{font-size:15.5px;color:#fff;overflow-wrap:break-word}
+  .qi-meta{margin-left:7px;color:var(--muted);font-size:12.5px;white-space:nowrap}
+  .qi-menu{flex:0 0 40px;width:40px;min-height:40px;padding:0;font-size:20px}
+  .qi-note{margin:4px 0 0;color:var(--muted);font-size:12.5px;line-height:1.4;overflow-wrap:break-word}
+  .qi-prices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
+  .qi-price{display:block;min-width:0}
+  .qi-price>span{display:block;margin-bottom:4px;color:var(--muted);font-size:11.5px;font-weight:600;white-space:nowrap}
+  .qi-price .quote-price-edit{display:block}
+  .qi-price .quote-price-edit input{width:100%;min-width:0;padding:9px 22px 9px 7px;font-size:15px}
+  .qi-price:last-child .quote-price-edit input{padding-right:7px}
+  /* Rà soát thẻ các mục khác: không tách chữ đơn vị (Kg), ba chấm không giãn thành thanh dài, thẻ bớt cao */
+  td{overflow-wrap:break-word;word-break:normal;padding-block:6px}
+  td .cell-note{overflow-wrap:break-word}
+  .actions{justify-content:flex-end}
+  .actions .row-menu-btn,.actions .quote-menu-btn{flex:0 0 52px;max-width:52px}
+}
