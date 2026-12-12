@@ -1831,3 +1831,28 @@ td{border-bottom-color:#eadfc9}
   .table-wrap td::before{flex-basis:84px}
   .table-wrap td .cell-note.nowrap-note{font-size:11.5px}
 }
+
+/* ===== Nội dung trong phạm vi ô: ngắn một dòng, dài xuống dòng =====
+   Bỏ ép một dòng theo số ký tự (tên 21 ký tự vẫn có thể rộng hơn cột
+   hẹp, tràn đè cột kề). Để trình duyệt tự quyết: vừa cột thì một
+   dòng, dài hơn cột thì xuống dòng gọn trong ô, không chèn ô khác.
+   Nhãn Hoá đơn tổng cũng không vượt bề ngang ô. */
+.table-wrap td .cell-value{
+  display:block;min-width:0;max-width:100%;
+  white-space:normal;overflow-wrap:break-word;word-break:normal;
+}
+.table-wrap .one-line,
+.table-wrap .nowrap-note,
+.table-wrap .cell-note.nowrap-note{
+  white-space:normal;overflow-wrap:break-word;word-break:normal;
+}
+.table-wrap td:not(.num):not(.actions-cell){overflow-wrap:break-word}
+.table-wrap .pill{
+  max-width:100%;white-space:normal;overflow-wrap:break-word;
+  text-align:center;vertical-align:top;
+}
+@media(max-width:760px){
+  .table-wrap td .cell-value{min-width:0;overflow-wrap:break-word}
+  .table-wrap td .cell-note.nowrap-note{white-space:normal}
+}
+#debtTable .debt-age-note{white-space:normal;overflow-wrap:break-word}

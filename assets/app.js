@@ -2072,11 +2072,10 @@ function cells(values) {
        Nội dung phụ ngắn (Đơn từ tin nhắn, đặt X kg, đã thu, VC...) và
        tên ngắn giữ một dòng khi vừa, tránh ngắt vụn thô; nội dung dài
        vẫn xuống dòng gọn trong cột/thẻ. */
-    const html = String(v.html)
-      .replace(/<div class="cell-note([^"]*)">([^<]{1,32})<\/div>/g,
-        (m, extra, text) => `<div class="cell-note${extra} nowrap-note">${text}</div>`)
-      .replace(/<b>([^<]{1,22})<\/b>/g,
-        (m, text) => `<b class="one-line">${text}</b>`);
+    /* Không ép một dòng theo số ký tự: ngắn vừa cột tự nằm một dòng,
+       dài hơn cột tự xuống dòng trong ô (CSS .cell-value), không tràn
+       sang ô kề. */
+    const html = String(v.html);
     return `<td data-label="${esc(MOBILE_LABELS[v.label] || v.label)}" class="${classes}"${style}><span class="cell-value">${html}</span></td>`;
   }).join("");
 }
