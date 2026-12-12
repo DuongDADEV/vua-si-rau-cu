@@ -1302,3 +1302,20 @@ td{border-bottom-color:#eadfc9}
     box-shadow:0 6px 18px rgba(46,110,60,.14);
   }
 }
+
+/* ===== Cân đối cột bảng máy tính, bỏ khoảng trắng cột cuối =====
+   Bảng không thao tác không còn cột rỗng (app.js). Cột thao tác dính
+   phải co vừa nút, nền liền màu hàng (trắng/hover/chọn/tổng/nhóm)
+   không vệt tách biệt. Cột số co theo nội dung, đệm ngang thoáng,
+   cột chữ nhận phần rộng còn lại nên số không dồn một phía. */
+@media(min-width:761px){
+  .table-wrap th,.table-wrap td{padding-inline:14px}
+  .table-wrap th.num,.table-wrap td.num{width:1%;min-width:96px;white-space:nowrap;padding-inline:16px}
+  .table-wrap th.actions-head,.table-wrap td.actions-cell{
+    width:1%;white-space:nowrap;padding-inline:10px;background:#ffffff;
+  }
+  .table-wrap tbody tr:hover td.actions-cell{background:#eaf6df}
+  .table-wrap tr.quote-selected td.actions-cell{background:#ddefc9}
+  .table-wrap tr.total-row td.actions-cell{background:#d9efc9}
+  .table-wrap tr.quote-group-row td.actions-cell{background:#f7ecd9}
+}

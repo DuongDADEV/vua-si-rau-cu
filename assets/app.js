@@ -1848,9 +1848,10 @@ function monthlyChartCard(months) {
 }
 
 
-function tableHTML(headers, rowsHTML, totalHTML) {
+function tableHTML(headers, rowsHTML, totalHTML, opts = {}) {
   if (!rowsHTML) return `<p class="empty">Chưa có dữ liệu. Bấm nút Thêm để nhập dòng đầu tiên.</p>`;
-  return `<div class="table-wrap"><table><thead><tr>${headers.map((h) => `<th class="${h.num ? "num" : ""}">${esc(h.label)}</th>`).join("")}<th class="actions-head"></th></tr></thead>
+  /* Bảng không có thao tác (vd Hàng cần soạn) không chừa cột cuối trống */
+  return `<div class="table-wrap"><table><thead><tr>${headers.map((h) => `<th class="${h.num ? "num" : ""}">${esc(h.label)}</th>`).join("")}${opts.noActions ? "" : `<th class="actions-head"></th>`}</tr></thead>
     <tbody>${rowsHTML}${totalHTML || ""}</tbody></table></div>`;
 }
 /* Nhãn rút gọn cho thẻ điện thoại: nhãn dài xuống dòng xấu, giá trị một hàng.
@@ -2917,7 +2918,7 @@ function viewQuotes() {
       let groupRow = "";
       if (i.group && i.group !== lastGroup) {
         lastGroup = i.group;
-        groupRow = `<tr class="quote-group-row"><td colspan="6"><b>${esc(i.group)}</b></td></tr>`;
+        groupRow = `<tr class="quote-group-row"><td colspan="${selected.legacy ? 5 : 6}"><b>${esc(i.group)}</b></td></tr>`;
       }
       let groupCard = "";
       if (i.group && i.group !== lastGroupCard) {
@@ -2941,7 +2942,7 @@ function viewQuotes() {
         { label: "Đơn giá", num: true, html: priceCell, pri: 2 },
         { label: "Giá ĐN", num: true, html: suggestedCell, pri: 3 },
         { label: "Giá chốt", num: true, html: finalCell, pri: 4 }
-      ])}${selected.legacy ? `<td class="actions-cell"></td>` : rowActions("quoteItems", i.id)}</tr>`);
+      ])}${selected.legacy ? "" : rowActions("quoteItems", i.id)}</tr>`);
       /* Thẻ điện thoại: tên + mã/đơn vị một hàng, ba ô giá một hàng 3 cột */
       const meta = [i.stt, i.code, i.unit || "Kg"].filter((x) => x !== "" && x !== undefined && x !== null).join(" · ");
       itemCards.push(groupCard + `<article class="qi-card">
@@ -2972,7 +2973,7 @@ function viewQuotes() {
         <button class="btn ghost" data-quote-copy="${esc(selected.bookId)}">Nhân bản cho khách khác</button>
       </div>
       ${items.length ? `<div class="table-wrap quote-items-desktop"><table><thead><tr>
-        <th class="num">STT / Mã</th><th>Tên hàng</th><th class="num">Đơn giá</th><th class="num">Giá ĐN</th><th class="num">Giá chốt</th><th class="actions-head"></th>
+        <th class="num">STT / Mã</th><th>Tên hàng</th><th class="num">Đơn giá</th><th class="num">Giá ĐN</th><th class="num">Giá chốt</th>${selected.legacy ? "" : `<th class="actions-head"></th>`}
         </tr></thead><tbody>${itemRowsHTML}</tbody></table></div>
         <div class="quote-items-mobile">${itemCardsHTML}</div>
         <p class="chart-note">Sửa Đơn giá, Giá đề nghị và Giá chốt ngay trong ô rồi bấm ra ngoài là tự lưu. Giá chốt nhập số tiền hoặc chữ như ok. Cả ba cột giá đều có trên file Excel xuất ra.</p>`
@@ -3490,7 +3491,7 @@ function viewDelivery() {
     { label: "Loại rau củ", html: `<b>${esc(product)}</b>` },
     { label: "Số đơn", num: true, html: v.orders },
     { label: "Kg cân / đặt", num: true, html: `${kg(v.kgReal)}<div class="cell-note">đặt ${kg(v.kgOrder)}</div>` }
-  ])}<td class="actions-cell"></td></tr>`).join("");
+  ])}</tr>`).join("");
   const orders = rows.map((s) => `<tr>${cells([
     { label: "Khách sỉ", html: `<b>${esc(s.customer)}</b>`, wrap: true, pri: 1 },
     { label: "Loại rau củ", html: productCell(s), pri: 2, wrap: true },
@@ -3505,7 +3506,7 @@ function viewDelivery() {
       <span class="pill green">${rows.length} đơn · ${kg(sum(rows, kgRealOf))} cân thực</span>
     </div>
     <div class="card" style="margin-bottom:14px"><h3>Hàng cần soạn theo loại</h3>
-      ${tableHTML([{ label: "Loại rau củ" }, { label: "Số đơn", num: true }, { label: "Kg cân / đặt", num: true }], summary)}
+      ${tableHTML([{ label: "Loại rau củ" }, { label: "Số đơn", num: true }, { label: "Kg cân / đặt", num: true }], summary, "", { noActions: true })}
     </div>
     <div class="card"><h3>Danh sách đơn giao ngày ${dmy(deliveryDate)}</h3>
       ${tableHTML([{ label: "Khách sỉ" }, { label: "Loại rau củ" }, { label: "Kg cân / đặt", num: true }, { label: "Tổng phải thu", num: true }, { label: "Còn nợ", num: true }], orders)}
