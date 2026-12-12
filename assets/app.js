@@ -2439,10 +2439,9 @@ function viewQuotes() {
       ])}${selected.legacy ? `<td class="actions-cell"></td>` : rowActions("quoteItems", i.id)}</tr>`;
     }).join("");
     detail = `<div class="card quote-detail" style="margin-top:14px">
-      <div class="section-head">
+      <div class="section-head quote-detail-head">
         <h2>Bảng giá của ${esc(selected.customer)}</h2>
         <span class="pill ${st.level}">${esc(st.label)}</span>
-        <span class="date-display">${dmy(selected.from)} – ${dmy(selected.to)}${selected.supplier ? ` · Nhà cung cấp: ${esc(selected.supplier)}` : ""} · ${allItems.length} mặt hàng</span>
       </div>
       <div class="toolbar">
         <input type="search" id="quoteItemSearchBox" placeholder="Tìm mặt hàng, mã HH…" value="${esc(quoteItemSearch)}" aria-label="Tìm mặt hàng trong bảng">

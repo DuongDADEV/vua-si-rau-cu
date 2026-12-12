@@ -79,6 +79,9 @@ button,input,select,textarea{font:inherit;color:inherit}
 .card h3{margin:0 0 12px;font-size:16px;color:#fff}
 .section-head{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px}
 .section-head h2{margin:0;font-size:19px;flex:1;min-width:160px}
+.section-head.quote-detail-head{flex-wrap:nowrap}
+.section-head.quote-detail-head h2{flex:0 1 auto;min-width:0;overflow-wrap:anywhere}
+.section-head.quote-detail-head .pill{flex:0 0 auto}
 .toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
 .toolbar input[type=search],.toolbar .date-input,.toolbar select{padding:9px 12px;border:1px solid var(--line);border-radius:10px;background:#0a1a10;color:var(--ink);min-width:0;transition:border-color .18s ease,box-shadow .18s ease}
 .toolbar input[type=search]{flex:1;min-width:180px}
