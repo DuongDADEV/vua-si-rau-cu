@@ -1711,3 +1711,102 @@ td{border-bottom-color:#eadfc9}
   }
   .pick-check{flex-basis:18px;width:18px}
 }
+
+/* ===== Công nợ: dòng phụ đến hạn không xuống dòng vụn =====
+   Ngày đến hạn một dòng đậm; dòng phụ "nợ từ 12/12/2026 · 0 ngày"
+   nằm một dòng khi cột đủ rộng. Hai cụm "nợ từ <ngày>" và "<số> ngày"
+   không bị ngắt giữa chừng; màn rất hẹp chỉ ngắt tại dấu ·. */
+.nowrap{white-space:nowrap}
+#debtTable .debt-due-date{white-space:nowrap}
+#debtTable .debt-age-note,#debtTable td:nth-child(5) .cell-note{white-space:normal;overflow-wrap:normal;word-break:normal;line-height:1.4}
+@media(min-width:761px){
+  /* Chia lại cột Công nợ: lấy chỗ cho cột Đến hạn, các cột tiền vừa số */
+  #debtTable .table-wrap table thead th:nth-child(2),
+  #debtTable .table-wrap table tbody td:nth-child(2){width:96px}
+  #debtTable .table-wrap table thead th:nth-child(3),
+  #debtTable .table-wrap table tbody td:nth-child(3){width:152px}
+  #debtTable .table-wrap table thead th:nth-child(4),
+  #debtTable .table-wrap table tbody td:nth-child(4){width:140px}
+  #debtTable .table-wrap table thead th:nth-child(5),
+  #debtTable .table-wrap table tbody td:nth-child(5){
+    width:194px;padding-inline:12px;white-space:normal;
+  }
+  #debtTable .table-wrap table thead th:nth-child(6),
+  #debtTable .table-wrap table tbody td:nth-child(6){width:134px}
+  #debtTable .debt-age-note,#debtTable td:nth-child(5) .cell-note{white-space:nowrap}
+}
+@media(min-width:761px) and (max-width:1279px){
+  /* Khung hẹp/phóng to: bảng giữ bề ngang tối thiểu riêng để cột
+     Khách sỉ và Đến hạn không bị ép, cuộn ngang trong khung */
+  #debtTable .table-wrap table{min-width:980px}
+}
+@media(max-width:760px){
+  #debtTable .debt-age-note,#debtTable td:nth-child(5) .cell-note{font-size:12px;text-align:right;white-space:nowrap}
+}
+@media(max-width:360px){
+  #debtTable .debt-age-note,#debtTable td:nth-child(5) .cell-note{font-size:11.5px}
+}
+
+/* ===== Xoá nhiều bằng ô tích chọn (Bán sỉ, Nhập hàng) =====
+   Nút Chọn để xoá viền đỏ nhạt; thanh chọn nhiều nền cam nhạt nổi rõ
+   trên tông xanh, đếm số mục + tổng tiền, nút xoá đỏ. Ô tích to dễ
+   chạm; hàng đã tích nền hồng nhạt. Điện thoại: ô tích ở đầu thẻ,
+   nút xoá trọn bề ngang, ẩn nút ba chấm khi đang chọn. */
+.btn.bulk-delete-btn{
+  background:#ffffff;color:#b03a28;border:1px solid #e5a396;box-shadow:none;
+}
+.btn.bulk-delete-btn:hover{background:#fdeae6}
+.btn.bulk-delete-btn:disabled{opacity:.5;cursor:not-allowed;transform:none}
+.bulk-delete-bar{
+  display:flex;flex-wrap:wrap;gap:10px;align-items:center;
+  justify-content:space-between;margin:0 0 12px;padding:12px 14px;
+  background:#fff7ed;border:1px solid #e8b4a0;border-radius:16px;
+  box-shadow:0 8px 22px rgba(176,58,40,.12);
+}
+.bulk-delete-summary{color:#6b3a2a;font-size:15px;line-height:1.45}
+.bulk-delete-summary b{color:#9a2f1f}
+.bulk-delete-note{color:#8a5a44}
+.bulk-delete-actions{display:flex;flex-wrap:wrap;gap:8px;margin-left:auto}
+.bulk-delete-actions .btn{min-height:42px}
+.btn.danger.bulk-delete-confirm{background:#c0392b;color:#ffffff}
+.btn.danger.bulk-delete-confirm:hover{background:#d64533}
+.btn.danger.bulk-delete-confirm:disabled{opacity:.5;cursor:not-allowed;transform:none}
+.bulk-check{
+  display:inline-flex;align-items:center;justify-content:center;
+  min-width:42px;min-height:42px;cursor:pointer;border-radius:10px;
+}
+.bulk-check input{
+  width:23px;height:23px;margin:0;cursor:pointer;accent-color:#c0392b;
+}
+.bulk-check span{display:none}
+@media(min-width:761px){
+  .table-wrap.bulk-selecting th.select-head,
+  .table-wrap.bulk-selecting td.select-cell{
+    width:54px;padding-inline:6px;text-align:center;
+  }
+  .table-wrap.bulk-selecting tbody tr.bulk-selected td{background:#fff1e8}
+  .table-wrap.bulk-selecting tbody tr.bulk-selected:hover td{background:#fde3d7}
+  .table-wrap.bulk-selecting .row-menu-btn{visibility:hidden}
+  /* Bán sỉ thêm cột chọn thành 10 cột: cột số co nhẹ để vừa khung */
+  .table-wrap.bulk-selecting table:has(>thead>tr>th:nth-child(10):last-child) th.num,
+  .table-wrap.bulk-selecting table:has(>thead>tr>th:nth-child(10):last-child) td.num{width:10.5%}
+}
+@media(max-width:760px){
+  .bulk-delete-bar{padding:12px}
+  .bulk-delete-summary{flex:1 1 100%}
+  .bulk-delete-actions{width:100%;margin-left:0}
+  .bulk-delete-actions .btn{flex:1 1 auto;min-height:46px}
+  .bulk-delete-actions .bulk-delete-confirm{flex:1 1 100%}
+  .table-wrap.bulk-selecting tbody tr.bulk-selected{
+    border-color:#d64533;
+    box-shadow:0 0 0 1px rgba(214,69,51,.45),0 8px 24px rgba(176,58,40,.14);
+  }
+  .table-wrap.bulk-selecting td.select-cell{
+    order:0;padding-block:6px;align-items:center;
+  }
+  .table-wrap.bulk-selecting td.select-cell .bulk-check{
+    min-width:48px;min-height:48px;background:#fdeae6;
+  }
+  .table-wrap.bulk-selecting td.select-empty{display:none}
+  .table-wrap.bulk-selecting td.actions-cell{display:none}
+}

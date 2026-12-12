@@ -96,6 +96,7 @@ let quoteStatusFilter = "all";
 let selectedQuoteBookId = "";
 let quoteItemSearch = "";
 let editing = null; // {collection, id|null}
+let bulkDeleteState = null; // {collection, selectedIds:Set} khi đang chọn nhiều để xoá
 
 const SECTIONS = [
   { key: "dashboard", label: "Tổng quan", accent: "#35c759", sub: "Doanh thu, lãi, công nợ và đơn giao trong ngày" },
@@ -860,8 +861,9 @@ async function executeOp(op) {
     if (i >= 0) pendingOps.splice(i, 1);
     rebuildOptimistic();
     renderPreserving();
+    if (typeof op.onError === "function") op.onError(e);
     setStatus("Chưa lưu được — Thử lại", "error", () => enqueueOp(op));
-    toast((op.type === "delete" ? "Chưa xoá được: " : "Chưa lưu được: ") + friendlySaveError(e));
+    toast((op.errorLabel || (op.type === "delete" ? "Chưa xoá được: " : "Chưa lưu được: ")) + friendlySaveError(e));
   }
 }
 function enqueueOp(op) {
@@ -909,7 +911,7 @@ function friendlySaveError(e) {
 }
 /* Gửi nhiều thao tác trong một lần (nhập Excel 146 mặt hàng, nhân bản, xoá bản nháp).
    ops: [{type:"add"|"edit"|"delete", collection, record, original}, {type:"bulkAdd", collection, records}] */
-function saveBulk(ops, successMsg) {
+function saveBulk(ops, successMsg, opts = {}) {
   if (DEMO) {
     for (const op of ops) applyOp(DB, op);
     serverDB = DB;
@@ -918,7 +920,7 @@ function saveBulk(ops, successMsg) {
     toast(successMsg || "Đã lưu xong.");
     return Promise.resolve();
   }
-  return enqueueOp({ type: "bulk", ops, successMsg });
+  return enqueueOp({ type: "bulk", ops, successMsg, ...opts });
 }
 
 /* ---------- Định nghĩa form ---------- */
@@ -1433,6 +1435,8 @@ function confirmDelete(collection, id) {
   }[collection] || "thông tin này";
   pendingDelete = { collection, record };
   const wrap = ensureDeleteModal();
+  $("#deleteTitle").textContent = "Bạn có chắc muốn xoá không?";
+  $("#deleteConfirm").textContent = "Xoá hẳn";
   $("#deleteConfirm").onclick = () => {
     if (!pendingDelete) return;
     const { collection: c, record: r } = pendingDelete;
@@ -1443,6 +1447,162 @@ function confirmDelete(collection, id) {
     `Bạn có chắc muốn xoá ${what} không?<br>Thông tin đã xoá sẽ không khôi phục được.`;
   wrap.hidden = false;
   $("#deleteCancel").focus();
+}
+
+/* ---------- Xoá nhiều bằng ô tích chọn (Bán sỉ, Nhập hàng) ----------
+   Bấm "Chọn để xoá" thì mọi dòng đang hiện đều được tích sẵn; bỏ tích
+   dòng nào thì dòng đó được giữ lại. Xoá gửi một yêu cầu bulk duy nhất
+   (hệ thống lưu trữ gom các dòng và xoá theo khoảng), không xoá từng
+   đơn chậm chạp. Lỗi thì các đơn hiện lại nguyên vẹn kèm lựa chọn cũ. */
+const BULK_DELETE_META = {
+  sales: { unit: "đơn bán", totalOf: saleTotal },
+  purchases: { unit: "phiếu nhập", totalOf: buyTotal }
+};
+function bulkVisibleRows(collection) {
+  return (DB[collection] || []).filter(matchSearch).slice()
+    .sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
+}
+function isBulkSelecting(collection) {
+  return !!bulkDeleteState && bulkDeleteState.collection === collection;
+}
+function bulkSelectedRows(collection, rows) {
+  if (!isBulkSelecting(collection)) return [];
+  return rows.filter((r) => bulkDeleteState.selectedIds.has(r.id));
+}
+function bulkDeleteButtonHTML(collection, rows) {
+  if (isBulkSelecting(collection)) return "";
+  return `<button class="btn bulk-delete-btn" type="button" data-bulk-start="${esc(collection)}"${rows.length ? "" : " disabled"}>Chọn để xoá</button>`;
+}
+function bulkDeleteSummaryHTML(collection, rows) {
+  const meta = BULK_DELETE_META[collection];
+  const selected = bulkSelectedRows(collection, rows);
+  const total = sum(selected, meta.totalOf);
+  return `Đã chọn <b>${selected.length}/${rows.length} ${meta.unit}</b> · Tổng tiền <b>${money(total)}</b><span class="bulk-delete-note"> Bỏ tích mục nào thì mục đó được giữ lại.</span>`;
+}
+function bulkDeleteBarHTML(collection, rows) {
+  if (!isBulkSelecting(collection)) return "";
+  const meta = BULK_DELETE_META[collection];
+  const selected = bulkSelectedRows(collection, rows);
+  return `<div class="bulk-delete-bar" data-bulk-bar="${esc(collection)}" role="region" aria-label="Chọn nhiều để xoá">
+      <div class="bulk-delete-summary" data-bulk-summary>${bulkDeleteSummaryHTML(collection, rows)}</div>
+      <div class="bulk-delete-actions">
+        <button class="btn ghost small" type="button" data-bulk-all>Tích tất cả</button>
+        <button class="btn ghost small" type="button" data-bulk-none>Bỏ tích tất cả</button>
+        <button class="btn ghost small" type="button" data-bulk-cancel>Huỷ</button>
+        <button class="btn danger small bulk-delete-confirm" type="button" data-bulk-delete${selected.length ? "" : " disabled"}>Xoá ${selected.length} ${meta.unit} đã chọn</button>
+      </div>
+    </div>`;
+}
+function bulkSelectCell(collection, record) {
+  if (!isBulkSelecting(collection)) return "";
+  const meta = BULK_DELETE_META[collection];
+  const checked = bulkDeleteState.selectedIds.has(record.id);
+  return `<td class="select-cell" data-label="Chọn để xoá"><label class="bulk-check"><input type="checkbox" data-bulk-check data-bulk-collection="${esc(collection)}" data-bulk-id="${esc(record.id)}"${checked ? " checked" : ""} aria-label="Chọn ${meta.unit} ngày ${esc(dmy(record.date))} để xoá"><span>Chọn</span></label></td>`;
+}
+function bulkSelectEmptyCell(collection) {
+  return isBulkSelecting(collection) ? `<td class="select-cell select-empty" aria-hidden="true"></td>` : "";
+}
+function bulkRowClass(collection, record) {
+  return isBulkSelecting(collection) && bulkDeleteState.selectedIds.has(record.id)
+    ? ` class="bulk-selected"` : "";
+}
+function refreshBulkDeleteBar(collection) {
+  const bar = document.querySelector(`[data-bulk-bar="${collection}"]`);
+  if (!bar || !isBulkSelecting(collection)) return;
+  const rows = bulkVisibleRows(collection);
+  const selected = bulkSelectedRows(collection, rows);
+  const summary = bar.querySelector("[data-bulk-summary]");
+  if (summary) summary.innerHTML = bulkDeleteSummaryHTML(collection, rows);
+  const delBtn = bar.querySelector("[data-bulk-delete]");
+  if (delBtn) {
+    delBtn.disabled = !selected.length;
+    delBtn.textContent = `Xoá ${selected.length} ${BULK_DELETE_META[collection].unit} đã chọn`;
+  }
+}
+function confirmBulkDelete(collection) {
+  if (!isBulkSelecting(collection)) return;
+  const records = bulkSelectedRows(collection, bulkVisibleRows(collection));
+  if (!records.length) { toast("Chưa tích mục nào để xoá."); return; }
+  const meta = BULK_DELETE_META[collection];
+  const total = sum(records, meta.totalOf);
+  pendingDelete = { bulkCollection: collection, records: records.map((r) => ({ ...r })) };
+  const wrap = ensureDeleteModal();
+  $("#deleteTitle").textContent = `Xoá ${records.length} ${meta.unit} đã chọn?`;
+  $("#deleteConfirm").textContent = `Xoá ${records.length} ${meta.unit}`;
+  $("#deleteConfirm").onclick = () => {
+    if (!pendingDelete || !pendingDelete.bulkCollection) return;
+    const { bulkCollection, records: chosen } = pendingDelete;
+    closeDeleteModal();
+    executeBulkDelete(bulkCollection, chosen);
+  };
+  $("#deleteBody").innerHTML =
+    `Bạn có chắc muốn xoá <b>${records.length} ${meta.unit}</b> đã tích, tổng tiền <b>${money(total)}</b> không?<br>` +
+    `Mục bỏ tích sẽ được giữ lại. Thông tin đã xoá sẽ không khôi phục được.`;
+  wrap.hidden = false;
+  $("#deleteCancel").focus();
+}
+function executeBulkDelete(collection, records) {
+  const meta = BULK_DELETE_META[collection];
+  const selectedIds = new Set(records.map((r) => r.id));
+  bulkDeleteState = null;
+  const ops = records.map((record) => ({
+    type: "delete", collection, record: { ...record }, original: { ...record }
+  }));
+  saveBulk(ops, `Đã xoá ${records.length} ${meta.unit}.`, {
+    errorLabel: "Chưa xoá được: ",
+    /* Lỗi: các đơn đã được hoàn tác nguyên vẹn, mở lại chế độ chọn
+       với đúng các ô đã tích để người dùng kiểm tra/thử lại. */
+    onError: () => {
+      bulkDeleteState = { collection, selectedIds };
+      renderPreserving();
+    }
+  });
+}
+function bindBulkDelete(root) {
+  root.querySelectorAll("[data-bulk-start]").forEach((b) => b.addEventListener("click", () => {
+    const collection = b.dataset.bulkStart;
+    bulkDeleteState = {
+      collection,
+      selectedIds: new Set(bulkVisibleRows(collection).map((r) => r.id))
+    };
+    renderPreserving();
+  }));
+  root.querySelectorAll("[data-bulk-all]").forEach((b) => b.addEventListener("click", () => {
+    if (!bulkDeleteState) return;
+    const collection = bulkDeleteState.collection;
+    bulkVisibleRows(collection).forEach((r) => bulkDeleteState.selectedIds.add(r.id));
+    root.querySelectorAll("[data-bulk-check]").forEach((c) => {
+      c.checked = true;
+      const tr = c.closest("tr"); if (tr) tr.classList.add("bulk-selected");
+    });
+    refreshBulkDeleteBar(collection);
+  }));
+  root.querySelectorAll("[data-bulk-none]").forEach((b) => b.addEventListener("click", () => {
+    if (!bulkDeleteState) return;
+    const collection = bulkDeleteState.collection;
+    bulkDeleteState.selectedIds.clear();
+    root.querySelectorAll("[data-bulk-check]").forEach((c) => {
+      c.checked = false;
+      const tr = c.closest("tr"); if (tr) tr.classList.remove("bulk-selected");
+    });
+    refreshBulkDeleteBar(collection);
+  }));
+  root.querySelectorAll("[data-bulk-cancel]").forEach((b) => b.addEventListener("click", () => {
+    bulkDeleteState = null;
+    renderPreserving();
+  }));
+  root.querySelectorAll("[data-bulk-check]").forEach((c) => c.addEventListener("change", () => {
+    const collection = c.dataset.bulkCollection;
+    if (!isBulkSelecting(collection)) return;
+    if (c.checked) bulkDeleteState.selectedIds.add(c.dataset.bulkId);
+    else bulkDeleteState.selectedIds.delete(c.dataset.bulkId);
+    const tr = c.closest("tr");
+    if (tr) tr.classList.toggle("bulk-selected", c.checked);
+    refreshBulkDeleteBar(collection);
+  }));
+  root.querySelectorAll("[data-bulk-delete]").forEach((b) => b.addEventListener("click", () => {
+    if (bulkDeleteState) confirmBulkDelete(bulkDeleteState.collection);
+  }));
 }
 
 /* ---------- Hiển thị ---------- */
@@ -1458,7 +1618,7 @@ function renderNav() {
   if (burgerBadge) { burgerBadge.textContent = warnCount; burgerBadge.hidden = !warnCount; }
 }
 function go(key) {
-  section = key; searchText = "";
+  section = key; searchText = ""; bulkDeleteState = null;
   $("#sidebar").classList.remove("open"); $("#scrim").classList.remove("show");
   render();
   const main = document.querySelector(".main");
@@ -1887,8 +2047,10 @@ function monthlyChartCard(months) {
 
 function tableHTML(headers, rowsHTML, totalHTML, opts = {}) {
   if (!rowsHTML) return `<p class="empty">Chưa có dữ liệu. Bấm nút Thêm để nhập dòng đầu tiên.</p>`;
-  /* Bảng không có thao tác (vd Hàng cần soạn) không chừa cột cuối trống */
-  return `<div class="table-wrap"><table><thead><tr>${headers.map((h) => `<th class="${h.num ? "num" : ""}">${esc(h.label)}</th>`).join("")}${opts.noActions ? "" : `<th class="actions-head">Thao tác</th>`}</tr></thead>
+  /* Bảng không có thao tác (vd Hàng cần soạn) không chừa cột cuối trống.
+     Chế độ chọn nhiều để xoá thêm cột ô tích ở đầu mỗi hàng. */
+  const wrapClass = ["table-wrap", opts.className || ""].filter(Boolean).join(" ");
+  return `<div class="${wrapClass}"><table><thead><tr>${opts.select ? `<th class="select-head">Chọn</th>` : ""}${headers.map((h) => `<th class="${h.num ? "num" : ""}">${esc(h.label)}</th>`).join("")}${opts.noActions ? "" : `<th class="actions-head">Thao tác</th>`}</tr></thead>
     <tbody>${rowsHTML}${totalHTML || ""}</tbody></table></div>`;
 }
 /* Nhãn rút gọn cho thẻ điện thoại: nhãn dài xuống dòng xấu, giá trị một hàng.
@@ -1976,9 +2138,10 @@ function bindRowActions(root) {
     if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
   }));
 }
-function toolbarHTML(collection, addLabel, placeholder) {
+function toolbarHTML(collection, addLabel, placeholder, extraHTML = "") {
   return `<div class="toolbar">
     <input type="search" id="searchBox" placeholder="${esc(placeholder)}" value="${esc(searchText)}" aria-label="Tìm kiếm">
+    ${extraHTML}
     <button class="btn" data-add="${collection}" style="--accent:${accentOf(section)}">+ ${esc(addLabel)}</button>
   </div>`;
 }
@@ -3096,7 +3259,7 @@ function bindQuoteActions(root) {
 /* Nhập hàng */
 function viewPurchases() {
   const rows = DB.purchases.filter(matchSearch).sort((a, b) => b.date.localeCompare(a.date));
-  const body = rows.map((p) => `<tr>${cells([
+  const body = rows.map((p) => `<tr${bulkRowClass("purchases", p)}>${bulkSelectCell("purchases", p)}${cells([
     { label: "Ngày", html: dmy(p.date) },
     { label: "Loại rau củ", html: productCell(p), pri: 1, wrap: true },
     { label: "Nhà cung cấp", html: esc(p.supplier), wrap: true, pri: 2 },
@@ -3105,15 +3268,16 @@ function viewPurchases() {
     { label: "Thành tiền", num: true, pri: 3, html: `<b>${money(buyTotal(p))}</b><div class="cell-note">đã trả ${money(p.paid)}</div>` },
     { label: "Còn nợ NCC", num: true, pri: 4, html: buyDebt(p) > 0 ? `<span class="debt">${money(buyDebt(p))}</span>` : `<span class="pill green">Đã trả đủ</span>` }
   ])}${rowActions("purchases", p.id)}</tr>`).join("");
-  const total = rows.length ? `<tr class="total-row">${cells([
+  const total = rows.length ? `<tr class="total-row">${bulkSelectEmptyCell("purchases")}${cells([
     { label: "Tổng", html: "Tổng" }, { label: "", html: "" }, { label: "", html: "" },
     { label: "Kg nhận / đặt", num: true, html: `${kg(sum(rows, kgRealOf))}<div class="cell-note">đặt ${kg(sum(rows, kgOrderOf))}</div>` },
     { label: "", html: "" },
     { label: "Thành tiền", num: true, html: `${money(sum(rows, buyTotal))}<div class="cell-note">đã trả ${money(sum(rows, (p) => num(p.paid)))}</div>` },
     { label: "Còn nợ NCC", num: true, html: money(sum(rows, buyDebt)) }
   ])}<td class="actions-cell"></td></tr>` : "";
-  return `    ${toolbarHTML("purchases", "Thêm đơn nhập", "Tìm loại rau, nhà cung cấp, ngày…")}
-    ${tableHTML([{ label: "Ngày" }, { label: "Loại rau củ" }, { label: "Nhà cung cấp" }, { label: "Kg nhận / đặt", num: true }, { label: "Giá vốn/kg", num: true }, { label: "Thành tiền / đã trả", num: true }, { label: "Còn nợ NCC", num: true }], body, total)}`;
+  return `    ${toolbarHTML("purchases", "Thêm đơn nhập", "Tìm loại rau, nhà cung cấp, ngày…", bulkDeleteButtonHTML("purchases", rows))}
+    ${bulkDeleteBarHTML("purchases", rows)}
+    ${tableHTML([{ label: "Ngày" }, { label: "Loại rau củ" }, { label: "Nhà cung cấp" }, { label: "Kg nhận / đặt", num: true }, { label: "Giá vốn/kg", num: true }, { label: "Thành tiền / đã trả", num: true }, { label: "Còn nợ NCC", num: true }], body, total, { select: isBulkSelecting("purchases"), className: isBulkSelecting("purchases") ? "bulk-selecting" : "" })}`;
 }
 
 /* ---------- Mục 5: Đọc đơn từ tin nhắn Zalo (dán chữ / ảnh chụp) ----------
@@ -3484,7 +3648,7 @@ function viewSales() {
   const rows = DB.sales.filter(matchSearch).sort((a, b) => b.date.localeCompare(a.date));
   const body = rows.map((s) => {
     const debt = saleDebt(s);
-    return `<tr>${cells([
+    return `<tr${bulkRowClass("sales", s)}>${bulkSelectCell("sales", s)}${cells([
       { label: "Ngày", html: dmy(s.date), pri: 6 },
       { label: "Khách sỉ", html: `<b>${esc(s.customer)}</b>${hasCreditDays(s.creditDays) ? `<div class="cell-note">Hạn riêng: ${Math.max(0, Math.round(Number(s.creditDays)))} ngày</div>` : ""}`, wrap: true, pri: 1 },
       { label: "Loại rau củ", html: productCell(s), pri: 2, wrap: true },
@@ -3495,7 +3659,7 @@ function viewSales() {
       { label: "Còn nợ", num: true, pri: 3, html: debt > 0 ? `<span class="debt">${money(debt)}</span>` : `<span class="pill green">Đã trả đủ</span>` }
     ])}${rowActions("sales", s.id)}</tr>`;
   }).join("");
-  const total = rows.length ? `<tr class="total-row">${cells([
+  const total = rows.length ? `<tr class="total-row">${bulkSelectEmptyCell("sales")}${cells([
     { label: "Tổng", html: "Tổng" }, { label: "", html: "" }, { label: "", html: "" },
     { label: "Kg cân / đặt", num: true, html: `${kg(sum(rows, kgRealOf))}<div class="cell-note">đặt ${kg(sum(rows, kgOrderOf))}</div>` },
     { label: "", html: "" },
@@ -3506,9 +3670,11 @@ function viewSales() {
   return `    <div class="toolbar">
       <input type="search" id="searchBox" placeholder="Tìm khách, loại rau, ngày…" value="${esc(searchText)}" aria-label="Tìm kiếm">
       <button class="btn msg-order-btn" id="msgOrderBtn" type="button">Dán tin nhắn đặt hàng</button>
+      ${bulkDeleteButtonHTML("sales", rows)}
       <button class="btn" data-add="sales" style="--accent:${accentOf(section)}">+ Thêm đơn bán</button>
     </div>
-    ${tableHTML([{ label: "Ngày" }, { label: "Khách sỉ" }, { label: "Loại rau củ" }, { label: "Kg cân / đặt", num: true }, { label: "Giá/kg", num: true }, { label: "Bao bì / VC", num: true }, { label: "Tổng / đã thu", num: true }, { label: "Còn nợ", num: true }], body, total)}`;
+    ${bulkDeleteBarHTML("sales", rows)}
+    ${tableHTML([{ label: "Ngày" }, { label: "Khách sỉ" }, { label: "Loại rau củ" }, { label: "Kg cân / đặt", num: true }, { label: "Giá/kg", num: true }, { label: "Bao bì / VC", num: true }, { label: "Tổng / đã thu", num: true }, { label: "Còn nợ", num: true }], body, total, { select: isBulkSelecting("sales"), className: isBulkSelecting("sales") ? "bulk-selecting" : "" })}`;
 }
 
 /* Giao hàng hôm nay */
@@ -3663,7 +3829,7 @@ function viewDebt() {
       { label: "Hạn nợ", num: true, html: c.creditDays === "" || c.creditDays === undefined ? "Chưa đặt" : (num(c.creditDays) === 0 ? "Trả ngay" : `${num(c.creditDays)} ngày`), pri: 5 },
       { label: "Tổng / đã thu", num: true, html: `${money(c.total)}<div class="cell-note">đã thu ${money(c.paid)}</div>` },
       { label: "Còn nợ", num: true, pri: 2, html: c.debt > 0 ? `<span class="debt${st.key === "overdue" || st.key === "due" ? " over" : ""}">${money(c.debt)}</span>` : `<span class="pill green">Không còn nợ</span>` },
-      { label: "Đến hạn / nợ cũ nhất", html: c.debt > 0 && c.dueDate ? `<b>${dmy(c.dueDate)}</b><div class="cell-note">nợ từ ${c.oldest ? dmy(c.oldest) : "—"} (${c.age} ngày)</div>` : (c.debt > 0 && c.oldest ? `${dmy(c.oldest)}<div class="cell-note">${c.age} ngày</div>` : "—"), pri: 4 },
+      { label: "Đến hạn / nợ cũ nhất", html: c.debt > 0 && c.dueDate ? `<b class="debt-due-date">${dmy(c.dueDate)}</b><div class="cell-note debt-age-note"><span class="nowrap">nợ từ ${c.oldest ? dmy(c.oldest) : "—"}</span> · <span class="nowrap">${c.age} ngày</span></div>` : (c.debt > 0 && c.oldest ? `<b class="debt-due-date">${dmy(c.oldest)}</b><div class="cell-note debt-age-note"><span class="nowrap">nợ cũ nhất</span> · <span class="nowrap">${c.age} ngày</span></div>` : "—"), pri: 4 },
       { label: "Trạng thái", html: warn, pri: 3 }
     ])}${actions}</tr>`;
   }).join("");
@@ -3826,7 +3992,7 @@ function viewGuide() {
       <ol class="guide-steps">
         ${step(1, "Thêm mới:", "bấm nút “Thêm…” ở đầu mỗi mục, điền thông tin rồi bấm Lưu.")}
         ${step(2, "Sửa:", "bấm nút ⋮ ở dòng cần sửa rồi chọn “Sửa”, chỉnh lại rồi bấm Lưu.")}
-        ${step(3, "Xoá:", "bấm nút ⋮ ở dòng đó, chọn “Xoá”, rồi xác nhận “Xoá hẳn”.")}
+        ${step(3, "Xoá:", "bấm nút ⋮ ở dòng đó, chọn “Xoá”, rồi xác nhận “Xoá hẳn”. Muốn xoá nhiều đơn bán hoặc phiếu nhập cùng lúc: bấm “Chọn để xoá”, mọi dòng được tích sẵn, bỏ tích dòng muốn giữ rồi bấm nút xoá các mục đã chọn.")}
       </ol>
       <p class="guide-para">Dữ liệu <b>tự lưu ngay</b> sau khi bấm Lưu, không cần bấm nút đồng bộ nào. Mở web lên là dữ liệu mới nhất tự tải về.</p>
       <div class="guide-status-list">
@@ -4063,6 +4229,7 @@ function render() {
   content.removeAttribute("aria-busy");
   content.innerHTML = VIEWS[section]();
   bindRowActions(content);
+  bindBulkDelete(content);
   bindPicks(content);
   if (section === "quotes") bindQuoteActions(content);
   if (section === "catalog") bindCatalogActions(content);
