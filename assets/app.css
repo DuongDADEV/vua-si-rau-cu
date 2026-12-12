@@ -1104,3 +1104,28 @@ tr.quote-selected td{background:#ddefc9}
   .table-wrap tr.quote-selected{border-color:#2f9e44;box-shadow:0 0 0 1px rgba(47,158,68,.45),0 8px 24px rgba(31,105,48,.11)}
   .qi-group{background:#e2f1d2;border-color:#b9dca6;color:#245c34}
 }
+
+/* Biểu tượng thanh bên: mỗi mục một màu riêng, sáng rõ trên nền xanh đậm */
+.nav-item .nav-icon{filter:drop-shadow(0 1px 2px rgba(0,0,0,.35))}
+.nav-item[data-section="dashboard"] .nav-icon{color:#4ade80}
+.nav-item[data-section="quotes"] .nav-icon{color:#fde047}
+.nav-item[data-section="purchases"] .nav-icon{color:#fb923c}
+.nav-item[data-section="sales"] .nav-icon{color:#7dd3fc}
+.nav-item[data-section="delivery"] .nav-icon{color:#c4b5fd}
+.nav-item[data-section="debt"] .nav-icon{color:#fca5a5}
+.nav-item[data-section="stock"] .nav-icon{color:#fbbf24}
+.nav-item[data-section="profit"] .nav-icon{color:#34d399}
+.nav-item[data-section="catalog"] .nav-icon{color:#2dd4bf}
+.nav-item[data-section="guide"] .nav-icon{color:#fde68a}
+/* Mục đang chọn nền sáng: dùng bản màu đậm của cùng tông để vẫn rõ */
+.nav-item.active .nav-icon{filter:none}
+.nav-item.active[data-section="dashboard"] .nav-icon{color:#16a34a}
+.nav-item.active[data-section="quotes"] .nav-icon{color:#a16207}
+.nav-item.active[data-section="purchases"] .nav-icon{color:#c2410c}
+.nav-item.active[data-section="sales"] .nav-icon{color:#0369a1}
+.nav-item.active[data-section="delivery"] .nav-icon{color:#7c3aed}
+.nav-item.active[data-section="debt"] .nav-icon{color:#b91c1c}
+.nav-item.active[data-section="stock"] .nav-icon{color:#92400e}
+.nav-item.active[data-section="profit"] .nav-icon{color:#047857}
+.nav-item.active[data-section="catalog"] .nav-icon{color:#0f766e}
+.nav-item.active[data-section="guide"] .nav-icon{color:#b45309}
