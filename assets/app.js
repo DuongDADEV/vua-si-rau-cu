@@ -106,7 +106,7 @@ const SECTIONS = [
   { key: "debt", label: "Công nợ khách", accent: "#e64533", sub: "Khách còn nợ bao nhiêu, hạn trả và trạng thái nhắc nợ" },
   { key: "stock", label: "Tồn & hao hụt", accent: "#8a9b34", sub: "Hàng còn trong vựa và phần hỏng, héo" },
   { key: "profit", label: "Lãi lỗ theo ngày", accent: "#d9a400", sub: "Doanh thu trừ tiền nhập và chi phí trong ngày" },
-  { key: "catalog", label: "Danh mục & Giá", accent: "#8b6fc7", sub: "Loại rau củ và giá bán hiện tại" },
+  { key: "catalog", label: "Danh mục & Giá", accent: "#8b6fc7", sub: "Loại rau củ, giá ĐN và đơn giá hiện tại" },
   { key: "guide", label: "Hướng dẫn sử dụng", accent: "#6b8296", sub: "Cách dùng đơn giản cho người mới" }
 ];
 
@@ -945,8 +945,8 @@ const SCHEMAS = {
     fields: [
       { key: "name", label: "Loại rau củ", type: "text", required: true },
       { key: "unit", label: "Đơn vị", type: "text", def: "kg" },
-      { key: "importPrice", label: "Giá nhập tham khảo (đ/kg)", type: "number", min: 0 },
-      { key: "price", label: "Giá bán tuần này (đ/kg)", type: "number", min: 0 },
+      { key: "importPrice", label: "Giá ĐN (đ/kg)", type: "number", min: 0 },
+      { key: "price", label: "Đơn giá (đ/kg)", type: "number", min: 0 },
       { key: "note", label: "Ghi chú", type: "text", full: true }
     ]
   },
@@ -2331,7 +2331,7 @@ async function exportQuoteBook(book) {
 
 
 /* --- Excel cho Danh mục & Giá: xuất nhanh, tải lên nhập hàng loạt, file mẫu --- */
-const CATALOG_HEADERS = ["Loại rau củ", "Đơn vị", "Giá nhập tham khảo (đ/kg)", "Giá bán tuần này (đ/kg)", "Ghi chú"];
+const CATALOG_HEADERS = ["Loại rau củ", "Đơn vị", "Giá ĐN (đ/kg)", "Đơn giá (đ/kg)", "Ghi chú"];
 async function buildCatalogWorkbook(rows, isTemplate) {
   const ExcelJS = await loadExcelJS();
   const wb = new ExcelJS.Workbook();
@@ -2420,7 +2420,7 @@ function parseCatalogSheet(rows) {
     col = {
       name: nameIdx,
       unit: upper.findIndex((c) => c === "ĐVT" || c === "DVT" || c.includes("ĐƠN VỊ") || c.includes("DON VI")),
-      importPrice: upper.findIndex((c) => c.includes("GIÁ NHẬP") || c.includes("GIA NHAP")),
+      importPrice: upper.findIndex((c) => c.includes("GIÁ ĐN") || c.includes("GIA DN") || c.includes("GIÁ ĐỀ NGHỊ") || c.includes("GIA DE NGHI") || c.includes("GIÁ NHẬP") || c.includes("GIA NHAP")),
       price: upper.findIndex((c) => (c.includes("GIÁ BÁN") || c.includes("GIA BAN") || c.includes("ĐƠN GIÁ") || c.includes("DON GIA")) && !c.includes("VIP")),
       note: upper.findIndex((c) => c.includes("GHI CHÚ") || c.includes("GHI CHU"))
     };
@@ -2484,7 +2484,7 @@ function openImportCatalog() {
         <td class="num"><b>${money(i.price)}</b></td>
         <td>${esc(i.note)}</td></tr>`).join("");
       box.innerHTML = `<p><b>${items.length} mặt hàng</b> trong file: ${newCount} mặt hàng mới, ${items.length - newCount} mặt hàng đã có sẽ cập nhật giá.${items.length > 20 ? " Xem trước 20 dòng đầu:" : ""}</p>
-        <div class="table-wrap"><table><thead><tr><th>Loại rau củ</th><th>Đơn vị</th><th class="num">Giá nhập</th><th class="num">Giá bán</th><th>Ghi chú</th></tr></thead>
+        <div class="table-wrap"><table><thead><tr><th>Loại rau củ</th><th>Đơn vị</th><th class="num">Giá ĐN</th><th class="num">Đơn giá</th><th>Ghi chú</th></tr></thead>
         <tbody>${preview}</tbody></table></div>`;
     } catch (e) {
       catalogImportItems = [];
@@ -3262,8 +3262,8 @@ function viewCatalog() {
   const rows = DB.catalog.filter(matchSearch).sort((a, b) => a.name.localeCompare(b.name, "vi"));
   const body = rows.map((c) => `<tr>${cells([
     { label: "Loại rau củ", html: `<b>${esc(c.name)}</b><div class="cell-note">${esc(c.unit || "kg")}${c.note ? " · " + esc(c.note) : ""}</div>`, pri: 1, wrap: true },
-    { label: "Giá nhập", num: true, pri: 3, html: money(c.importPrice) },
-    { label: "Giá bán", num: true, pri: 2, html: `<b>${money(c.price)}</b>` }
+    { label: "Giá ĐN", num: true, pri: 3, html: money(c.importPrice) },
+    { label: "Đơn giá", num: true, pri: 2, html: `<b>${money(c.price)}</b>` }
   ])}${rowActions("catalog", c.id)}</tr>`).join("");
   return `<div class="toolbar">
       <input type="search" id="searchBox" placeholder="Tìm loại rau…" value="${esc(searchText)}" aria-label="Tìm kiếm">
@@ -3272,7 +3272,7 @@ function viewCatalog() {
       <button class="btn ghost" id="catalogTemplateBtn">File mẫu</button>
       <button class="btn ghost" data-add="catalog">+ Thêm loại rau củ</button>
     </div>
-    ${tableHTML([{ label: "Loại rau củ" }, { label: "Giá nhập", num: true }, { label: "Giá bán", num: true }], body)}`;
+    ${tableHTML([{ label: "Loại rau củ" }, { label: "Giá ĐN", num: true }, { label: "Đơn giá", num: true }], body)}`;
 }
 
 /* Hướng dẫn — bố cục y hệt bản Muse */
@@ -3298,7 +3298,7 @@ function viewGuide() {
     <section class="card guide-card" id="g-start">
       <h3>1. Bắt đầu nhanh — lần đầu dùng</h3>
       <ol class="guide-steps">
-        ${step(1, "Thêm loại rau củ.", "Vào Danh mục & Giá, bấm “Thêm loại rau củ”, nhập tên và giá bán.")}
+        ${step(1, "Thêm loại rau củ.", "Vào Danh mục & Giá, bấm “Thêm loại rau củ”, nhập tên, giá ĐN và đơn giá.")}
         ${step(2, "Thêm khách sỉ.", "Vào Công nợ khách, bấm “Thêm khách”, nhập tên khách và số ngày được nợ (ví dụ 30 ngày, 0 là trả ngay).")}
         ${step(3, "Chốt báo giá tuần (nếu có).", "Vào Báo giá tuần, bấm “Tải file Excel báo giá lên” để lấy bảng giá có sẵn, hoặc nhân bản bảng của khách này cho khách khác.")}
         ${step(4, "Nhập hàng.", "Vào Nhập hàng, ghi số kg nhận thực và giá vốn của buổi sáng.")}
@@ -3329,7 +3329,7 @@ function viewGuide() {
           ["debt", "Công nợ khách", "Xem mỗi khách còn nợ bao nhiêu và số ngày được nợ.", "Sắp đến hạn (còn 3 ngày), đến hạn hôm nay, quá hạn sẽ hiện cảnh báo rõ để nhắc bên mua thanh toán. Đơn nào đặt hạn riêng ngay trên đơn bán thì tính theo hạn riêng đó, để trống thì theo hạn chung của khách."],
           ["stock", "Tồn & hao hụt", "Tồn ước tính = tổng nhập - tổng bán - kg hỏng/héo.", "Bấm “Ghi hao hụt” khi có hàng hỏng, héo để số tồn đúng hơn."],
           ["profit", "Lãi lỗ theo ngày", "Cuối ngày bấm “Thêm chi phí ngày”: vận chuyển vựa chịu, số nhân viên thuê theo ngày + tiền công, bốc xếp và phí chợ. Bao bì ghi trên đơn bán tự cộng vào cột Bao bì.", "Lãi ngày = doanh thu - tiền nhập hàng - chi phí ngày."],
-          ["catalog", "Danh mục & Giá", "Danh sách loại rau củ và bảng giá: giá nhập tham khảo và giá bán tuần này.", "Thêm loại rau mới ở đây để lần sau chọn nhanh khi nhập và bán."]
+          ["catalog", "Danh mục & Giá", "Danh sách loại rau củ và bảng giá: giá ĐN và đơn giá.", "Thêm loại rau mới ở đây để lần sau chọn nhanh khi nhập và bán."]
         ].map(([key, label, line1, line2]) => `
         <div class="guide-section-card">
           <h4 style="--accent:${accentOf(key)}">${sectionIcon(key, "guide-section-icon")}${label}</h4>
@@ -3426,11 +3426,11 @@ const SECTION_INFO = {
   catalog: {
     title: "Danh mục & Giá dùng để làm gì?",
     html: `<h3>Mục này để làm gì</h3>
-      <p>Danh sách các loại rau củ vựa đang bán kèm giá: <b>giá nhập tham khảo và giá bán tuần này</b>, để khi nhập hàng hay bán hàng chọn nhanh, khỏi gõ lại.</p>
+      <p>Danh sách các loại rau củ vựa đang bán kèm giá: <b>giá ĐN và đơn giá</b>, để khi nhập hàng hay bán hàng chọn nhanh, khỏi gõ lại.</p>
       <h3>Cách sử dụng</h3>
       <ol>
         <li>Bấm <b>Thêm loại rau củ</b>, nhập tên, đơn vị và các mức giá.</li>
-        <li>Giá thay đổi theo tuần thì sửa giá bán tuần này tại đây.</li>
+        <li>Giá thay đổi theo tuần thì sửa đơn giá tại đây.</li>
         <li>Bấm <b>Xuất Excel</b> để tải danh mục về, <b>Tải file Excel lên</b> để nhập/cập nhật hàng loạt (mặt hàng đã có cập nhật giá, chưa có thì thêm mới), chưa có file thì tải <b>File mẫu</b>.</li>
       </ol>
       <h3>Lưu ý</h3>
