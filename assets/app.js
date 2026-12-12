@@ -982,7 +982,7 @@ const SCHEMAS = {
     fields: [
       { key: "name", label: "Tên khách sỉ", type: "text", required: true },
       { key: "limit", label: "Hạn mức nợ (đ)", type: "number", min: 0 },
-      { key: "creditDays", label: "Số ngày được nợ (0 = trả ngay, để trống = chưa đặt)", type: "number", min: 0, step: "1", allowEmpty: true, placeholder: "Ví dụ: 20" },
+      { key: "creditDays", label: "Số ngày được nợ", type: "number", min: 0, step: "1", allowEmpty: true, placeholder: "Ví dụ: 20", hint: "0 = trả ngay, để trống = chưa đặt" },
       { key: "note", label: "Ghi chú", type: "text", full: true }
     ]
   },
@@ -1043,6 +1043,7 @@ function openForm(collection, record) {
     return `<div class="field${f.full ? " full" : ""}"${f.mode ? ` data-mode="${f.mode}"` : ""}>
       <label for="f-${f.key}">${esc(f.label)}${f.required ? " *" : ""}</label>
       ${inputHTML}
+      ${f.hint ? `<span class="field-hint">${esc(f.hint)}</span>` : ""}
       ${list}
     </div>`;
   }).join("");
