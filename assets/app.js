@@ -3838,7 +3838,7 @@ function viewDebt() {
     });
   const body = customers.map((c) => {
     const st = c.status || { key: "paid", label: "Đã trả đủ", level: "green" };
-    const warn = `<span class="debt-status"><span class="pill debt-status-pill ${st.level}">${esc(st.label)}</span>${st.note ? `<span class="cell-note debt-status-note ${st.level}">${esc(st.note)}</span>` : ""}</span>`;
+    const warn = `<span class="debt-status"><span class="pill debt-status-pill ${st.key} ${st.level}"><span class="debt-status-dot" aria-hidden="true"></span>${esc(st.label)}</span>${st.note ? `<span class="cell-note debt-status-note ${st.key} ${st.level}">${esc(st.note)}</span>` : ""}</span>`;
     const actions = c.id ? rowActions("customers", c.id)
       : `<td class="actions-cell"><div class="actions"><button class="btn small edit" data-add="customers">Đặt hạn nợ</button></div></td>`;
     return `<tr>${cells([
