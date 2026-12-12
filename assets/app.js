@@ -2464,7 +2464,9 @@ function renderImportPreview(sheetIndex) {
   const customers = customerOptions();
   const previewRows = sheet.items.slice(0, 12).map((i) => `<tr>
       <td>${esc(i.sort)}</td><td>${esc(i.code)}</td><td class="wrap">${esc(i.name)}</td>
-      <td>${esc(i.unit)}</td><td class="num"><b>${money(i.price)}</b></td><td class="wrap">${esc(i.note)}</td></tr>`).join("");
+      <td>${esc(i.unit)}</td><td class="num"><b>${money(i.price)}</b></td><td class="wrap">${esc(i.note)}</td>
+      <td class="num">${i.internalPrice === "" || i.internalPrice === undefined || i.internalPrice === null ? "—" : money(i.internalPrice)}</td>
+      <td class="num">${i.internalStatus === "" || i.internalStatus === undefined || i.internalStatus === null ? "—" : (/^\d+([.,]\d+)?$/.test(String(i.internalStatus).trim()) ? money(i.internalStatus) : esc(i.internalStatus))}</td></tr>`).join("");
   $("#quoteImportPreview").innerHTML = `
     <div class="form-grid" style="margin-top:12px">
       ${quoteField("Tuần trong file", `<select id="impSheet">${importSheets.map((s, i) =>
@@ -2481,7 +2483,7 @@ function renderImportPreview(sheetIndex) {
     <p class="quote-import-summary">Đọc được <b>${sheet.items.length} mặt hàng</b>${sheet.groups.length ? `, ${sheet.groups.length} nhóm: ${esc(sheet.groups.join(" · "))}` : ""}.
       Bảng cũ vẫn được giữ làm lịch sử, bảng này lưu thành bảng mới.</p>
     <div class="table-wrap quote-preview-wrap"><table>
-      <thead><tr><th>STT</th><th>Mã HH</th><th>Tên hàng</th><th>ĐVT</th><th class="num">Đơn giá</th><th>Ghi chú</th></tr></thead>
+      <thead><tr><th>STT</th><th>Mã HH</th><th>Tên hàng</th><th>ĐVT</th><th class="num">Đơn giá</th><th>Ghi chú</th><th class="num">Giá đề nghị</th><th class="num">Giá chốt</th></tr></thead>
       <tbody>${previewRows}</tbody></table></div>
     ${sheet.items.length > 12 ? `<p class="chart-note">Đang xem trước 12 mặt hàng đầu, khi lưu sẽ lấy đủ ${sheet.items.length} mặt hàng.</p>` : ""}`;
   $("#impSheet").addEventListener("change", (ev) => renderImportPreview(Number(ev.target.value)));
