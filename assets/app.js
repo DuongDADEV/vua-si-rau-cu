@@ -1135,6 +1135,46 @@ function openForm(collection, record) {
   $("#modalWrap").hidden = false;
   const first = wrap.querySelector("input"); if (first) first.focus();
 }
+/* Danh sách xổ xuống là lớp nổi cố định theo màn hình (như lịch chọn
+   ngày, menu ba chấm): neo tuyệt đối trong ô lọc nửa màn hình khiến
+   khung hẹp lệch, tên dài xuống dòng và nút phía sau trong thanh lọc
+   đè lên danh sách. Lớp nổi nằm trên mọi nút/nội dung, bề ngang cân
+   đối vừa màn hình, tự lật lên trên khi thiếu chỗ và bám theo ô khi
+   cuộn; thanh đầu cố định điện thoại (64px) không che danh sách. */
+function placeFloatingMenu(anchor, menu) {
+  if (!anchor || !menu || menu.hidden) return;
+  const r = anchor.getBoundingClientRect();
+  const vw = window.innerWidth, vh = window.innerHeight;
+  const mobile = vw <= 760;
+  const width = mobile
+    ? Math.min(vw - 24, Math.max(r.width, 320))
+    : Math.min(360, Math.max(r.width, 248));
+  menu.style.width = width + "px";
+  menu.style.left = Math.max(12, Math.min(r.left, vw - width - 12)) + "px";
+  const topReserve = mobile && !anchor.closest(".modal-wrap") ? 72 : 12;
+  const below = vh - r.bottom - 12;
+  const above = r.top - topReserve - 6;
+  const wanted = Math.min(menu.scrollHeight, 340);
+  if (below >= wanted || below >= above) {
+    menu.style.top = (r.bottom + 6) + "px";
+    menu.style.maxHeight = Math.max(120, Math.min(340, below - 6)) + "px";
+  } else {
+    const h = Math.max(120, Math.min(340, above));
+    menu.style.maxHeight = h + "px";
+    menu.style.top = Math.max(topReserve, r.top - 6 - Math.min(wanted, h)) + "px";
+  }
+  menu._anchor = anchor;
+}
+function repositionOpenMenus() {
+  document.querySelectorAll(".pick-menu:not([hidden]),.combobox-menu:not([hidden])").forEach((menu) => {
+    if (!menu._anchor || !document.contains(menu._anchor)) { menu.hidden = true; return; }
+    const r = menu._anchor.getBoundingClientRect();
+    if (r.bottom < 0 || r.top > window.innerHeight) { menu.hidden = true; return; }
+    placeFloatingMenu(menu._anchor, menu);
+  });
+}
+document.addEventListener("scroll", repositionOpenMenus, true);
+window.addEventListener("resize", repositionOpenMenus);
 /* Mọi ô gợi ý dùng chung một combobox tự vẽ theo tông app. */
 function comboboxHTML(id, val, options, opts = {}) {
   return `<span class="combobox"><input id="${id}" ${opts.name ? `name="${opts.name}"` : ""} type="text" value="${esc(val ?? "")}" autocomplete="off"
@@ -1162,6 +1202,7 @@ function bindCombobox(box, onChange) {
       if (match) any = true;
     }
     menu.hidden = !any;
+    if (any) placeFloatingMenu(input, menu);
   };
   const hide = () => { menu.hidden = true; };
   input.addEventListener("focus", show);
@@ -1226,10 +1267,7 @@ function bindPicks(root) {
         closePicks(box);
         menu.hidden = false;
         box.classList.add("open");
-        /* Thiếu chỗ phía dưới (gần cuối màn hình/modal) thì mở ngược lên trên */
-        const r = btn.getBoundingClientRect();
-        const below = window.innerHeight - r.bottom;
-        menu.classList.toggle("up", below < menu.offsetHeight + 12 && r.top > below);
+        placeFloatingMenu(btn, menu);
       } else {
         menu.hidden = true;
         box.classList.remove("open");
