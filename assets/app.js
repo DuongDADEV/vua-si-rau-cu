@@ -2900,7 +2900,7 @@ function viewQuotes() {
       { label: "Mặt hàng", num: true, html: `${count} món<div class="cell-note">${esc(b.supplier || "")}</div>`, pri: 4 }
     ])}<td class="actions-cell"><div class="actions quote-actions">
       <button class="btn small edit" data-quote-view="${esc(b.bookId)}">Xem</button>
-      <button class="btn small" data-quote-export="${esc(b.bookId)}">Xuất Excel</button>
+      <button class="btn small btn-export" data-quote-export="${esc(b.bookId)}">Xuất Excel</button>
       <button class="btn small ghost quote-menu-btn" data-quote-menu="${esc(b.bookId)}" aria-haspopup="menu" aria-expanded="false" aria-label="Thêm tác vụ cho bảng báo giá của ${esc(b.customer)}" title="Thêm tác vụ">⋮</button>
     </div></td></tr>`;
   }).join("");
@@ -2969,8 +2969,8 @@ function viewQuotes() {
         <input type="search" id="quoteItemSearchBox" placeholder="Tìm mặt hàng, mã HH…" value="${esc(quoteItemSearch)}" aria-label="Tìm mặt hàng trong bảng">
         ${selected.legacy ? `<span class="chart-note">Bảng cũ gom từ báo giá từng dòng, chỉ xem / xuất Excel / nhân bản. Nhân bản thành bảng mới để sửa giá.</span>`
           : `<button class="btn" id="quoteAddItem" style="--accent:${accentOf("quotes")}">+ Thêm mặt hàng</button>`}
-        <button class="btn ghost" data-quote-export="${esc(selected.bookId)}">Xuất Excel gửi khách</button>
-        <button class="btn ghost" data-quote-copy="${esc(selected.bookId)}">Nhân bản cho khách khác</button>
+        <button class="btn ghost btn-export" data-quote-export="${esc(selected.bookId)}">Xuất Excel gửi khách</button>
+        <button class="btn ghost btn-copy" data-quote-copy="${esc(selected.bookId)}">Nhân bản cho khách khác</button>
       </div>
       ${items.length ? `<div class="table-wrap quote-items-desktop"><table><thead><tr>
         <th class="num">STT / Mã</th><th>Tên hàng</th><th class="num">Đơn giá</th><th class="num">Giá ĐN</th><th class="num">Giá chốt</th>${selected.legacy ? "" : `<th class="actions-head"></th>`}
@@ -2987,7 +2987,7 @@ function viewQuotes() {
       ${pickHTML("quoteStatusFilter", quoteStatusFilter,
         [["all", "Mọi trạng thái"], ["active", "Đang áp dụng"], ["upcoming", "Sắp áp dụng"], ["draft", "Bản nháp"], ["expired", "Đã hết hạn"]],
         { label: "Lọc theo trạng thái" })}
-      <button class="btn" id="quoteImportBtn" style="--accent:${accentOf("quotes")}">Tải file Excel báo giá lên</button>
+      <button class="btn btn-import" id="quoteImportBtn" style="--accent:${accentOf("quotes")}">Tải file Excel báo giá lên</button>
       <button class="btn ghost" data-add="quoteBooks">+ Thêm bảng trống</button>
     </div>
     ${filtered.length ? `<div class="table-wrap"><table><thead><tr>
@@ -3711,9 +3711,9 @@ function viewCatalog() {
   ])}${rowActions("catalog", c.id)}</tr>`).join("");
   return `<div class="toolbar">
       <input type="search" id="searchBox" placeholder="Tìm loại rau…" value="${esc(searchText)}" aria-label="Tìm kiếm">
-      <button class="btn" id="catalogExportBtn" style="--accent:${accentOf("catalog")}">Xuất Excel</button>
-      <button class="btn ghost" id="catalogImportBtn">Tải file Excel lên</button>
-      <button class="btn ghost" id="catalogTemplateBtn">File mẫu</button>
+      <button class="btn btn-export" id="catalogExportBtn" style="--accent:${accentOf("catalog")}">Xuất Excel</button>
+      <button class="btn btn-import" id="catalogImportBtn">Tải file Excel lên</button>
+      <button class="btn ghost btn-template" id="catalogTemplateBtn">File mẫu</button>
       <button class="btn ghost" data-add="catalog">+ Thêm loại rau củ</button>
     </div>
     ${tableHTML([{ label: "Loại rau củ" }, { label: "Giá ĐN", num: true }, { label: "Đơn giá", num: true }], body)}`;

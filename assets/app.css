@@ -1366,3 +1366,36 @@ td{border-bottom-color:#eadfc9}
   .table-wrap table:has(>thead>tr>th:nth-child(9):last-child) th.num,
   .table-wrap table:has(>thead>tr>th:nth-child(9):last-child) td.num{width:10.5%}
 }
+
+/* ===== Nút hành động phân biệt nhẹ, không lòe loẹt =====
+   Thêm mới / lưu giữ xanh lá chủ đạo. Hành động đặc biệt đổi tông
+   hài hoà xanh-nâu: dán tin nhắn cam cà rốt, tải Excel lên xanh ngọc,
+   xuất Excel nâu đất, nhân bản ngọc nhạt, file mẫu nâu nhạt.
+   Mỗi màn hình tối đa hai tông nút đặc chính. */
+.btn.msg-order-btn{
+  background:linear-gradient(135deg,#c2410c,#ea580c);
+  border-color:#c2410c;color:#fff;
+  box-shadow:0 6px 16px rgba(194,65,12,.30);
+}
+.btn.btn-import{
+  background:linear-gradient(135deg,#0f766e,#14b8a6);
+  border-color:#0f766e;color:#fff;
+  box-shadow:0 6px 16px rgba(15,118,110,.28);
+}
+.btn.btn-export{
+  background:linear-gradient(135deg,#7c4a21,#a06a35);
+  border-color:#7c4a21;color:#fff;
+  box-shadow:0 6px 16px rgba(124,74,33,.28);
+}
+.btn.ghost.btn-export{
+  background:#fbf3e6;color:#7c4a21;border-color:#d8c3a1;box-shadow:none;
+}
+.btn.ghost.btn-export:hover{background:#f3e3cb}
+.btn.ghost.btn-copy{
+  background:#e6f4f1;color:#0f766e;border-color:#9fd8cf;box-shadow:none;
+}
+.btn.ghost.btn-copy:hover{background:#d3ede8}
+.btn.ghost.btn-template{
+  background:#fffdf7;color:#8a5a33;border-color:#d8c3a1;box-shadow:none;
+}
+.btn.ghost.btn-template:hover{background:#fbf3e6}
