@@ -1992,3 +1992,69 @@ td{border-bottom-color:#eadfc9}
   #debtTable .debt-status-note{text-align:right}
 }
 
+
+/* ===== Đăng nhập đơn giản ===== */
+.layout[hidden],.login-screen[hidden]{display:none!important}
+.login-screen{
+  min-height:100vh;min-height:100dvh;display:grid;place-items:center;padding:22px 16px;
+  background:
+    radial-gradient(760px 460px at 88% -8%,rgba(67,176,82,.32),transparent 62%),
+    radial-gradient(640px 420px at -10% 108%,rgba(201,141,75,.20),transparent 62%),
+    linear-gradient(180deg,#e7f4d7 0%,#f6faef 52%,#e2f1d2 100%);
+}
+.login-card{
+  width:min(420px,100%);background:#fff;border:1px solid #c9a877;border-radius:24px;
+  box-shadow:0 22px 54px rgba(31,105,48,.20);padding:34px 30px 26px;text-align:center;
+  animation:riseIn .35s ease both;
+}
+.login-logo{display:block;width:92px;height:92px;margin:0 auto 8px}
+.login-logo svg{width:100%;height:100%;display:block;filter:drop-shadow(0 6px 14px rgba(31,105,48,.25))}
+.login-card h1{margin:0;font-size:27px;line-height:1.25;color:#14532d;letter-spacing:-.01em}
+.login-card h1 span{color:#2e9e4f}
+.login-sub{margin:6px 0 22px;color:#6b543a;font-size:16px;font-weight:600}
+.login-field{display:block;text-align:left;margin-bottom:16px}
+.login-field>span:first-child{display:block;margin-bottom:7px;font-size:15.5px;font-weight:700;color:#14532d}
+.login-field input{
+  width:100%;box-sizing:border-box;padding:14px 16px;font-size:17px;color:#17301f;
+  background:#fbfef7;border:1.5px solid #a9d695;border-radius:14px;outline:none;
+  transition:border-color .18s ease,box-shadow .18s ease;
+}
+.login-field input:focus{border-color:#2e9e4f;box-shadow:0 0 0 4px rgba(53,199,89,.20);background:#fff}
+.login-pass-wrap{position:relative;display:block}
+.login-pass-wrap input{padding-right:74px}
+.login-toggle{
+  position:absolute;right:8px;top:50%;transform:translateY(-50%);
+  border:0;background:#e7f4d7;color:#176b35;font-weight:700;font-size:14.5px;
+  padding:8px 12px;border-radius:10px;cursor:pointer;
+}
+.login-toggle:hover{background:#d9efc9}
+.login-error{
+  margin:0 0 16px;padding:12px 14px;border-radius:12px;text-align:left;
+  background:#fdecea;border:1px solid #f2b8ae;color:#a52a1c;font-size:15px;font-weight:600;
+}
+.login-error[hidden]{display:none}
+.login-btn{
+  width:100%;border:0;border-radius:14px;padding:15px 18px;cursor:pointer;
+  background:linear-gradient(135deg,#176b35,#35b558);color:#fff;
+  font-size:18px;font-weight:800;box-shadow:0 8px 20px rgba(31,122,61,.34);
+  transition:filter .18s ease,transform .18s ease;
+}
+.login-btn:hover{filter:brightness(1.08)}
+.login-btn:active{transform:scale(.98)}
+.login-note{margin:16px 0 0;color:#7a6a55;font-size:13.5px;line-height:1.5}
+@keyframes loginShake{0%,100%{transform:none}20%{transform:translateX(-7px)}40%{transform:translateX(7px)}60%{transform:translateX(-5px)}80%{transform:translateX(5px)}}
+.login-shake{animation:loginShake .4s ease}
+@media(max-width:480px){
+  .login-screen{padding:16px 12px;align-items:start;padding-top:7vh}
+  .login-card{padding:28px 20px 22px;border-radius:20px}
+  .login-logo{width:80px;height:80px}
+  .login-card h1{font-size:24px}
+}
+/* Nút đăng xuất cuối thanh bên / menu điện thoại */
+.logout-btn{
+  margin-top:auto;width:100%;text-align:left;cursor:pointer;
+  background:rgba(255,255,255,.10);border:1px solid rgba(255,255,255,.28);
+  color:#f2fbf0;font-size:15px;font-weight:700;padding:11px 14px;border-radius:12px;
+  transition:background .18s ease;
+}
+.logout-btn:hover{background:rgba(255,255,255,.20)}

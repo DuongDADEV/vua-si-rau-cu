@@ -10,10 +10,29 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>html{background:#e7f4d7}body{margin:0;background:#e7f4d7;color:#17301f;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}.layout{display:flex;min-height:100vh}.sidebar{width:252px;flex:0 0 252px;background:#14532d}.main{flex:1;min-width:0}@media(max-width:760px){.sidebar{position:fixed;left:0;top:0;transform:translateX(-105%)}}</style>
-<link rel="stylesheet" href="assets/app.css?v=20261212-nhan-trang-thai-gon1">
+<link rel="stylesheet" href="assets/app.css?v=20261213-dang-nhap1">
 </head>
 <body>
-<div class="layout">
+<div class="login-screen" id="loginScreen" hidden>
+  <form class="login-card" id="loginForm" novalidate>
+    <span class="login-logo" aria-hidden="true"><svg viewBox="0 0 96 96" role="img" aria-label="Mớ rau lá"><path d="M47 80C29 71 15 53 12 29c18 6 31 24 35 51z" fill="#1f7a3d"/><path d="M50 80c18-9 32-27 35-51-18 6-31 24-35 51z" fill="#256f3a"/><path d="M47 82C30 77 18 63 15 43c17 4 28 18 32 39z" fill="#57b96a"/><path d="M50 82c17-5 29-19 32-39-17 4-28 18-32 39z" fill="#3da35d"/><path d="M48 82C37 64 36 35 48 9c12 26 11 55 0 73z" fill="#2e9e4f"/><path d="M60 66l22 20c2.4 2.2-.6 6-3.6 4.6L54 76z" fill="#f07d1a"/><path d="M41 76h15l-2.4 10a4 4 0 0 1-7.8 0z" fill="#8a5a2b"/><circle cx="26" cy="72" r="13" fill="#e64533"/><path d="M18 62c3-4.5 10-5.5 15-2.5-3.5 4-10.5 5-15 2.5z" fill="#2e9e4f"/></svg></span>
+    <h1>Quản lý vựa sỉ <span>rau củ</span></h1>
+    <p class="login-sub">Đăng nhập để vào làm việc</p>
+    <label class="login-field"><span>Tài khoản</span>
+      <input id="loginUser" type="text" autocomplete="username" autocapitalize="none" placeholder="Nhập tài khoản">
+    </label>
+    <label class="login-field"><span>Mật khẩu</span>
+      <span class="login-pass-wrap">
+        <input id="loginPass" type="password" autocomplete="current-password" placeholder="Nhập mật khẩu">
+        <button type="button" id="loginTogglePass" class="login-toggle" aria-label="Hiện mật khẩu">Hiện</button>
+      </span>
+    </label>
+    <p class="login-error" id="loginError" role="alert" hidden></p>
+    <button type="submit" class="login-btn">Đăng nhập</button>
+    <p class="login-note">Máy này sẽ nhớ đăng nhập. Dùng máy chung thì nhớ đăng xuất khi xong việc.</p>
+  </form>
+</div>
+<div class="layout" id="appLayout" hidden>
   <aside class="sidebar" id="sidebar">
     <div class="brand">
       <span class="logo" aria-hidden="true">
@@ -59,6 +78,7 @@
       </div>
     </div>
     <nav id="nav" aria-label="Mục chính"></nav>
+    <button type="button" id="logoutBtn" class="logout-btn">Đăng xuất</button>
   </aside>
   <div class="scrim" id="scrim"></div>
 
@@ -161,6 +181,6 @@
 <div class="toast" id="toast" hidden></div>
 
 <script src="config.js"></script>
-<script src="assets/app.js?v=20261212-nhan-trang-thai-gon1"></script>
+<script src="assets/app.js?v=20261213-dang-nhap1"></script>
 </body>
 </html>

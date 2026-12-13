@@ -4299,7 +4299,66 @@ document.addEventListener("keydown", (e) => {
   else closeForm();
 });
 
-(async function init() {
+
+/* ---------- Đăng nhập đơn giản ----------
+   Khoá cửa cơ bản chặn người lạ có link vào sửa dữ liệu.
+   Tài khoản/mật khẩu đặt trong config.js (LOGIN_USERNAME/LOGIN_PASSWORD).
+   Nhớ đăng nhập trên thiết bị; đổi mật khẩu trong config thì các máy
+   đã nhớ đăng nhập cũ tự phải đăng nhập lại. Chưa đăng nhập thì
+   không vẽ giao diện chính và không tải dữ liệu. */
+const LOGIN_KEY = "vua-si-login.v1";
+const loginHash = (str) => { let h = 5381; for (let i = 0; i < str.length; i++) h = ((h << 5) + h + str.charCodeAt(i)) >>> 0; return h.toString(36); };
+const loginToken = () => loginHash(String(CFG.LOGIN_USERNAME || "") + "\u0001" + String(CFG.LOGIN_PASSWORD || ""));
+function isLoggedIn() {
+  if (!CFG.LOGIN_USERNAME || !CFG.LOGIN_PASSWORD) return true; /* chưa đặt thì không khoá */
+  try { return localStorage.getItem(LOGIN_KEY) === loginToken(); } catch (e) { return false; }
+}
+function showLogin() {
+  $("#appLayout").hidden = true;
+  $("#loginScreen").hidden = false;
+  const u = $("#loginUser");
+  if (u && !u.value) u.value = "";
+  setTimeout(() => { const el = $("#loginUser").value ? $("#loginPass") : $("#loginUser"); el.focus(); }, 60);
+}
+function enterApp() {
+  $("#loginScreen").hidden = true;
+  $("#appLayout").hidden = false;
+  startApp();
+}
+$("#loginTogglePass").addEventListener("click", () => {
+  const pass = $("#loginPass");
+  const show = pass.type === "password";
+  pass.type = show ? "text" : "password";
+  $("#loginTogglePass").textContent = show ? "Ẩn" : "Hiện";
+  $("#loginTogglePass").setAttribute("aria-label", show ? "Ẩn mật khẩu" : "Hiện mật khẩu");
+  pass.focus();
+});
+$("#loginForm").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const user = $("#loginUser").value.trim();
+  const pass = $("#loginPass").value;
+  const err = $("#loginError");
+  if (user === String(CFG.LOGIN_USERNAME || "") && pass === String(CFG.LOGIN_PASSWORD || "")) {
+    try { localStorage.setItem(LOGIN_KEY, loginToken()); } catch (e2) { /* vẫn vào được phiên này */ }
+    err.hidden = true;
+    $("#loginPass").value = "";
+    enterApp();
+  } else {
+    err.textContent = !user || !pass
+      ? "Bạn nhập đủ tài khoản và mật khẩu nhé."
+      : "Tài khoản hoặc mật khẩu chưa đúng, bạn kiểm tra lại nhé.";
+    err.hidden = false;
+    const card = $("#loginForm");
+    card.classList.remove("login-shake"); void card.offsetWidth; card.classList.add("login-shake");
+    $("#loginPass").select();
+  }
+});
+$("#logoutBtn").addEventListener("click", () => {
+  try { localStorage.removeItem(LOGIN_KEY); } catch (e) { /* bỏ qua */ }
+  location.reload(); /* tải lại để chắc chắn không còn dữ liệu trên màn hình */
+});
+
+async function startApp() {
   render(); /* khung giao diện + menu hiện ngay, skeleton/cache trong vùng nội dung */
   try {
     const changed = await loadData();
@@ -4321,4 +4380,7 @@ document.addEventListener("keydown", (e) => {
       try { await loadData(); } catch (e) { setStatus("Chưa cập nhật được — Thử lại", "error", async () => { await loadData(); }); }
     });
   }
-})();
+}
+
+if (isLoggedIn()) enterApp(); else showLogin();
+
