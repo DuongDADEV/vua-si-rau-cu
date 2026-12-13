@@ -92,7 +92,7 @@ var COLLECTIONS = {
       ["price", "Giá bán/kg", "num"],
       ["goods", "Thành tiền", "num"],
       ["packFee", "Phí bao bì (vựa chịu)", "num"],
-      ["shipFee", "Phí vận chuyển thu khách", "num"],
+      ["shipFee", "Phí vận chuyển (vựa chịu)", "num"],
       ["total", "Tổng phải thu", "num"],
       ["paid", "Đã thu", "num"],
       ["debt", "Còn nợ", "num"],
@@ -123,7 +123,7 @@ var COLLECTIONS = {
       ["revenue", "Doanh thu", "num"],
       ["importCost", "Tiền nhập", "num"],
       ["packCost", "Bao bì khác (chưa ghi trên đơn)", "num"],
-      ["shipCost", "Vận chuyển (vựa chịu)", "num"],
+      ["shipCost", "Vận chuyển khác (chưa ghi trên đơn)", "num"],
       ["staffCount", "Số nhân viên thuê theo ngày", "num"],
       ["staffWage", "Tiền công/người/ngày", "num"],
       ["staffTotal", "Tổng tiền nhân viên", "num"],
@@ -429,6 +429,21 @@ function getSheetFor_(collection) {
       });
     }
   }
+  if ((collection === "sales" || collection === "dayCosts") && sheet.getLastColumn() > 0) {
+    /* Đổi tên cột vận chuyển cũ tại chỗ: phí trên đơn nay vựa chịu,
+       chi phí ngày là phần vận chuyển khác chưa ghi trên đơn. */
+    var shipRename = { "Phí vận chuyển thu khách": "Phí vận chuyển (vựa chịu)",
+      "Vận chuyển (vựa chịu)": "Vận chuyển khác (chưa ghi trên đơn)" };
+    var shipHead = sheet.getRange(1, 1, 1, sheet.getLastColumn());
+    var shipVals = shipHead.getValues()[0];
+    var shipChanged = false;
+    shipVals = shipVals.map(function (h) {
+      var key = String(h || "").trim();
+      if (shipRename[key]) { shipChanged = true; return shipRename[key]; }
+      return h;
+    });
+    if (shipChanged) shipHead.setValues([shipVals]);
+  }
   if (collection === "customers" || collection === "sales") {
     /* Tự thêm cột hạn nợ vào CUỐI tab nếu thiếu: "Số ngày được nợ" ở
        Công nợ khách, "Số ngày được nợ (đơn này)" ở Bán sỉ (hạn riêng
@@ -525,14 +540,15 @@ function enrich_(collection, record) {
     r.debt = r.total - num_(r.paid);
   } else if (collection === "sales") {
     r.goods = num_(r.kgReal) * num_(r.price);
-    r.total = r.goods + num_(r.shipFee); /* bao bì vựa chịu KHÔNG trừ vào tiền khách trả, tính vào lãi lỗ */
+    r.total = r.goods; /* bao bì + vận chuyển vựa chịu KHÔNG cộng vào tiền khách trả, tính vào lãi lỗ */
     r.debt = r.total - num_(r.paid);
   } else if (collection === "dayCosts") {
     r.staffTotal = num_(r.staffCount) * num_(r.staffWage);
-    /* Bao bì ghi trên từng đơn bán trong ngày tự cộng vào chi phí bao bì,
-       cộng thêm bao bì khác nhập tay ở chi phí ngày (packCost). */
+    /* Bao bì + vận chuyển ghi trên từng đơn bán trong ngày tự cộng vào
+       chi phí, cộng thêm phần khác nhập tay ở chi phí ngày. */
     var packFromSales = sumByDate_("sales", r.date, "packFee");
-    r.totalCost = packFromSales + num_(r.packCost) + num_(r.shipCost) + r.staffTotal + num_(r.otherCost);
+    var shipFromSales = sumByDate_("sales", r.date, "shipFee");
+    r.totalCost = packFromSales + num_(r.packCost) + shipFromSales + num_(r.shipCost) + r.staffTotal + num_(r.otherCost);
     r.revenue = sumByDate_("sales", r.date, "total");
     r.importCost = sumByDate_("purchases", r.date, "total");
     r.profit = r.revenue - r.importCost - r.totalCost;
