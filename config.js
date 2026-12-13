@@ -12,5 +12,5 @@ window.APP_CONFIG = {
   GAS_URL: "https://script.google.com/macros/s/AKfycby8m39s6yzAL2I859QFCSOTMo--vOqVieV07IxqXI4MDpj1FJqZxMVJ7LrpJVNQ93EWtg/exec",
   APP_TOKEN: "09092b64d57b814fdddd8802",
   LOGIN_USERNAME: "admin",
-  LOGIN_PASSWORD: "vua-si-2026"
+  LOGIN_PASSWORD: "88888888"
 };
