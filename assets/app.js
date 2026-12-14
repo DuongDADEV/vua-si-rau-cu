@@ -93,6 +93,7 @@ let searchText = "";
 let deliveryDate = "";
 let quoteCustomerFilter = "";
 let quoteStatusFilter = "all";
+let debtFilter = "owing"; // Công nợ: mặc định chỉ khách còn nợ, ẩn đã trả đủ
 let selectedQuoteBookId = "";
 let quoteItemSearch = "";
 let editing = null; // {collection, id|null}
@@ -3964,8 +3965,23 @@ function profitNextActionsHTML() {
 }
 
 /* Công nợ khách */
+function debtFilterMatch(c) {
+  if (debtFilter === "all") return true;
+  if (debtFilter === "paid") return c.debt <= 0;
+  if (debtFilter === "attention") return ["overdue", "due", "soon"].includes((c.status || {}).key);
+  return c.debt > 0; // owing (mặc định)
+}
 function viewDebt() {
-  const customers = allCustomers().filter((c) => matchSearch(c))
+  const all = allCustomers();
+  const counts = {
+    owing: all.filter((c) => c.debt > 0).length,
+    all: all.length,
+    paid: all.filter((c) => c.debt <= 0).length,
+    attention: all.filter((c) => ["overdue", "due", "soon"].includes((c.status || {}).key)).length
+  };
+  const filterTabs = [["owing", "Còn nợ"], ["attention", "Cần nhắc"], ["paid", "Đã trả đủ"], ["all", "Tất cả"]]
+    .map(([key, label]) => `<button type="button" class="debt-filter-btn${debtFilter === key ? " active" : ""}" data-debt-filter="${key}" aria-pressed="${debtFilter === key}">${label} <span class="debt-filter-count">${counts[key]}</span></button>`).join("");
+  const customers = all.filter((c) => debtFilterMatch(c) && matchSearch(c))
     .sort((a, b) => {
       const rank = { overdue: 0, due: 1, soon: 2, unset: 3, normal: 4, paid: 5 };
       return ((rank[(a.status || {}).key] ?? 4) - (rank[(b.status || {}).key] ?? 4)) || b.debt - a.debt;
@@ -3984,10 +4000,16 @@ function viewDebt() {
       { label: "Trạng thái", html: warn, pri: 3 }
     ])}${actions}</tr>`;
   }).join("");
-  const totalDebt = sum(customers, (c) => Math.max(0, c.debt));
+  const totalDebt = sum(all, (c) => Math.max(0, c.debt));
+  const emptyText = searchText ? "Không có khách nào khớp tìm kiếm trong nhóm này."
+    : debtFilter === "paid" ? "Chưa có khách nào đã trả đủ."
+    : debtFilter === "attention" ? "Không có khách nào quá hạn hoặc sắp đến hạn."
+    : debtFilter === "owing" ? "Không còn khách nào đang nợ. Bấm Tất cả để xem khách đã trả đủ."
+    : "Chưa có khách nào. Bấm Thêm khách / hạn nợ để nhập khách đầu tiên.";
   return `    ${toolbarHTML("customers", "Thêm khách / hạn nợ", "Tìm khách…")}
+    <div class="debt-filter" role="group" aria-label="Lọc công nợ theo trạng thái">${filterTabs}</div>
     <p><b>Tổng khách còn nợ: ${money(totalDebt)}</b></p>
-    <div id="debtTable">${tableHTML([{ label: "Khách sỉ" }, { label: "Hạn nợ", num: true }, { label: "Tổng / đã thu", num: true }, { label: "Còn nợ", num: true }, { label: "Đến hạn / nợ cũ nhất" }, { label: "Trạng thái" }], body, "", { className: "debt-table" })}</div>
+    <div id="debtTable">${body ? tableHTML([{ label: "Khách sỉ" }, { label: "Hạn nợ", num: true }, { label: "Tổng / đã thu", num: true }, { label: "Còn nợ", num: true }, { label: "Đến hạn / nợ cũ nhất" }, { label: "Trạng thái" }], body, "", { className: "debt-table" }) : `<p class="empty">${emptyText}</p>`}</div>
     <div class="chart-next-grid">
       <div class="card chart-card chart-card-half"><h3>Còn nợ theo khách</h3>
         ${debtPairChart(allCustomers())}
@@ -4157,7 +4179,7 @@ function viewGuide() {
       <h3>5. Lưu ý quan trọng</h3>
       <ul class="guide-warn-list">
         <li><span class="warn-icon">⚠</span><span>Nhập đúng ngày bán / ngày nhập, vì lãi lỗ và tuổi nợ đều tính theo ngày.</span></li>
-        <li><span class="warn-icon">⚠</span><span>Khách trả tiền: vào Công nợ khách, bấm Thu tiền ở khách đó, nhập số tiền khách trả (hoặc bấm Trả đủ). Hệ thống tự trừ vào đơn nợ cũ nhất trước, đơn bán và doanh thu giữ nguyên, không xoá đơn.</span></li>
+        <li><span class="warn-icon">⚠</span><span>Khách trả tiền: vào Công nợ khách, bấm Thu tiền ở khách đó, nhập số tiền khách trả (hoặc bấm Trả đủ). Hệ thống tự trừ vào đơn nợ cũ nhất trước, đơn bán và doanh thu giữ nguyên, không xoá đơn. Danh sách mặc định chỉ hiện khách còn nợ; bấm Tất cả hoặc Đã trả đủ để xem khách đã hết nợ.</span></li>
         <li><span class="warn-icon">⚠</span><span>Xoá là xoá hẳn, không khôi phục được. Kiểm tra kỹ trước khi xác nhận xoá.</span></li>
         <li><span class="warn-icon">⚠</span><span>Trước khi giao thêm cho khách đang nợ nhiều, xem trạng thái ở Công nợ khách (sắp đến hạn, quá hạn).</span></li>
         <li><span class="warn-icon">⚠</span><span>Tiền bán tính theo kg cân thực. Cân xong mới ghi đơn là chuẩn nhất.</span></li>
@@ -4384,6 +4406,7 @@ function render() {
   bindPicks(content);
   if (section === "quotes") bindQuoteActions(content);
   if (section === "catalog") bindCatalogActions(content);
+  if (section === "debt") content.querySelectorAll("[data-debt-filter]").forEach((b) => b.addEventListener("click", () => { debtFilter = b.dataset.debtFilter; render(); }));
   bindChartTips(content);
   bindSearch(render);
   const msgBtn = $("#msgOrderBtn");

@@ -2133,3 +2133,15 @@ td{border-bottom-color:#eadfc9}
   .table-wrap.debt-table .actions .btn.edit{flex:1 1 0;min-height:44px;white-space:nowrap}
   .table-wrap.debt-table .actions .row-menu-btn{flex:0 0 52px;min-height:44px}
 }
+
+/* Bộ lọc Công nợ: mặc định Còn nợ, ẩn Đã trả đủ */
+.debt-filter{display:flex;flex-wrap:wrap;gap:8px;margin:2px 0 12px}
+.debt-filter-btn{appearance:none;border:1px solid #b9dca6;background:#fff;color:#41634a;border-radius:999px;padding:9px 15px;font:inherit;font-weight:700;font-size:14.5px;cursor:pointer;min-height:42px;display:inline-flex;align-items:center;gap:7px;transition:background .15s ease,color .15s ease,border-color .15s ease}
+.debt-filter-btn:hover{background:#eef7e2}
+.debt-filter-btn.active{background:#2f9e44;border-color:#2f9e44;color:#fff;box-shadow:0 4px 12px rgba(47,158,68,.28)}
+.debt-filter-count{background:rgba(47,158,68,.14);color:#1e7a34;border-radius:999px;min-width:24px;padding:1px 7px;font-size:13px;font-weight:800;text-align:center}
+.debt-filter-btn.active .debt-filter-count{background:rgba(255,255,255,.24);color:#fff}
+@media(max-width:760px){
+  .debt-filter{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .debt-filter-btn{justify-content:center;min-height:46px;padding:10px 8px}
+}
