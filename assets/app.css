@@ -2082,3 +2082,54 @@ td{border-bottom-color:#eadfc9}
   .table-wrap.debt-table td.actions-cell{width:172px!important;padding-inline:8px}
   .table-wrap.debt-table .actions{justify-content:flex-end}
 }
+
+/* ===== Công nợ: cân đối cột Trạng thái / Thao tác =====
+   Thêm nút Thu tiền cạnh Đặt hạn nợ/ba chấm khiến cột thao tác
+   172px chen chúc, trạng thái 134px ríu sát nút, hàng có ba chấm
+   nút Thu tiền lệch vị trí so với hàng có Đặt hạn nợ.
+   Chia lại vừa khung ~1026px màn 1366: Hạn nợ 80, Tổng/đã thu
+   124, Còn nợ 112, Đến hạn 168, Trạng thái 160, Thao tác 236,
+   Khách sỉ nhận phần còn lại ~146px (tên dài xuống hai dòng gọn).
+   Hai nút cố định bề ngang theo lưới 96 + 112px, ba chấm nằm cùng
+   ô thứ hai căn phải nên mọi hàng thẳng hàng. */
+@media(min-width:761px){
+  #debtTable .table-wrap table thead th:nth-child(2),
+  #debtTable .table-wrap table tbody td:nth-child(2){width:80px!important}
+  #debtTable .table-wrap table thead th:nth-child(3),
+  #debtTable .table-wrap table tbody td:nth-child(3){width:124px!important}
+  #debtTable .table-wrap table thead th:nth-child(4),
+  #debtTable .table-wrap table tbody td:nth-child(4){width:112px!important}
+  #debtTable .table-wrap table thead th:nth-child(5),
+  #debtTable .table-wrap table tbody td:nth-child(5){width:168px!important;padding-inline:12px}
+  #debtTable .table-wrap table thead th:nth-child(6),
+  #debtTable .table-wrap table tbody td:nth-child(6){width:160px!important;padding-inline:12px}
+  .table-wrap.debt-table th.actions-head,
+  .table-wrap.debt-table td.actions-cell{width:236px!important;padding-inline:10px}
+  .table-wrap.debt-table .actions{
+    display:grid;grid-template-columns:96px 112px;gap:8px;
+    justify-content:end;align-items:center;
+  }
+  .table-wrap.debt-table .actions .btn.collect{
+    width:96px;justify-self:end;padding-inline:8px;white-space:nowrap;
+  }
+  .table-wrap.debt-table .actions .btn.edit{
+    width:112px;justify-self:end;padding-inline:8px;white-space:nowrap;
+  }
+  .table-wrap.debt-table .actions .row-menu-btn{
+    width:44px;justify-self:end;
+  }
+  /* Khách không còn nợ: không có Thu tiền, nút còn lại vẫn ở ô
+     thứ hai bên phải, không nhảy vị trí giữa các hàng */
+  .table-wrap.debt-table .actions .btn.edit:only-child,
+  .table-wrap.debt-table .actions .row-menu-btn:only-child{grid-column:2}
+}
+@media(min-width:761px) and (max-width:1279px){
+  #debtTable .table-wrap table{min-width:1040px}
+}
+@media(max-width:760px){
+  /* Thẻ điện thoại: hai nút chia đều bề ngang, ba chấm cố định */
+  .table-wrap.debt-table .actions{gap:8px}
+  .table-wrap.debt-table .actions .btn.collect,
+  .table-wrap.debt-table .actions .btn.edit{flex:1 1 0;min-height:44px;white-space:nowrap}
+  .table-wrap.debt-table .actions .row-menu-btn{flex:0 0 52px;min-height:44px}
+}
