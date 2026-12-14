@@ -2058,3 +2058,27 @@ td{border-bottom-color:#eadfc9}
   transition:background .18s ease;
 }
 .logout-btn:hover{background:rgba(255,255,255,.20)}
+
+/* Nút Thu tiền ở Công nợ + hộp nhập tiền khách trả */
+.btn.collect{background:linear-gradient(135deg,#176b35,#35b558);color:#fff;font-weight:800;box-shadow:0 4px 12px rgba(31,122,61,.28)}
+.btn.collect:hover{filter:brightness(1.08)}
+.collect-modal{max-width:460px}
+.collect-field{margin-top:12px}
+.collect-field label{display:block;font-weight:700;margin-bottom:6px;color:#17301f}
+.collect-field input{font-size:18px;font-weight:700;text-align:right}
+.collect-preview{margin:10px 0 0;color:#33523c;font-size:14.5px;line-height:1.5;min-height:22px}
+.collect-actions{flex-wrap:wrap}
+.collect-actions .btn{min-height:46px}
+.btn.collect-full{background:#fff3d6;color:#8a5a00;border:1px solid #ecd29a;font-weight:700}
+.btn.collect-full:hover{background:#ffe9b8}
+.btn.collect-confirm{background:linear-gradient(135deg,#176b35,#35b558);color:#fff;font-weight:800}
+.btn.collect-confirm:hover{filter:brightness(1.08)}
+@media(max-width:600px){
+  .collect-actions .btn{flex:1 1 auto}
+  .actions .btn.collect{flex:1 1 auto}
+}
+@media(min-width:761px){
+  .table-wrap.debt-table th.actions-head,
+  .table-wrap.debt-table td.actions-cell{width:172px!important;padding-inline:8px}
+  .table-wrap.debt-table .actions{justify-content:flex-end}
+}

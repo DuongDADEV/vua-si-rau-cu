@@ -380,6 +380,26 @@ function customerDebt(name, creditDays) {
   const status = debtStatusOf(debt, creditDays, lots);
   return { total, paid, debt, oldest, age, last, lots, status, dueDate: status.dueDate };
 }
+/* Thu tiền khách trả: phân bổ vào các đơn còn nợ CŨ NHẤT trước (FIFO),
+   chỉ tăng "đã thu" từng đơn, giữ nguyên đơn bán/doanh thu/tồn kho.
+   Không thu quá tổng nợ ròng của khách. */
+function allocateCustomerPayment(name, amount) {
+  const rows = DB.sales.filter((s) => s.customer === name).slice()
+    .sort((a, b) => a.date.localeCompare(b.date) || String(a.id).localeCompare(String(b.id)));
+  let remaining = Math.round(num(amount));
+  const updates = [];
+  for (const row of rows) {
+    if (remaining <= 0) break;
+    const total = Math.round(saleTotal(row));
+    const paid = Math.round(num(row.paid));
+    const debt = Math.max(0, total - paid);
+    if (debt <= 0) continue;
+    const add = Math.min(debt, remaining);
+    updates.push({ record: { ...row, paid: paid + add }, original: { ...row }, add });
+    remaining -= add;
+  }
+  return { updates, allocated: Math.round(num(amount)) - remaining, leftover: remaining };
+}
 function allCustomers() {
   const names = uniq([...DB.customers.map((c) => c.name), ...DB.sales.map((s) => s.customer),
     ...DB.quotes.map((q) => q.customer), ...(DB.quoteBooks || []).map((b) => b.customer)]);
@@ -1471,6 +1491,115 @@ const BULK_DELETE_META = {
   sales: { unit: "đơn bán", totalOf: saleTotal },
   purchases: { unit: "phiếu nhập", totalOf: buyTotal }
 };
+
+/* Hộp Thu tiền ở Công nợ: nhập số tiền khách trả (mặc định trả đủ),
+   phân bổ FIFO vào đơn nợ cũ nhất trước, gửi một yêu cầu gộp cập nhật
+   các đơn liên quan; lỗi thì hoàn tác và báo rõ (xem enqueueOp). */
+let pendingCollect = null;
+function ensureCollectModal() {
+  let wrap = $("#collectWrap");
+  if (wrap) return wrap;
+  wrap = document.createElement("div");
+  wrap.className = "modal-wrap confirm-wrap";
+  wrap.id = "collectWrap";
+  wrap.hidden = true;
+  wrap.innerHTML = `
+    <div class="modal confirm-modal collect-modal" role="dialog" aria-modal="true" aria-labelledby="collectTitle">
+      <div class="modal-head"><h2 id="collectTitle">Thu tiền</h2></div>
+      <p class="confirm-body" id="collectBody"></p>
+      <div class="field collect-field">
+        <label for="collectAmount">Số tiền khách trả (đ)</label>
+        <input id="collectAmount" type="text" inputmode="numeric" autocomplete="off" aria-label="Số tiền khách trả">
+      </div>
+      <p class="collect-preview" id="collectPreview"></p>
+      <p class="form-error" id="collectError" role="alert"></p>
+      <div class="modal-actions collect-actions">
+        <button type="button" class="btn ghost" id="collectCancel">Huỷ</button>
+        <button type="button" class="btn ghost collect-full" id="collectFull">Trả đủ</button>
+        <button type="button" class="btn collect-confirm" id="collectConfirm">Xác nhận thu</button>
+      </div>
+    </div>`;
+  document.body.appendChild(wrap);
+  wrap.addEventListener("click", (e) => { if (e.target === wrap) closeCollectModal(); });
+  $("#collectCancel").addEventListener("click", closeCollectModal);
+  const input = $("#collectAmount");
+  input.addEventListener("input", () => {
+    const digits = input.value.replace(/[^\d]/g, "");
+    input.value = digits ? fmtPrice(digits) : "";
+    updateCollectPreview();
+  });
+  input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); submitCollect(); } });
+  $("#collectFull").addEventListener("click", () => {
+    if (!pendingCollect) return;
+    input.value = fmtPrice(pendingCollect.debt);
+    updateCollectPreview();
+    input.focus();
+  });
+  $("#collectConfirm").addEventListener("click", submitCollect);
+  return wrap;
+}
+function collectAmountValue() {
+  const input = $("#collectAmount");
+  return input ? Math.round(num(input.value.replace(/[^\d]/g, ""))) : 0;
+}
+function updateCollectPreview() {
+  if (!pendingCollect) return;
+  const amount = collectAmountValue();
+  const err = $("#collectError");
+  const preview = $("#collectPreview");
+  err.textContent = "";
+  if (amount > pendingCollect.debt) {
+    err.textContent = `Số tiền thu (${money(amount)}) lớn hơn tổng nợ ${money(pendingCollect.debt)}. Hãy nhập không quá tổng nợ.`;
+    preview.textContent = "";
+    return;
+  }
+  if (amount <= 0) { preview.textContent = ""; return; }
+  const left = pendingCollect.debt - amount;
+  preview.innerHTML = left > 0
+    ? `Thu ${money(amount)}, khách còn nợ <b>${money(left)}</b>. Tiền tự trừ vào đơn nợ cũ nhất trước.`
+    : `Thu đủ ${money(amount)}, khách <b>hết nợ</b>. Đơn bán và doanh thu vẫn giữ nguyên.`;
+}
+function openCollectModal(name) {
+  const customer = allCustomers().find((c) => c.name === name);
+  if (!customer || customer.debt <= 0) { toast("Khách này không còn nợ."); return; }
+  pendingCollect = { name, debt: Math.round(customer.debt) };
+  const wrap = ensureCollectModal();
+  $("#collectTitle").textContent = `Thu tiền — ${name}`;
+  $("#collectBody").innerHTML = `Khách đang còn nợ <b>${money(pendingCollect.debt)}</b>. Nhập số tiền khách trả, hệ thống tự trừ vào các đơn nợ cũ nhất trước. Đơn bán, doanh thu và hàng đã trừ kho vẫn giữ nguyên, không cần xoá đơn.`;
+  $("#collectAmount").value = fmtPrice(pendingCollect.debt);
+  $("#collectError").textContent = "";
+  updateCollectPreview();
+  wrap.hidden = false;
+  const input = $("#collectAmount");
+  input.focus(); input.select();
+}
+function closeCollectModal() {
+  pendingCollect = null;
+  const wrap = $("#collectWrap");
+  if (wrap) wrap.hidden = true;
+}
+function submitCollect() {
+  if (!pendingCollect) return;
+  const { name, debt } = pendingCollect;
+  const amount = collectAmountValue();
+  const err = $("#collectError");
+  if (amount <= 0) { err.textContent = "Vui lòng nhập số tiền khách trả lớn hơn 0."; return; }
+  if (amount > debt) {
+    err.textContent = `Số tiền thu (${money(amount)}) lớn hơn tổng nợ ${money(debt)}. Hãy nhập không quá tổng nợ.`;
+    return;
+  }
+  const { updates, allocated } = allocateCustomerPayment(name, amount);
+  if (!updates.length || allocated !== amount) {
+    err.textContent = "Không phân bổ được số tiền này vào các đơn còn nợ, dữ liệu có thể đã thay đổi. Hãy đóng hộp này và tải lại trang.";
+    return;
+  }
+  closeCollectModal();
+  const ops = updates.map((u) => ({ type: "edit", collection: "sales", record: u.record, original: u.original }));
+  saveBulk(ops,
+    amount >= debt ? `Đã thu đủ ${money(amount)} của ${name}, khách hết nợ.` : `Đã thu ${money(amount)} của ${name}, còn nợ ${money(debt - amount)}.`,
+    { errorLabel: "Chưa thu tiền được: " });
+}
+
 function bulkVisibleRows(collection) {
   return (DB[collection] || []).filter(matchSearch).slice()
     .sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
@@ -2092,10 +2221,11 @@ function cells(values) {
     return `<td data-label="${esc(MOBILE_LABELS[v.label] || v.label)}" class="${classes}"${style}><span class="cell-value">${html}</span></td>`;
   }).join("");
 }
+function rowMenuBtn(collection, id) {
+  return `<button type="button" class="btn small ghost row-menu-btn" data-row-menu data-menu-collection="${esc(collection)}" data-menu-id="${esc(id)}" aria-haspopup="menu" aria-expanded="false" aria-label="Thêm tác vụ" title="Thêm tác vụ">⋮</button>`;
+}
 function rowActions(collection, id) {
-  return `<td class="actions-cell"><div class="actions">
-    <button type="button" class="btn small ghost row-menu-btn" data-row-menu data-menu-collection="${esc(collection)}" data-menu-id="${esc(id)}" aria-haspopup="menu" aria-expanded="false" aria-label="Thêm tác vụ" title="Thêm tác vụ">⋮</button>
-  </div></td>`;
+  return `<td class="actions-cell"><div class="actions">${rowMenuBtn(collection, id)}</div></td>`;
 }
 /* Menu ba chấm dọc Sửa / Xoá cho mọi dòng bảng, dùng chung kiểu với menu
    Báo giá tuần: gắn vào body position:fixed để không bị khung bảng cắt. */
@@ -2151,6 +2281,7 @@ function bindRowActions(root) {
   root.querySelectorAll("[data-row-menu]").forEach((b) => b.addEventListener("click", () => {
     openRowMenu(b, b.dataset.menuCollection, b.dataset.menuId);
   }));
+  root.querySelectorAll("[data-collect]").forEach((b) => b.addEventListener("click", () => openCollectModal(b.dataset.collect)));
   root.querySelectorAll("[data-add]").forEach((b) => b.addEventListener("click", () => openForm(b.dataset.add, null)));
   root.querySelectorAll("[data-go]").forEach((b) => b.addEventListener("click", () => go(b.dataset.go)));
   root.querySelectorAll("[data-scroll]").forEach((b) => b.addEventListener("click", () => {
@@ -3842,8 +3973,8 @@ function viewDebt() {
   const body = customers.map((c) => {
     const st = c.status || { key: "paid", label: "Đã trả đủ", level: "green" };
     const warn = `<span class="debt-status"><span class="pill debt-status-pill ${st.key} ${st.level}">${esc(st.label)}</span>${st.note ? `<span class="cell-note debt-status-note ${st.key} ${st.level}">${esc(st.note)}</span>` : ""}</span>`;
-    const actions = c.id ? rowActions("customers", c.id)
-      : `<td class="actions-cell"><div class="actions"><button class="btn small edit" data-add="customers">Đặt hạn nợ</button></div></td>`;
+    const collectBtn = c.debt > 0 ? `<button type="button" class="btn small collect" data-collect="${esc(c.name)}">Thu tiền</button>` : "";
+    const actions = `<td class="actions-cell"><div class="actions">${collectBtn}${c.id ? rowMenuBtn("customers", c.id) : `<button class="btn small edit" data-add="customers">Đặt hạn nợ</button>`}</div></td>`;
     return `<tr>${cells([
       { label: "Khách sỉ", html: `<b>${esc(c.name)}</b>`, wrap: true, pri: 1 },
       { label: "Hạn nợ", num: true, html: c.creditDays === "" || c.creditDays === undefined ? "Chưa đặt" : (num(c.creditDays) === 0 ? "Trả ngay" : `${num(c.creditDays)} ngày`), pri: 5 },
@@ -3856,7 +3987,7 @@ function viewDebt() {
   const totalDebt = sum(customers, (c) => Math.max(0, c.debt));
   return `    ${toolbarHTML("customers", "Thêm khách / hạn nợ", "Tìm khách…")}
     <p><b>Tổng khách còn nợ: ${money(totalDebt)}</b></p>
-    <div id="debtTable">${tableHTML([{ label: "Khách sỉ" }, { label: "Hạn nợ", num: true }, { label: "Tổng / đã thu", num: true }, { label: "Còn nợ", num: true }, { label: "Đến hạn / nợ cũ nhất" }, { label: "Trạng thái" }], body)}</div>
+    <div id="debtTable">${tableHTML([{ label: "Khách sỉ" }, { label: "Hạn nợ", num: true }, { label: "Tổng / đã thu", num: true }, { label: "Còn nợ", num: true }, { label: "Đến hạn / nợ cũ nhất" }, { label: "Trạng thái" }], body, "", { className: "debt-table" })}</div>
     <div class="chart-next-grid">
       <div class="card chart-card chart-card-half"><h3>Còn nợ theo khách</h3>
         ${debtPairChart(allCustomers())}
@@ -4026,7 +4157,7 @@ function viewGuide() {
       <h3>5. Lưu ý quan trọng</h3>
       <ul class="guide-warn-list">
         <li><span class="warn-icon">⚠</span><span>Nhập đúng ngày bán / ngày nhập, vì lãi lỗ và tuổi nợ đều tính theo ngày.</span></li>
-        <li><span class="warn-icon">⚠</span><span>Khách trả thêm tiền: mở đơn bán đó, sửa “Đã thu” thành tổng số tiền đã thu cho đơn đến nay.</span></li>
+        <li><span class="warn-icon">⚠</span><span>Khách trả tiền: vào Công nợ khách, bấm Thu tiền ở khách đó, nhập số tiền khách trả (hoặc bấm Trả đủ). Hệ thống tự trừ vào đơn nợ cũ nhất trước, đơn bán và doanh thu giữ nguyên, không xoá đơn.</span></li>
         <li><span class="warn-icon">⚠</span><span>Xoá là xoá hẳn, không khôi phục được. Kiểm tra kỹ trước khi xác nhận xoá.</span></li>
         <li><span class="warn-icon">⚠</span><span>Trước khi giao thêm cho khách đang nợ nhiều, xem trạng thái ở Công nợ khách (sắp đến hạn, quá hạn).</span></li>
         <li><span class="warn-icon">⚠</span><span>Tiền bán tính theo kg cân thực. Cân xong mới ghi đơn là chuẩn nhất.</span></li>
@@ -4040,7 +4171,7 @@ function viewGuide() {
         ${[
           ["Khách hoặc loại rau chưa có trong danh sách?", "Thêm khách ở mục Công nợ khách, thêm loại rau ở mục Danh mục & Giá, rồi quay lại ghi đơn. Lần sau tên sẽ có sẵn để chọn nhanh."],
           ["Nhập sai số thì sửa thế nào?", "Bấm nút ⋮ ở dòng đó, chọn “Sửa”, chỉnh lại số đúng rồi bấm Lưu. Tổng tiền, còn nợ và lãi sẽ tự tính lại."],
-          ["Khách trả một phần tiền thì ghi ở đâu?", "Mở đơn bán, ghi số tiền khách đã trả vào ô “Đã thu”. Phần còn lại tự thành còn nợ của khách."],
+          ["Khách trả một phần tiền thì ghi ở đâu?", "Vào Công nợ khách, bấm Thu tiền ở khách đó rồi nhập số tiền khách trả. Hệ thống tự trừ vào các đơn nợ cũ nhất trước, phần còn lại vẫn là công nợ. Khách trả đủ thì bấm Trả đủ, không cần xoá đơn bán."],
           ["Vì sao lãi ngày chưa đúng?", "Thường do chưa nhập chi phí ngày, hoặc tiền nhập hàng tính vào ngày mua nên ngày nhập nhiều lãi âm, ngày sau bán tiếp lãi cao. Hãy xem nhiều ngày liên tiếp và kiểm tra đã nhập đủ chi phí chưa."],
           ["Xoá nhầm có khôi phục được không?", "Không. Xoá là xoá hẳn dòng đó. Nếu lỡ xoá, hãy nhập lại dòng đó bằng nút Thêm."]
         ].map(([q, a]) => `<details class="faq-item"><summary><span>${q}</span></summary><p>${a}</p></details>`).join("")}
@@ -4177,7 +4308,7 @@ const SECTION_INFO = {
   debt: {
     title: "Công nợ khách dùng để làm gì?",
     html: `<h3>Mục này để làm gì</h3>
-      <p>Theo dõi mỗi khách còn nợ bao nhiêu, nợ từ khi nào và đã đến hạn trả chưa, để nhắc thu tiền kịp thời.</p>
+      <p>Theo dõi mỗi khách còn nợ bao nhiêu, nợ từ khi nào và đã đến hạn trả chưa, để nhắc thu tiền kịp thời. Khách trả tiền thì bấm <b>Thu tiền</b> ở khách đó: nhập số tiền trả hoặc bấm Trả đủ, hệ thống tự trừ vào đơn nợ cũ nhất trước, đơn bán và doanh thu giữ nguyên.</p>
       <h3>Cách sử dụng</h3>
       <ol>
         <li>Bấm <b>Thêm khách / hạn nợ</b>, đặt <b>số ngày được nợ</b> riêng cho từng khách, ví dụ 30 ngày. Để 0 là trả ngay, để trống là chưa đặt.</li>
