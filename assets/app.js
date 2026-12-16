@@ -4147,16 +4147,22 @@ function bindDeliveryOrder(root) {
         const bottom = Math.max(...rects.map((r) => r.bottom));
         return { name: n, rows, top, bottom, height: bottom - top, slot: bottom - top };
       });
-      groups.forEach((g, i) => {
-        g.slot = i < groups.length - 1 ? groups[i + 1].top - g.top : g.height;
-      });
+      /* Chỗ trống phải đúng chiều cao khối đang kéo cộng khe giữa hai
+         khối, kể cả khi khối đang kéo nằm cuối danh sách. */
+      const listGap = Number.parseFloat(getComputedStyle(list).rowGap) || 0;
+      groups.forEach((g) => { g.slot = g.height + listGap; });
       const dragged = groups[from];
       const minDelta = groups[0].top - dragged.top;
       const maxDelta = groups[groups.length - 1].bottom - dragged.bottom;
 
       const paint = () => {
-        const center = dragged.top + dragged.height / 2 + delta;
-        target = groups.filter((g, i) => i !== from && center > g.top + g.height / 2).length;
+        /* Không lấy tâm khối làm mốc: khối nhiều món rất cao, kéo xuống
+           hết mức tâm của nó vẫn chưa qua tâm khối ngắn phía dưới nên
+           khối dưới không bao giờ nhường chỗ. Lấy mép đang dẫn hướng:
+           kéo xuống xét mép dưới, kéo lên xét mép trên; mép qua nửa
+           khối kề bên là khối đó trượt nhường đúng một chỗ trống. */
+        const edge = delta >= 0 ? dragged.bottom + delta : dragged.top + delta;
+        target = groups.filter((g, i) => i !== from && edge > g.top + g.height / 2).length;
         groups.forEach((g, i) => {
           if (i === from) return;
           let shift = 0;
