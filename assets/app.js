@@ -325,14 +325,14 @@ function isDeleteOp(op) {
 }
 
 /* Hiệu ứng xoá: dòng/thẻ vừa xoá mờ dần và thu gọn chiều cao, các
-   dòng dưới trượt lên lấp chỗ trong cùng nhịp (~340ms, nhanh gọn).
+   dòng dưới trượt lên lấp chỗ trong cùng nhịp (~430ms, mềm đều).
    Cách làm không chờ lưu nền: chụp vị trí + bản sao dòng sắp xoá,
    vẽ lại ngay (thông báo "Đã xoá" hiện tức thì như cũ), rồi đặt bản
    sao mờ/thu gọn chồng đúng vị trí cũ và cho các dòng còn lại trượt
    từ vị trí cũ về vị trí mới. Mọi thứ diễn ra đồng bộ trước khi trình
    duyệt vẽ khung hình tiếp theo nên không nháy màn hình, không phá
    bố cục cột. Lỗi lưu nền vẫn hoàn tác dữ liệu + báo đỏ như cũ. */
-const DELETE_ANIM_MS = 340;
+const DELETE_ANIM_MS = 430;
 function deleteDescriptorsFromOp(op) {
   if (!op) return [];
   if (op.type === "delete") return [{ collection: op.collection, id: op.record && op.record.id }];
@@ -455,7 +455,7 @@ function animateDeleteAround(descriptors, action) {
     parts.forEach((part) => {
       part.animate(
         [{ transform: `translateY(${delta}px)` }, { transform: "translateY(0)" }],
-        { duration: DELETE_ANIM_MS, easing: "cubic-bezier(.22,.8,.3,1)" }
+        { duration: DELETE_ANIM_MS, easing: "cubic-bezier(.45,.05,.25,1)" }
       );
     });
   });
@@ -467,7 +467,7 @@ function animateDeleteAround(descriptors, action) {
         { height: height + "px", opacity: 1, transform: "translateX(0)" },
         { height: "0px", opacity: 0, transform: "translateX(14px)" }
       ],
-      { duration: DELETE_ANIM_MS, easing: "cubic-bezier(.22,.8,.3,1)", fill: "forwards" }
+      { duration: DELETE_ANIM_MS, easing: "cubic-bezier(.45,.05,.25,1)", fill: "forwards" }
     );
     const done = () => ghost.remove();
     if (anim.finished && anim.finished.then) anim.finished.then(done, done);
