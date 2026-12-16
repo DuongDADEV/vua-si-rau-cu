@@ -3951,116 +3951,34 @@ async function ocrOrderImage(file, onProgress) {
   return (result && result.data && result.data.text) || "";
 }
 
-/* Bán sỉ: gom cùng khách + cùng ngày thành một nhóm. Đầu nhóm giữ
-   tổng kg/tiền/đã thu/còn nợ, các món nằm gọn bên trong nên không lặp
-   tên khách và ghi chú nguồn giống nhau ở từng dòng. Tìm kiếm lọc
-   trước rồi mới gom, tổng nhóm chỉ tính các món đang hiện. */
-function salesNoteParts(note) {
-  return String(note || "").split(" · ").map((x) => x.trim()).filter(Boolean);
-}
-function salesProductHTML(s, hiddenNotes) {
-  const notes = salesNoteParts(s.note).filter((part) => !hiddenNotes.has(part));
-  const noteHTML = notes.length ? `<div class="cell-note">${notes.map((part) =>
-    part === "Đơn từ tin nhắn" ? `<span class="msg-note">Đơn từ tin nhắn</span>` : esc(part)
-  ).join(" · ")}</div>` : "";
-  return isLump(s) ? `${lumpBadge}${noteHTML}` : `<b>${esc(s.product)}</b>${noteHTML}`;
-}
-function salesBulkCheck(s) {
-  if (!isBulkSelecting("sales")) return "";
-  const checked = bulkDeleteState.selectedIds.has(s.id);
-  return `<label class="bulk-check sales-bulk-check"><input type="checkbox" data-bulk-check data-bulk-collection="sales" data-bulk-id="${esc(s.id)}"${checked ? " checked" : ""} aria-label="Chọn món ${esc(s.product || "đơn bán")} của ${esc(s.customer || "khách")} ngày ${esc(dmy(s.date))} để xoá"><span>Chọn</span></label>`;
-}
+/* Bán sỉ: bảng phẳng, mỗi món một dòng như bố cục cũ. */
 function viewSales() {
   const rows = DB.sales.filter(matchSearch).slice()
     .sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")) ||
       String(a.customer || "").localeCompare(String(b.customer || ""), "vi"));
-  const groups = [];
-  const groupMap = new Map();
-  for (const s of rows) {
-    const customer = String(s.customer || "").trim() || "Khách chưa đặt tên";
-    const key = `${s.date || ""}\u0000${customer.toLocaleLowerCase("vi")}`;
-    if (!groupMap.has(key)) {
-      const group = { date: s.date || "", customer, rows: [] };
-      groupMap.set(key, group);
-      groups.push(group);
-    }
-    groupMap.get(key).rows.push(s);
-  }
-  const selecting = isBulkSelecting("sales");
-  const groupHTML = groups.map((group) => {
-    const items = group.rows;
-    const lumpCount = items.filter(isLump).length;
-    const itemCount = items.length - lumpCount;
-    const countText = [
-      itemCount ? `${itemCount} món` : "",
-      lumpCount ? `${lumpCount} hoá đơn tổng` : ""
-    ].filter(Boolean).join(" · ");
-    const totalKg = sum(items, kgRealOf);
-    const totalOrderKg = sum(items, kgOrderOf);
-    const totalMoney = sum(items, saleTotal);
-    const totalPaid = sum(items, (s) => num(s.paid));
-    const totalDebt = sum(items, saleDebt);
-    /* Ghi chú xuất hiện ở mọi món (thường là nguồn Đơn từ tin nhắn)
-       chỉ hiện một lần ở đầu nhóm; ghi chú riêng vẫn ở từng món. */
-    const commonNotes = items.length > 1
-      ? salesNoteParts(items[0].note).filter((part) =>
-          items.every((s) => salesNoteParts(s.note).includes(part)))
-      : [];
-    const hiddenNotes = new Set(commonNotes);
-    const creditValues = [...new Set(items.map((s) =>
-      hasCreditDays(s.creditDays) ? String(Math.max(0, Math.round(Number(s.creditDays)))) : ""))];
-    const commonCredit = creditValues.length === 1 && creditValues[0] !== "" ? creditValues[0] : "";
-    const meta = [dmy(group.date), countText, ...commonNotes,
-      commonCredit ? `Hạn riêng: ${commonCredit} ngày` : ""].filter(Boolean).join(" · ");
-    const selectedCount = selecting
-      ? items.filter((s) => bulkDeleteState.selectedIds.has(s.id)).length : 0;
-    const groupCheck = selecting ? `<label class="bulk-check sales-group-check" title="Chọn cả nhóm để xoá">
-        <input type="checkbox" data-bulk-group data-bulk-collection="sales"
-          data-bulk-group-ids="${esc(JSON.stringify(items.map((s) => s.id)))}"
-          ${selectedCount === items.length ? "checked" : ""}
-          aria-label="Chọn cả nhóm ${esc(group.customer)} ngày ${esc(dmy(group.date))} để xoá">
-        <span>Chọn nhóm</span>
-      </label>` : "";
-    const itemHTML = items.map((s) => {
-      const debt = saleDebt(s);
-      const itemCredit = !commonCredit && hasCreditDays(s.creditDays)
-        ? `<div class="cell-note">Hạn riêng: ${Math.max(0, Math.round(Number(s.creditDays)))} ngày</div>` : "";
-      return `<div class="sales-item${selecting && bulkDeleteState.selectedIds.has(s.id) ? " bulk-selected" : ""}">
-        ${salesBulkCheck(s)}
-        <div class="sales-item-product">${salesProductHTML(s, hiddenNotes)}${itemCredit}</div>
-        <div class="sales-item-num" data-label="Kg cân / đặt">${isLump(s) ? "—" : `${kg(s.kgReal)}<span>đặt ${kg(s.kgOrder)}</span>`}</div>
-        <div class="sales-item-num" data-label="Giá/kg">${isLump(s) ? "—" : money(s.price)}</div>
-        <div class="sales-item-num" data-label="Bao bì / VC">${isLump(s) ? "—" : `${money(num(s.packFee))}<span>VC ${money(num(s.shipFee))}</span>`}</div>
-        <div class="sales-item-num sales-item-total" data-label="Tổng / đã thu"><b>${money(saleTotal(s))}</b><span>đã thu ${money(s.paid)}</span></div>
-        <div class="sales-item-num sales-item-debt" data-label="Còn nợ">${debt > 0 ? `<b class="debt">${money(debt)}</b>` : `<span class="pill green">Đã trả đủ</span>`}</div>
-        <div class="sales-item-menu">${rowMenuBtn("sales", s.id)}</div>
-      </div>`;
-    }).join("");
-    return `<section class="sales-group" aria-label="Đơn của ${esc(group.customer)} ngày ${esc(dmy(group.date))}">
-      <header class="sales-group-head">
-        ${groupCheck}
-        <div class="sales-group-name"><b>${esc(group.customer)}</b><span>${esc(meta)}</span></div>
-        <div class="sales-group-summary">
-          <span><small>Tổng kg cân</small><b>${totalKg ? kg(totalKg) : "—"}</b>${totalOrderKg ? `<em>đặt ${kg(totalOrderKg)}</em>` : ""}</span>
-          <span><small>Tổng phải thu</small><b>${money(totalMoney)}</b><em>đã thu ${money(totalPaid)}</em></span>
-          <span><small>Còn nợ</small><b class="${totalDebt > 0 ? "debt" : "sales-paid"}">${totalDebt > 0 ? money(totalDebt) : "Đã trả đủ"}</b></span>
-        </div>
-      </header>
-      <div class="sales-items-head" aria-hidden="true">
-        ${selecting ? "<span></span>" : ""}
-        <span>Loại rau củ</span><span class="num">Kg cân / đặt</span><span class="num">Giá/kg</span>
-        <span class="num">Bao bì / VC</span><span class="num">Tổng / đã thu</span><span class="num">Còn nợ</span><span></span>
-      </div>
-      <div class="sales-items">${itemHTML}</div>
-    </section>`;
+  const body = rows.map((s) => {
+    const debt = saleDebt(s);
+    const credit = hasCreditDays(s.creditDays)
+      ? `<div class="cell-note">Hạn riêng: ${Math.max(0, Math.round(Number(s.creditDays)))} ngày</div>` : "";
+    return `<tr${bulkRowClass("sales", s)}>${bulkSelectCell("sales", s)}${cells([
+      { label: "Ngày", html: dmy(s.date) },
+      { label: "Khách sỉ", html: `<b>${esc(s.customer)}</b>`, wrap: true, pri: 2 },
+      { label: "Loại rau củ", html: `${productCell(s)}${credit}`, wrap: true, pri: 1 },
+      { label: "Kg cân / đặt", num: true, pri: 5, html: isLump(s) ? "—" : `${kg(s.kgReal)}<div class="cell-note">đặt ${kg(s.kgOrder)}</div>` },
+      { label: "Giá/kg", num: true, html: isLump(s) ? "—" : money(s.price) },
+      { label: "Bao bì / VC", num: true, html: isLump(s) ? "—" : `${money(num(s.packFee))}<div class="cell-note">VC ${money(num(s.shipFee))}</div>` },
+      { label: "Tổng / đã thu", num: true, pri: 3, html: `<b>${money(saleTotal(s))}</b><div class="cell-note">đã thu ${money(s.paid)}</div>` },
+      { label: "Còn nợ", num: true, pri: 4, html: debt > 0 ? `<span class="debt">${money(debt)}</span>` : `<span class="pill green">Đã trả đủ</span>` }
+    ])}${rowActions("sales", s.id)}</tr>`;
   }).join("");
-  const overall = rows.length ? `<div class="sales-overall-total">
-      <b>Tổng ${groups.length} nhóm · ${rows.length} dòng</b>
-      <span><small>Tổng kg cân</small><b>${kg(sum(rows, kgRealOf))}</b><em>đặt ${kg(sum(rows, kgOrderOf))}</em></span>
-      <span><small>Bao bì / VC</small><b>${money(sum(rows, (s) => num(s.packFee)))}</b><em>VC ${money(sum(rows, (s) => num(s.shipFee)))}</em></span>
-      <span><small>Tổng phải thu</small><b>${money(sum(rows, saleTotal))}</b><em>đã thu ${money(sum(rows, (s) => num(s.paid)))}</em></span>
-      <span><small>Còn nợ</small><b>${money(sum(rows, saleDebt))}</b></span>
-    </div>` : "";
+  const total = rows.length ? `<tr class="total-row">${bulkSelectEmptyCell("sales")}${cells([
+    { label: "Tổng", html: "Tổng" }, { label: "", html: "" }, { label: "", html: "" },
+    { label: "Kg cân / đặt", num: true, html: `${kg(sum(rows, kgRealOf))}<div class="cell-note">đặt ${kg(sum(rows, kgOrderOf))}</div>` },
+    { label: "", html: "" },
+    { label: "Bao bì / VC", num: true, html: `${money(sum(rows, (s) => num(s.packFee)))}<div class="cell-note">VC ${money(sum(rows, (s) => num(s.shipFee)))}</div>` },
+    { label: "Tổng / đã thu", num: true, html: `${money(sum(rows, saleTotal))}<div class="cell-note">đã thu ${money(sum(rows, (s) => num(s.paid)))}</div>` },
+    { label: "Còn nợ", num: true, html: money(sum(rows, saleDebt)) }
+  ])}<td class="actions-cell"></td></tr>` : "";
   return `    <div class="toolbar">
       <input type="search" id="searchBox" placeholder="Tìm khách, loại rau, ngày…" value="${esc(searchText)}" aria-label="Tìm kiếm">
       <button class="btn msg-order-btn" id="msgOrderBtn" type="button">Dán tin nhắn đặt hàng</button>
@@ -4068,8 +3986,15 @@ function viewSales() {
       <button class="btn" data-add="sales" style="--accent:${accentOf(section)}">+ Thêm đơn bán</button>
     </div>
     ${bulkDeleteBarHTML("sales", rows)}
-    ${rows.length ? `<div class="sales-group-list${selecting ? " bulk-selecting" : ""}">${groupHTML}${overall}</div>`
-      : `<p class="empty">${searchText ? "Không tìm thấy đơn bán phù hợp. Thử tìm theo tên khách, loại rau hoặc ngày khác." : "Chưa có dữ liệu. Bấm nút Thêm để nhập dòng đầu tiên."}</p>`}`;
+    ${rows.length ? tableHTML([
+      { label: "Ngày" }, { label: "Khách sỉ" }, { label: "Loại rau củ" },
+      { label: "Kg cân / đặt", num: true }, { label: "Giá/kg", num: true },
+      { label: "Bao bì / VC", num: true }, { label: "Tổng / đã thu", num: true },
+      { label: "Còn nợ", num: true }
+    ], body, total, {
+      select: isBulkSelecting("sales"), actionsLabel: "",
+      className: "product-table sales-table" + (isBulkSelecting("sales") ? " bulk-selecting" : "")
+    }) : `<p class="empty">${searchText ? "Không tìm thấy đơn bán phù hợp. Thử tìm theo tên khách, loại rau hoặc ngày khác." : "Chưa có dữ liệu. Bấm nút Thêm để nhập dòng đầu tiên."}</p>`}`;
 }
 
 /* Giao hàng hôm nay: thứ tự giao + phiếu in
@@ -5194,7 +5119,7 @@ const SECTION_INFO = {
         <li>Nhập tay từng đơn: bấm <b>Thêm đơn bán</b>, chọn khách và loại rau củ, giá đã chốt trong bảng báo giá sẽ tự gợi ý.</li>
         <li>Nhập kg đặt và <b>kg cân thực</b> khi giao, web tự tính tổng phải thu.</li>
         <li>Nhập số tiền đã thu; phần chưa thu thành công nợ của khách.</li>
-        <li>Đơn cùng khách, cùng ngày tự gom thành một nhóm: đầu nhóm xem tổng kg, tổng tiền, đã thu và còn nợ; từng món nằm gọn bên trong, bấm nút ⋮ của món để sửa hoặc xoá.</li>
+        <li>Mỗi món là một dòng trong bảng; bấm nút ⋮ ở cuối dòng để sửa hoặc xoá đơn.</li>
       </ol>
       <h3>Lưu ý</h3>
       <ul>
