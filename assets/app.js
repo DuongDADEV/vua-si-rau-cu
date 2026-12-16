@@ -295,9 +295,28 @@ function setStatus(text, kind, retry) {
   }
 }
 let toastTimer = null;
-function toast(msg) {
-  const t = $("#toast"); t.textContent = msg; t.hidden = false;
-  clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 3200);
+/* Thông báo hiện NGAY khi bấm thao tác (đang xoá/đang lưu kèm vòng quay),
+   lưu nền xong mới đổi sang dấu tích "Đã …". Trước đây chỉ hiện sau khi
+   lưu nền xong nên bấm Xoá xong mấy giây mới thấy thông báo. Lỗi thì
+   thông báo đỏ ở lâu hơn, dữ liệu hoàn tác và có nút Thử lại. */
+function toast(msg, kind = "info") {
+  const t = $("#toast");
+  t.textContent = msg;
+  t.dataset.kind = kind;
+  t.hidden = false;
+  clearTimeout(toastTimer);
+  const ms = kind === "pending" ? 20000 : kind === "error" ? 7000 : kind === "success" ? 2800 : 3200;
+  toastTimer = setTimeout(() => { t.hidden = true; }, ms);
+}
+function opPendingMsg(op) {
+  if (op.successMsg) return op.successMsg.replace(/^Đã /, "Đang ").replace(/\.$/, "…");
+  if (op.type === "delete") return "Đang xoá…";
+  if (op.type === "deleteQuoteBook") return "Đang xoá bảng báo giá…";
+  if (op.type === "bulk" && (op.ops || []).length && op.ops.every((o) => o.type === "delete")) return "Đang xoá…";
+  return "Đang lưu…";
+}
+function opSuccessMsg(op) {
+  return op.successMsg || (op.type === "delete" || op.type === "deleteQuoteBook" ? "Đã xoá." : "Đã lưu xong.");
 }
 
 /* ---------- Tính toán ---------- */
@@ -821,7 +840,7 @@ async function executeOp(op) {
         rebuildOptimistic();
         renderPreserving();
         updateSaveIndicator();
-        toast(op.successMsg || "Đã xoá bảng báo giá.");
+        toast(op.successMsg || "Đã xoá bảng báo giá.", "success");
         return;
       } catch (e) {
         if (!/Thao tác không hợp lệ|Mục dữ liệu không hợp lệ/.test(String(e && e.message || e))) throw e;
@@ -869,7 +888,7 @@ async function executeOp(op) {
         rebuildOptimistic();
         renderPreserving();
         updateSaveIndicator();
-        toast("Đã xoá.");
+        toast("Đã xoá.", "success");
         return;
       }
       if (idx < 0) throw new Error("Không tìm thấy thông tin này trên hệ thống, dữ liệu có thể đã thay đổi.");
@@ -888,7 +907,7 @@ async function executeOp(op) {
     rebuildOptimistic();
     renderPreserving();
     updateSaveIndicator();
-    toast(op.successMsg || (op.type === "delete" ? "Đã xoá." : "Đã lưu xong."));
+    toast(opSuccessMsg(op), "success");
   } catch (e) {
     /* Hoàn tác đúng thao tác lỗi, giữ nguyên các thao tác chờ khác. */
     const i = pendingOps.indexOf(op);
@@ -897,7 +916,7 @@ async function executeOp(op) {
     renderPreserving();
     if (typeof op.onError === "function") op.onError(e);
     setStatus("Chưa lưu được — Thử lại", "error", () => enqueueOp(op));
-    toast((op.errorLabel || (op.type === "delete" ? "Chưa xoá được: " : "Chưa lưu được: ")) + friendlySaveError(e));
+    toast((op.errorLabel || (op.type === "delete" || op.type === "deleteQuoteBook" ? "Chưa xoá được: " : "Chưa lưu được: ")) + friendlySaveError(e), "error");
   }
 }
 function enqueueOp(op) {
@@ -905,6 +924,9 @@ function enqueueOp(op) {
   rebuildOptimistic();
   renderPreserving();
   updateSaveIndicator();
+  /* Phản hồi tức thì: dòng đã biến mất/thay đổi trên giao diện và
+     thông báo đang xử lý hiện ngay, không chờ lưu nền mấy giây. */
+  toast(opPendingMsg(op), "pending");
   opChain = opChain.then(() => executeOp(op));
   return opChain;
 }
@@ -916,7 +938,7 @@ function saveRecord(collection, record, isNew) {
     serverDB = DB;
     persistDemo();
     renderPreserving();
-    toast("Đã lưu xong.");
+    toast("Đã lưu xong.", "success");
     return Promise.resolve();
   }
   const original = isNew ? null : (DB[collection] || []).find((r) => r.id === record.id) || null;
@@ -928,7 +950,7 @@ function deleteRecord(collection, record) {
     serverDB = DB;
     persistDemo();
     renderPreserving();
-    toast("Đã xoá.");
+    toast("Đã xoá.", "success");
     return Promise.resolve();
   }
   return enqueueOp({ type: "delete", collection, record: { ...record }, original: { ...record } });
@@ -951,7 +973,7 @@ function saveBulk(ops, successMsg, opts = {}) {
     serverDB = DB;
     persistDemo();
     renderPreserving();
-    toast(successMsg || "Đã lưu xong.");
+    toast(successMsg || "Đã lưu xong.", "success");
     return Promise.resolve();
   }
   return enqueueOp({ type: "bulk", ops, successMsg, ...opts });
@@ -3169,7 +3191,7 @@ function confirmDeleteQuoteBook(book) {
       serverDB = DB;
       persistDemo();
       renderPreserving();
-      toast(delOp.successMsg);
+      toast(delOp.successMsg, "success");
     } else {
       enqueueOp(delOp);
     }

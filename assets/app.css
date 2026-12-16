@@ -296,6 +296,16 @@ tr:last-child td{border-bottom:0}
 
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#102619;border:1px solid #2a4d35;color:#eef6e6;padding:11px 18px;border-radius:999px;z-index:60;box-shadow:var(--shadow);max-width:92vw;text-align:center;animation:riseIn .3s ease both}
 .toast[hidden]{display:none}
+.toast{display:inline-flex;align-items:center;gap:9px;transition:background .25s ease,border-color .25s ease}
+.toast::before{flex:none;width:16px;height:16px;display:inline-flex;align-items:center;justify-content:center;font-size:13px;font-weight:800;line-height:1}
+.toast[data-kind="pending"]::before{content:"";border:2px solid rgba(255,255,255,.35);border-top-color:#fff;border-radius:50%;animation:toastSpin .7s linear infinite}
+.toast[data-kind="success"]{background:#1e7a3c;border-color:#1e7a3c}
+.toast[data-kind="success"]::before{content:"✓"}
+.toast[data-kind="error"]{background:#8c2b1d;border-color:#8c2b1d}
+.toast[data-kind="error"]::before{content:"!"}
+.toast[data-kind="info"]::before{display:none}
+@keyframes toastSpin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.toast[data-kind="pending"]::before{animation:none}}
 
 /* Desktop: thanh tab trái cố định, phần bên phải cuộn cả lên/xuống như bản Muse.
    Bảng hiện đủ chiều cao trong vùng cuộn phải, không cuộn dọc bên trong từng khung. */
