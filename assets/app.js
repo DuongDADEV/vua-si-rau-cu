@@ -1435,12 +1435,19 @@ function ensureDeleteModal() {
   document.body.appendChild(wrap);
   wrap.addEventListener("click", (e) => { if (e.target === wrap) closeDeleteModal(); });
   $("#deleteCancel").addEventListener("click", closeDeleteModal);
+  /* Một trình xử lý duy nhất cho nút xác nhận, phân nhánh theo loại xoá.
+     Trước đây nút này vừa có addEventListener (xoá đơn lẻ) vừa bị gán
+     onclick riêng cho xoá hàng loạt/bảng báo giá: trình đầu chạy trước,
+     đóng hộp và xoá pendingDelete nên xoá hàng loạt không bao giờ chạy,
+     khách bấm Chọn để xoá mấy lần vẫn không xoá được. */
   $("#deleteConfirm").addEventListener("click", () => {
     if (!pendingDelete) return;
-    const { collection, record } = pendingDelete;
+    const pending = pendingDelete;
     closeDeleteModal();
-    /* Dòng biến mất ngay; xoá trên Google Sheet chạy nền, lỗi sẽ hiện lại dòng. */
-    deleteRecord(collection, record);
+    if (typeof pending.onConfirm === "function") { pending.onConfirm(); return; }
+    if (pending.bulkCollection) { executeBulkDelete(pending.bulkCollection, pending.records); return; }
+    /* Dòng biến mất ngay; xoá trên máy chủ chạy nền, lỗi sẽ hiện lại dòng. */
+    deleteRecord(pending.collection, pending.record);
   });
   return wrap;
 }
@@ -1471,12 +1478,6 @@ function confirmDelete(collection, id) {
   const wrap = ensureDeleteModal();
   $("#deleteTitle").textContent = "Bạn có chắc muốn xoá không?";
   $("#deleteConfirm").textContent = "Xoá hẳn";
-  $("#deleteConfirm").onclick = () => {
-    if (!pendingDelete) return;
-    const { collection: c, record: r } = pendingDelete;
-    closeDeleteModal();
-    deleteRecord(c, r);
-  };
   $("#deleteBody").innerHTML =
     `Bạn có chắc muốn xoá ${what} không?<br>Thông tin đã xoá sẽ không khôi phục được.`;
   wrap.hidden = false;
@@ -1672,12 +1673,6 @@ function confirmBulkDelete(collection) {
   const wrap = ensureDeleteModal();
   $("#deleteTitle").textContent = `Xoá ${records.length} ${meta.unit} đã chọn?`;
   $("#deleteConfirm").textContent = `Xoá ${records.length} ${meta.unit}`;
-  $("#deleteConfirm").onclick = () => {
-    if (!pendingDelete || !pendingDelete.bulkCollection) return;
-    const { bulkCollection, records: chosen } = pendingDelete;
-    closeDeleteModal();
-    executeBulkDelete(bulkCollection, chosen);
-  };
   $("#deleteBody").innerHTML =
     `Bạn có chắc muốn xoá <b>${records.length} ${meta.unit}</b> đã tích, tổng tiền <b>${money(total)}</b> không?<br>` +
     `Mục bỏ tích sẽ được giữ lại. Thông tin đã xoá sẽ không khôi phục được.`;
@@ -3146,15 +3141,15 @@ function openCopyQuote(book) {
 function confirmDeleteQuoteBook(book) {
   const items = quoteItemsOf(book);
   const st = quoteBookStatus(book);
-  pendingDelete = null;
   const wrap = ensureDeleteModal();
+  $("#deleteTitle").textContent = "Bạn có chắc muốn xoá không?";
+  $("#deleteConfirm").textContent = "Xoá hẳn";
   $("#deleteBody").innerHTML =
     `Bạn có chắc muốn xoá bảng báo giá của <b>${esc(book.customer)}</b> (${dmy(book.from)} – ${dmy(book.to)}, ${esc(st.label.toLowerCase())}) không?<br>` +
     `Toàn bộ <b>${items.length} mặt hàng</b> trong bảng này sẽ bị xoá theo và <b>không khôi phục được</b>.`;
   wrap.hidden = false;
   $("#deleteCancel").focus();
-  $("#deleteConfirm").onclick = () => {
-    closeDeleteModal();
+  pendingDelete = { onConfirm: () => {
     let ops;
     if (book.legacy) {
       /* Bảng cũ gom từ báo giá từng dòng: xoá đúng các dòng gốc của bảng đó. */
@@ -3178,7 +3173,7 @@ function confirmDeleteQuoteBook(book) {
     } else {
       enqueueOp(delOp);
     }
-  };
+  } };
 }
 
 /* Menu ba chấm dọc cho mỗi dòng bảng báo giá: Nhân bản / Sửa / Xoá.
