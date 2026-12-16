@@ -2156,3 +2156,29 @@ td{border-bottom-color:#eadfc9}
   .debt-filter{display:grid;grid-template-columns:1fr 1fr;gap:8px}
   .debt-filter-btn{justify-content:center;min-height:46px;padding:10px 8px}
 }
+
+/* Hiệu ứng xoá: bản sao dòng/thẻ mờ dần và thu gọn chiều cao chồng
+   đúng vị trí cũ, dòng dưới trượt lên lấp chỗ (xem animateDeleteAround).
+   Không nhận thao tác chuột, không phá bố cục cột của bảng thật. */
+.delete-ghost{
+  position:fixed;z-index:55;overflow:hidden;pointer-events:none;
+  background:#ffffff;border-radius:10px;
+  box-shadow:0 10px 28px rgba(20,60,35,.18);
+  transform-origin:top center;will-change:height,opacity,transform;
+}
+.delete-ghost-table{
+  overflow:hidden;border:0;border-radius:0;box-shadow:none;background:#ffffff;
+}
+.delete-ghost table{border-collapse:collapse;table-layout:fixed}
+.delete-ghost .qi-card{box-shadow:none}
+@media (prefers-reduced-motion:reduce){
+  .delete-ghost{display:none}
+}
+@media(max-width:760px){
+  /* Thẻ điện thoại: bản sao giữ dạng thẻ, không ép cột bảng máy tính */
+  .delete-ghost{background:transparent;box-shadow:none;border-radius:16px}
+  .delete-ghost-table{background:transparent}
+  .delete-ghost table{width:100%!important;table-layout:auto}
+  .delete-ghost col{display:none}
+  .delete-ghost tr{margin:0}
+}

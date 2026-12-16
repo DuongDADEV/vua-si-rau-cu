@@ -324,6 +324,158 @@ function isDeleteOp(op) {
     (op.type === "bulk" && (op.ops || []).length > 0 && op.ops.every((o) => o.type === "delete"));
 }
 
+/* Hiệu ứng xoá: dòng/thẻ vừa xoá mờ dần và thu gọn chiều cao, các
+   dòng dưới trượt lên lấp chỗ trong cùng nhịp (~340ms, nhanh gọn).
+   Cách làm không chờ lưu nền: chụp vị trí + bản sao dòng sắp xoá,
+   vẽ lại ngay (thông báo "Đã xoá" hiện tức thì như cũ), rồi đặt bản
+   sao mờ/thu gọn chồng đúng vị trí cũ và cho các dòng còn lại trượt
+   từ vị trí cũ về vị trí mới. Mọi thứ diễn ra đồng bộ trước khi trình
+   duyệt vẽ khung hình tiếp theo nên không nháy màn hình, không phá
+   bố cục cột. Lỗi lưu nền vẫn hoàn tác dữ liệu + báo đỏ như cũ. */
+const DELETE_ANIM_MS = 340;
+function deleteDescriptorsFromOp(op) {
+  if (!op) return [];
+  if (op.type === "delete") return [{ collection: op.collection, id: op.record && op.record.id }];
+  if (op.type === "deleteQuoteBook") return [{ collection: "quoteBooks", id: op.bookId }];
+  if (op.type === "bulk") return (op.ops || []).filter((o) => o.type === "delete")
+    .map((o) => ({ collection: o.collection, id: o.record && o.record.id }));
+  return [];
+}
+function cssEsc(value) {
+  const s = String(value ?? "");
+  return window.CSS && CSS.escape ? CSS.escape(s) : s.replace(/["\\]/g, "\\$&");
+}
+function visibleDeleteRow(el) {
+  if (!el) return null;
+  const row = el.closest("tr, .qi-card, article");
+  if (!row) return null;
+  const r = row.getBoundingClientRect();
+  return r.width > 0 && r.height > 0 ? row : null;
+}
+function findDeleteRow(desc) {
+  if (!desc || desc.id === undefined || desc.id === null || desc.id === "") return null;
+  const id = cssEsc(desc.id);
+  const selectors = [
+    `[data-menu-collection="${cssEsc(desc.collection)}"][data-menu-id="${id}"]`,
+    `[data-bulk-collection="${cssEsc(desc.collection)}"][data-bulk-id="${id}"]`,
+    desc.collection === "quoteBooks" ? `[data-quote-menu="${id}"]` : "",
+    desc.collection === "quoteBooks" ? `[data-quote-view="${id}"]` : ""
+  ].filter(Boolean);
+  for (const sel of selectors) {
+    for (const el of document.querySelectorAll(sel)) {
+      const row = visibleDeleteRow(el);
+      if (row) return row;
+    }
+  }
+  return null;
+}
+function deleteRowKey(el) {
+  const menu = el.querySelector("[data-menu-collection][data-menu-id]");
+  if (menu) return `menu:${menu.dataset.menuCollection}:${menu.dataset.menuId}`;
+  const bulk = el.querySelector("[data-bulk-id]");
+  if (bulk) return `bulk:${bulk.dataset.bulkCollection}:${bulk.dataset.bulkId}`;
+  const quote = el.querySelector("[data-quote-menu]");
+  if (quote) return `quote:${quote.dataset.quoteMenu}`;
+  return `text:${el.className}:${el.textContent.replace(/\s+/g, " ").trim().slice(0, 160)}`;
+}
+function captureDeleteLayout() {
+  const map = new Map();
+  document.querySelectorAll(".content tbody tr, .content .qi-card").forEach((el) => {
+    const r = el.getBoundingClientRect();
+    if (!(r.width > 0 && r.height > 0)) return;
+    const key = deleteRowKey(el);
+    if (!map.has(key)) map.set(key, []);
+    map.get(key).push(r.top);
+  });
+  return map;
+}
+function makeDeleteGhost(row) {
+  const rect = row.getBoundingClientRect();
+  const ghost = document.createElement("div");
+  ghost.className = "delete-ghost";
+  ghost.setAttribute("aria-hidden", "true");
+  ghost.style.left = rect.left + "px";
+  ghost.style.top = rect.top + "px";
+  ghost.style.width = rect.width + "px";
+  ghost.style.height = rect.height + "px";
+  if (row.tagName === "TR") {
+    /* Dựng lại đúng bề ngang từng cột để bản sao không xô lệch chữ/số. */
+    const wrap = document.createElement("div");
+    wrap.className = "table-wrap delete-ghost-table";
+    const table = document.createElement("table");
+    table.style.width = rect.width + "px";
+    const colgroup = document.createElement("colgroup");
+    row.querySelectorAll(":scope > td, :scope > th").forEach((cell) => {
+      const col = document.createElement("col");
+      col.style.width = cell.getBoundingClientRect().width + "px";
+      colgroup.appendChild(col);
+    });
+    const tbody = document.createElement("tbody");
+    tbody.appendChild(row.cloneNode(true));
+    table.append(colgroup, tbody);
+    wrap.appendChild(table);
+    ghost.appendChild(wrap);
+  } else {
+    const clone = row.cloneNode(true);
+    clone.style.margin = "0";
+    ghost.appendChild(clone);
+  }
+  ghost.querySelectorAll("input, button, select, textarea").forEach((el) => { el.disabled = true; el.tabIndex = -1; });
+  return { ghost, height: rect.height };
+}
+function animateDeleteAround(descriptors, action) {
+  const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (reduced || typeof Element.prototype.animate !== "function") return action();
+  const targets = [];
+  const seen = new Set();
+  for (const desc of descriptors || []) {
+    const row = findDeleteRow(desc);
+    if (row && !seen.has(row)) { seen.add(row); targets.push(row); }
+  }
+  if (!targets.length) return action();
+  const ghosts = targets.slice(0, 40).map(makeDeleteGhost);
+  const before = captureDeleteLayout();
+  const result = action();
+  /* Dòng còn lại: trượt từ vị trí cũ lên vị trí mới (đẩy lên lấp chỗ).
+     Với bảng, dịch từng ô vì transform trên <tr> không ổn định. */
+  const used = new Map();
+  document.querySelectorAll(".content tbody tr, .content .qi-card").forEach((el) => {
+    const key = deleteRowKey(el);
+    const tops = before.get(key);
+    if (!tops || !tops.length) return;
+    const idx = used.get(key) || 0;
+    used.set(key, idx + 1);
+    const oldTop = tops[Math.min(idx, tops.length - 1)];
+    const delta = oldTop - el.getBoundingClientRect().top;
+    if (!(delta > 1 && delta < window.innerHeight)) return;
+    /* Điện thoại hàng là thẻ flex: dịch cả thẻ giữ nguyên khung.
+       Máy tính hàng là table-row: dịch từng ô. */
+    const parts = el.tagName === "TR" && getComputedStyle(el).display === "table-row"
+      ? [...el.querySelectorAll(":scope > td, :scope > th")] : [el];
+    parts.forEach((part) => {
+      part.animate(
+        [{ transform: `translateY(${delta}px)` }, { transform: "translateY(0)" }],
+        { duration: DELETE_ANIM_MS, easing: "cubic-bezier(.22,.8,.3,1)" }
+      );
+    });
+  });
+  /* Dòng đã xoá: mờ dần, thu gọn chiều cao, hơi trượt nhẹ sang phải. */
+  ghosts.forEach(({ ghost, height }) => {
+    document.body.appendChild(ghost);
+    const anim = ghost.animate(
+      [
+        { height: height + "px", opacity: 1, transform: "translateX(0)" },
+        { height: "0px", opacity: 0, transform: "translateX(14px)" }
+      ],
+      { duration: DELETE_ANIM_MS, easing: "cubic-bezier(.22,.8,.3,1)", fill: "forwards" }
+    );
+    const done = () => ghost.remove();
+    if (anim.finished && anim.finished.then) anim.finished.then(done, done);
+    else setTimeout(done, DELETE_ANIM_MS + 60);
+  });
+  return result;
+}
+
 /* ---------- Tính toán ---------- */
 const saleGoods = (s) => num(s.kgReal) * num(s.price);
 /* Phí bao bì và phí vận chuyển đều do vựa chịu (khách chốt 12-13/12):
@@ -925,20 +1077,24 @@ async function executeOp(op) {
   }
 }
 function enqueueOp(op) {
-  pendingOps.push(op);
-  rebuildOptimistic();
-  renderPreserving();
-  updateSaveIndicator();
-  /* Phản hồi tức thì: dòng đã biến mất/thay đổi trên giao diện.
-     Xoá hiện "Đã xoá" luôn; thao tác khác hiện "Đang …" chờ lưu nền. */
-  if (isDeleteOp(op)) {
-    op.immediateSuccess = true;
-    toast(opSuccessMsg(op), "success");
-  } else {
-    toast(opPendingMsg(op), "pending");
-  }
-  opChain = opChain.then(() => executeOp(op));
-  return opChain;
+  const run = () => {
+    pendingOps.push(op);
+    rebuildOptimistic();
+    renderPreserving();
+    updateSaveIndicator();
+    /* Phản hồi tức thì: dòng đã biến mất/thay đổi trên giao diện.
+       Xoá hiện "Đã xoá" luôn; thao tác khác hiện "Đang …" chờ lưu nền. */
+    if (isDeleteOp(op)) {
+      op.immediateSuccess = true;
+      toast(opSuccessMsg(op), "success");
+    } else {
+      toast(opPendingMsg(op), "pending");
+    }
+    opChain = opChain.then(() => executeOp(op));
+    return opChain;
+  };
+  /* Xoá: chạy hiệu ứng mờ/thu gọn + dòng dưới đẩy lên quanh lần vẽ lại. */
+  return isDeleteOp(op) ? animateDeleteAround(deleteDescriptorsFromOp(op), run) : run();
 }
 function saveRecord(collection, record, isNew) {
   if (DEMO) {
@@ -956,12 +1112,14 @@ function saveRecord(collection, record, isNew) {
 }
 function deleteRecord(collection, record) {
   if (DEMO) {
-    DB[collection] = DB[collection].filter((r) => r.id !== record.id);
-    serverDB = DB;
-    persistDemo();
-    renderPreserving();
-    toast("Đã xoá.", "success");
-    return Promise.resolve();
+    return animateDeleteAround([{ collection, id: record.id }], () => {
+      DB[collection] = DB[collection].filter((r) => r.id !== record.id);
+      serverDB = DB;
+      persistDemo();
+      renderPreserving();
+      toast("Đã xoá.", "success");
+      return Promise.resolve();
+    });
   }
   return enqueueOp({ type: "delete", collection, record: { ...record }, original: { ...record } });
 }
@@ -979,12 +1137,17 @@ function friendlySaveError(e) {
    ops: [{type:"add"|"edit"|"delete", collection, record, original}, {type:"bulkAdd", collection, records}] */
 function saveBulk(ops, successMsg, opts = {}) {
   if (DEMO) {
-    for (const op of ops) applyOp(DB, op);
-    serverDB = DB;
-    persistDemo();
-    renderPreserving();
-    toast(successMsg || "Đã lưu xong.", "success");
-    return Promise.resolve();
+    const run = () => {
+      for (const op of ops) applyOp(DB, op);
+      serverDB = DB;
+      persistDemo();
+      renderPreserving();
+      toast(successMsg || "Đã lưu xong.", "success");
+      return Promise.resolve();
+    };
+    const descriptors = deleteDescriptorsFromOp({ type: "bulk", ops });
+    return descriptors.length && ops.every((o) => o.type === "delete")
+      ? animateDeleteAround(descriptors, run) : run();
   }
   return enqueueOp({ type: "bulk", ops, successMsg, ...opts });
 }
@@ -3197,11 +3360,13 @@ function confirmDeleteQuoteBook(book) {
       bookId: book.bookId || "", customer: book.customer, from: book.from, to: book.to,
       fallbackOps: ops, successMsg: "Đã xoá bảng báo giá." };
     if (DEMO) {
-      applyOp(DB, delOp);
-      serverDB = DB;
-      persistDemo();
-      renderPreserving();
-      toast(delOp.successMsg, "success");
+      animateDeleteAround(deleteDescriptorsFromOp(delOp), () => {
+        applyOp(DB, delOp);
+        serverDB = DB;
+        persistDemo();
+        renderPreserving();
+        toast(delOp.successMsg, "success");
+      });
     } else {
       enqueueOp(delOp);
     }
