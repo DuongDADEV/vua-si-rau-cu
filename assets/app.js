@@ -295,10 +295,11 @@ function setStatus(text, kind, retry) {
   }
 }
 let toastTimer = null;
-/* Thông báo hiện NGAY khi bấm thao tác (đang xoá/đang lưu kèm vòng quay),
-   lưu nền xong mới đổi sang dấu tích "Đã …". Trước đây chỉ hiện sau khi
-   lưu nền xong nên bấm Xoá xong mấy giây mới thấy thông báo. Lỗi thì
-   thông báo đỏ ở lâu hơn, dữ liệu hoàn tác và có nút Thử lại. */
+/* Xoá: hiện dấu tích "Đã xoá" NGAY khi xác nhận, không vòng quay chờ
+   lưu nền; lưu nền chạy ngầm, thành công không báo lại. Các thao tác
+   lưu khác vẫn hiện "Đang …" kèm vòng quay rồi đổi sang "Đã …" khi xong
+   để không gây hiểu lầm. Lỗi thì thông báo đỏ ở lâu hơn, dữ liệu hoàn
+   tác và có nút Thử lại. */
 function toast(msg, kind = "info") {
   const t = $("#toast");
   t.textContent = msg;
@@ -317,6 +318,10 @@ function opPendingMsg(op) {
 }
 function opSuccessMsg(op) {
   return op.successMsg || (op.type === "delete" || op.type === "deleteQuoteBook" ? "Đã xoá." : "Đã lưu xong.");
+}
+function isDeleteOp(op) {
+  return op.type === "delete" || op.type === "deleteQuoteBook" ||
+    (op.type === "bulk" && (op.ops || []).length > 0 && op.ops.every((o) => o.type === "delete"));
 }
 
 /* ---------- Tính toán ---------- */
@@ -840,7 +845,7 @@ async function executeOp(op) {
         rebuildOptimistic();
         renderPreserving();
         updateSaveIndicator();
-        toast(op.successMsg || "Đã xoá bảng báo giá.", "success");
+        if (!op.immediateSuccess) toast(op.successMsg || "Đã xoá bảng báo giá.", "success");
         return;
       } catch (e) {
         if (!/Thao tác không hợp lệ|Mục dữ liệu không hợp lệ/.test(String(e && e.message || e))) throw e;
@@ -888,7 +893,7 @@ async function executeOp(op) {
         rebuildOptimistic();
         renderPreserving();
         updateSaveIndicator();
-        toast("Đã xoá.", "success");
+        if (!op.immediateSuccess) toast("Đã xoá.", "success");
         return;
       }
       if (idx < 0) throw new Error("Không tìm thấy thông tin này trên hệ thống, dữ liệu có thể đã thay đổi.");
@@ -907,7 +912,7 @@ async function executeOp(op) {
     rebuildOptimistic();
     renderPreserving();
     updateSaveIndicator();
-    toast(opSuccessMsg(op), "success");
+    if (!op.immediateSuccess) toast(opSuccessMsg(op), "success");
   } catch (e) {
     /* Hoàn tác đúng thao tác lỗi, giữ nguyên các thao tác chờ khác. */
     const i = pendingOps.indexOf(op);
@@ -924,9 +929,14 @@ function enqueueOp(op) {
   rebuildOptimistic();
   renderPreserving();
   updateSaveIndicator();
-  /* Phản hồi tức thì: dòng đã biến mất/thay đổi trên giao diện và
-     thông báo đang xử lý hiện ngay, không chờ lưu nền mấy giây. */
-  toast(opPendingMsg(op), "pending");
+  /* Phản hồi tức thì: dòng đã biến mất/thay đổi trên giao diện.
+     Xoá hiện "Đã xoá" luôn; thao tác khác hiện "Đang …" chờ lưu nền. */
+  if (isDeleteOp(op)) {
+    op.immediateSuccess = true;
+    toast(opSuccessMsg(op), "success");
+  } else {
+    toast(opPendingMsg(op), "pending");
+  }
   opChain = opChain.then(() => executeOp(op));
   return opChain;
 }
