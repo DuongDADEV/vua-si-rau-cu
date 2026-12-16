@@ -2794,3 +2794,59 @@ tr.delivery-dragging.delivery-settling{
   .kpi{padding:12px}
   .kpi .value{font-size:18px}
 }
+
+/* ===== Kích cỡ tiêu chuẩn theo ảnh Công nợ khách 16/12/2026 =====
+   Màn 1366: thanh bên ~190px, nội dung lấp đầy bề ngang còn lại
+   (bỏ trần 1240px và khoảng trống hai bên), chữ bảng vừa, tiêu đề
+   cột một dòng, số tiền căn phải một dòng, nút thao tác cùng hàng.
+   Nội dung ngắn một dòng; nội dung dài vẫn xuống dòng trong ô.
+   Áp toàn hệ thống, không đổi khổ in phiếu giao hàng. */
+@media screen and (min-width:761px){
+  .sidebar{width:190px;flex-basis:190px;padding:14px 10px;gap:12px}
+  .brand{gap:8px}
+  .brand .logo{flex-basis:38px}
+  .brand .logo svg{width:38px;height:38px}
+  .brand strong{font-size:14.5px;line-height:1.2}
+  .nav-item{gap:8px;padding:8px;font-size:13px;white-space:nowrap}
+  .nav-item .nav-icon{width:18px;height:18px;flex-basis:18px}
+  .nav-item .nav-icon svg{width:18px;height:18px}
+  .logout-btn{padding:9px 11px;font-size:13.5px}
+  .topbar,.content{width:100%;max-width:none;margin-inline:0;padding-inline:16px}
+  .content>*{max-width:none}
+  .grid.two,.chart-next-grid,.guide-section-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr);width:100%}
+  .kpis{grid-template-columns:repeat(4,minmax(0,1fr));width:100%}
+  .card,.chart-card,.table-wrap,.toolbar{min-width:0;max-width:100%}
+  .table-wrap{width:100%}
+  .table-wrap table{width:100%}
+  .table-wrap th{white-space:nowrap}
+  .table-wrap th.num,.table-wrap td.num{white-space:nowrap;text-align:right}
+  .table-wrap td.num .cell-value{white-space:nowrap}
+  .table-wrap .actions{flex-wrap:nowrap}
+  .table-wrap .actions .btn{white-space:nowrap}
+  .chart-next-grid .svg-chart{width:100%;max-width:100%}
+  /* Công nợ: cột chia vừa khung ~1144px của màn 1366, khách sỉ
+     nhận phần còn lại; Hạn nợ đủ chỗ cho "Chưa đặt" một dòng,
+     tiêu đề Đến hạn / nợ cũ nhất một dòng, hai nút thẳng hàng. */
+  #debtTable .table-wrap table{min-width:0!important}
+  #debtTable .table-wrap table thead th:nth-child(2),
+  #debtTable .table-wrap table tbody td:nth-child(2){width:92px!important;white-space:nowrap}
+  #debtTable .table-wrap table thead th:nth-child(3),
+  #debtTable .table-wrap table tbody td:nth-child(3){width:132px!important}
+  #debtTable .table-wrap table thead th:nth-child(4),
+  #debtTable .table-wrap table tbody td:nth-child(4){width:128px!important}
+  #debtTable .table-wrap table thead th:nth-child(5),
+  #debtTable .table-wrap table tbody td:nth-child(5){width:178px!important;padding-inline:12px}
+  #debtTable .table-wrap table thead th:nth-child(6),
+  #debtTable .table-wrap table tbody td:nth-child(6){width:150px!important;padding-inline:12px}
+  .table-wrap.debt-table th.actions-head,
+  .table-wrap.debt-table td.actions-cell{width:216px!important;padding-inline:8px}
+  .table-wrap.debt-table .actions{grid-template-columns:92px 108px;gap:8px}
+  .table-wrap.debt-table .actions .btn.collect{width:92px}
+  .table-wrap.debt-table .actions .btn.edit{width:108px}
+}
+@media screen and (max-width:760px){
+  .topbar,.content{width:100%;max-width:none;margin-inline:0}
+  .content>*{max-width:none}
+  .card,.chart-card,.table-wrap,.toolbar{min-width:0;max-width:100%}
+  .table-wrap.debt-table .actions{flex-wrap:nowrap}
+}
