@@ -2703,3 +2703,94 @@ tr.delivery-dragging.delivery-settling{
   body.printing-delivery .dp-sheet.dp-cols-1 .dp-grid{max-width:none}
 }
 
+
+/* ===== Tỉ lệ gọn theo ảnh mẫu 16/12/2026 =====
+   Thanh bên hẹp hơn, thẻ KPI thấp gọn, nhãn KPI một dòng trên máy tính,
+   biểu đồ hiện nhiều hơn trong màn 1366x768. Áp cùng tỉ lệ cho các trang
+   khác; điện thoại giữ nút đủ lớn và không tràn ngang. Không đổi khổ in. */
+@media screen{
+  body{font-size:14.5px;line-height:1.42}
+  .sidebar{width:228px;flex-basis:228px;padding:14px 12px;gap:12px}
+  .brand{gap:9px}
+  .brand .logo{flex-basis:42px}
+  .brand .logo svg{width:42px;height:42px}
+  .brand strong{font-size:15.5px;line-height:1.2}
+  #nav{gap:3px}
+  .nav-item{gap:10px;padding:8px 11px;border-radius:12px;font-size:14px}
+  .nav-item .nav-icon{width:20px;height:20px;flex-basis:20px}
+  .nav-item .nav-icon svg{width:19px;height:19px}
+  .logout-btn{padding:9px 12px;font-size:14px;border-radius:11px}
+  .topbar,.content{padding-inline:18px}
+  .topbar{padding-top:12px;padding-bottom:4px;gap:10px}
+  .top-title h1{font-size:22px;line-height:1.2}
+  .top-title p{margin-top:1px;font-size:12.5px;line-height:1.35}
+  .section-info-btn{width:34px;height:34px}
+  .content{padding-top:10px;padding-bottom:20px}
+  .grid{gap:12px}
+  .card{padding:16px;border-radius:18px}
+  .card h3{margin-bottom:9px;font-size:15px}
+  .kpi{padding:13px 15px}
+  .kpi .label{gap:6px;font-size:12.5px;line-height:1.3;white-space:nowrap}
+  .kpi .kpi-icon{width:24px;height:24px;flex-basis:24px;border-radius:7px}
+  .kpi .kpi-icon svg{width:15px;height:15px}
+  .kpi .value{margin:3px 0 1px;font-size:22px;line-height:1.25}
+  .kpi .hint{font-size:12px;line-height:1.35}
+  .alert-list{gap:7px}
+  .alert-row{gap:8px;padding:9px 13px;border-radius:14px;font-size:13.5px;line-height:1.4}
+  .chart-card{padding-top:16px}
+  .chart-card h3,.monthly-full h3{font-size:15.5px;margin-bottom:2px}
+  .chart-sub{font-size:12.5px;margin-bottom:6px}
+  .chart-legend{font-size:12.5px;margin-top:7px}
+  .chart-next-grid{gap:12px;margin-top:12px}
+  .section-head{gap:8px;margin-bottom:10px}
+  .section-head h2{font-size:18px}
+  .toolbar{gap:7px;margin-bottom:10px}
+  .toolbar input[type=search],.toolbar .date-input,.toolbar select,
+  .field input,.field select,.field textarea,.pick-btn{padding:9px 12px;border-radius:11px}
+  .btn{padding:9px 15px;border-radius:11px}
+  .btn.small{padding:7px 11px;font-size:12.5px}
+  .segmented{padding:5px;border-radius:12px}
+  .segmented-btn{padding:9px 11px;border-radius:10px}
+  th,td{padding:9px 11px}
+  td{font-size:13.5px}
+  th{font-size:11.5px}
+  .cell-note{font-size:11.5px}
+  .delivery-ship-list{gap:12px}
+  .delivery-customer-head{gap:12px;padding:12px 14px}
+  .delivery-customer-name b{font-size:18px}
+  .delivery-customer-name span{font-size:13.5px}
+  .delivery-customer-summary b{font-size:16.5px}
+  .delivery-items{padding-inline:14px}
+  .delivery-item{gap:12px;padding:9px 0;font-size:15px}
+  .delivery-item-product b{font-size:15.5px}
+  .modal{padding:20px}
+  .modal-head{margin-bottom:10px}
+  .modal-head h2{font-size:18px}
+  .form-grid{gap:10px}
+  .guide-nav{gap:9px;margin-bottom:12px}
+  .guide-nav-card{padding:12px 14px;font-size:14px}
+  .guide-section-card{padding:17px}
+  .faq-item{padding:14px 16px}
+}
+@media screen and (max-width:760px){
+  body{font-size:14.5px}
+  .sidebar{width:min(280px,88vw);flex-basis:min(280px,88vw);padding:14px 12px}
+  .topbar,.content{padding-inline:12px}
+  .topbar{padding-top:9px;padding-bottom:9px}
+  .content{padding-top:10px;padding-bottom:20px}
+  .card{padding:15px}
+  .kpi{padding:13px}
+  .kpi .label{white-space:normal;font-size:12.5px}
+  .kpi .value{font-size:20px}
+  .alert-row{padding:10px 12px;font-size:13.5px}
+  .chart-card{padding:15px 13px}
+  .btn{min-height:44px}
+  .field input,.field select,.field textarea,.pick-btn{font-size:16px}
+  .delivery-customer-head{padding:12px}
+  .delivery-items{padding-inline:12px}
+}
+@media screen and (max-width:420px){
+  .card{padding:14px}
+  .kpi{padding:12px}
+  .kpi .value{font-size:18px}
+}
