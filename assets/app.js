@@ -4111,8 +4111,8 @@ function bindDeliveryOrder(root) {
      thứ tự lên máy chủ. Tay cầm giữ pointer capture và touch-action
      none nên điện thoại kéo không cuộn trang ngoài ý muốn; kéo gần
      mép trên/dưới thì trang tự cuộn chậm để tới khách ở xa. */
-  const deliveryGroupRows = (name) => [...root.querySelectorAll("tr[data-delivery-group]")]
-    .filter((tr) => tr.dataset.deliveryGroup === name);
+  const deliveryGroupRows = (name) => [...root.querySelectorAll("[data-delivery-group]")]
+    .filter((el) => el.dataset.deliveryGroup === name);
   root.querySelectorAll("[data-delivery-drag]").forEach((handle) => {
     const hoverName = handle.dataset.deliveryCustomer;
     handle.addEventListener("pointerenter", () => deliveryGroupRows(hoverName)
@@ -4124,9 +4124,8 @@ function bindDeliveryOrder(root) {
       const name = handle.dataset.deliveryCustomer;
       const names = deliveryOrderNamesFromDOM(root);
       if (names.length < 2) return;
-      const table = handle.closest("table");
-      const tbody = table && table.querySelector("tbody");
-      if (!tbody) return;
+      const list = handle.closest(".delivery-ship-list");
+      if (!list) return;
       ev.preventDefault();
       const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       const settleMs = reducedMotion ? 0 : 230;
@@ -4194,7 +4193,7 @@ function bindDeliveryOrder(root) {
       };
       const activate = () => {
         active = true;
-        tbody.classList.add("delivery-drag-list");
+        list.classList.add("delivery-drag-list");
         document.body.classList.add("delivery-drag-active");
         handle.classList.add("is-dragging");
         handle.setAttribute("aria-grabbed", "true");
@@ -4208,7 +4207,7 @@ function bindDeliveryOrder(root) {
       };
       const cleanup = () => {
         if (raf) cancelAnimationFrame(raf);
-        tbody.classList.remove("delivery-drag-list");
+        list.classList.remove("delivery-drag-list");
         document.body.classList.remove("delivery-drag-active");
         handle.classList.remove("is-dragging");
         handle.removeAttribute("aria-grabbed");
@@ -4474,33 +4473,52 @@ function viewDelivery() {
     const st = DELIVERY_STATUS[status];
     const phone = customerPhone(g.name);
     const checked = selected.has(g.name);
-    return g.rows.map((s, si) => `<tr data-delivery-group="${esc(g.name)}" class="${si === 0 ? "delivery-group-first" : "delivery-group-next"}${checked ? "" : " delivery-unselected"}">${cells([
-    { label: "Thứ tự giao", pri: 0, html: si === 0 ? `<span class="delivery-order" data-delivery-customer="${esc(g.name)}">
-        <label class="delivery-select" title="Tích để gom khách này vào chuyến"><input type="checkbox" data-delivery-select="${esc(g.name)}" ${checked ? "checked" : ""} aria-label="Gom ${esc(g.name)} vào chuyến giao"></label>
-        <button type="button" class="delivery-drag" data-delivery-drag data-delivery-customer="${esc(g.name)}" aria-label="Kéo để đổi thứ tự giao của ${esc(g.name)}" title="Kéo để đổi thứ tự giao">⠿</button>
-        <span class="delivery-seq">${gi + 1}</span>
-        <span class="delivery-move-btns">
-          <button type="button" data-delivery-move="-1" data-delivery-customer="${esc(g.name)}" ${gi === 0 ? "disabled" : ""} aria-label="Đưa ${esc(g.name)} lên giao trước">↑</button>
-          <button type="button" data-delivery-move="1" data-delivery-customer="${esc(g.name)}" ${gi === groups.length - 1 ? "disabled" : ""} aria-label="Đưa ${esc(g.name)} xuống giao sau">↓</button>
+    const total = sum(g.rows, saleTotal);
+    const debt = sum(g.rows, saleDebt);
+    const kgReal = sum(g.rows, kgRealOf);
+    const kgOrder = sum(g.rows, kgOrderOf);
+    const items = g.rows.map((s) => `<div class="delivery-item">
+        <div class="delivery-item-product">${productCell(s)}</div>
+        <div class="delivery-item-kg">${isLump(s) ? "—" : `${kg(s.kgReal)}<span>đặt ${kg(s.kgOrder)}</span>`}</div>
+        <div class="delivery-item-money"><span>Tổng</span><b>${money(saleTotal(s))}</b></div>
+        <div class="delivery-item-debt"><span>Còn nợ</span>${saleDebt(s) > 0 ? `<b class="debt">${money(saleDebt(s))}</b>` : `<b class="delivery-paid">Đã trả đủ</b>`}</div>
+        <div class="delivery-item-menu">${rowMenuBtn("sales", s.id)}</div>
+      </div>`).join("");
+    return `<article data-delivery-group="${esc(g.name)}" class="delivery-customer-card${checked ? "" : " delivery-unselected"}">
+      <header class="delivery-customer-head">
+        <span class="delivery-order" data-delivery-customer="${esc(g.name)}">
+          <label class="delivery-select" title="Tích để gom khách này vào chuyến"><input type="checkbox" data-delivery-select="${esc(g.name)}" ${checked ? "checked" : ""} aria-label="Gom ${esc(g.name)} vào chuyến giao"></label>
+          <button type="button" class="delivery-drag" data-delivery-drag data-delivery-customer="${esc(g.name)}" aria-label="Kéo để đổi thứ tự giao của ${esc(g.name)}" title="Kéo để đổi thứ tự giao">⠿</button>
+          <span class="delivery-seq" aria-label="Thứ tự giao ${gi + 1}">${gi + 1}</span>
+          <span class="delivery-move-btns">
+            <button type="button" data-delivery-move="-1" data-delivery-customer="${esc(g.name)}" ${gi === 0 ? "disabled" : ""} aria-label="Đưa ${esc(g.name)} lên giao trước">↑</button>
+            <button type="button" data-delivery-move="1" data-delivery-customer="${esc(g.name)}" ${gi === groups.length - 1 ? "disabled" : ""} aria-label="Đưa ${esc(g.name)} xuống giao sau">↓</button>
+          </span>
         </span>
-      </span>` : `<span class="delivery-order" data-delivery-customer="${esc(g.name)}"></span>` },
-    { label: "Khách sỉ", html: `<b>${esc(s.customer)}</b>${si === 0 && g.rows.length > 1 ? `<div class="cell-note">${g.rows.length} món cùng khách</div>` : ""}`, wrap: true, pri: 1 },
-    { label: "Loại rau củ", html: productCell(s), pri: 2, wrap: true },
-    { label: "Kg cân / đặt", num: true, pri: 5, html: isLump(s) ? "—" : `${kg(s.kgReal)}<div class="cell-note">đặt ${kg(s.kgOrder)}</div>` },
-    { label: "Tổng phải thu", num: true, pri: 4, html: money(saleTotal(s)) },
-    { label: "Còn nợ", num: true, pri: 3, html: saleDebt(s) > 0 ? `<span class="debt">${money(saleDebt(s))}</span>` : `<span class="pill green">Đã trả đủ</span>` },
-    { label: "Trạng thái giao", pri: 6, wrap: true, html: si === 0 ? `<span class="pill ${st.cls}">${st.label}</span>
-      <span class="delivery-actions">
-        ${st.next ? `<button type="button" class="btn small delivery-next-btn" data-delivery-status-next="${st.next}" data-delivery-customer="${esc(g.name)}">${st.nextLabel}</button>` : ""}
-        ${phone ? `<a class="btn small ghost" href="tel:${esc(phone)}">Gọi</a><a class="btn small ghost" href="https://zalo.me/${esc(phone.replace(/^\+84/, "0"))}" target="_blank" rel="noopener">Zalo</a>` : ""}
-        <button type="button" class="btn small ghost" data-delivery-print-one="${esc(g.name)}">In phiếu</button>
-      </span>` : "" }
-  ])}${rowActions("sales", s.id)}</tr>`).join("");
+        <div class="delivery-customer-name">
+          <b>${esc(g.name)}</b>
+          <span>${g.rows.length} món · ${kg(kgReal)} cân thực${kgOrder ? ` · đặt ${kg(kgOrder)}` : ""}</span>
+        </div>
+        <div class="delivery-customer-summary">
+          <span><small>Tổng phải thu</small><b>${money(total)}</b></span>
+          <span><small>Còn nợ</small>${debt > 0 ? `<b class="debt">${money(debt)}</b>` : `<b class="delivery-paid">Đã trả đủ</b>`}</span>
+        </div>
+        <div class="delivery-customer-status">
+          <span class="pill ${st.cls}">${st.label}</span>
+          <span class="delivery-actions">
+            ${st.next ? `<button type="button" class="btn small delivery-next-btn" data-delivery-status-next="${st.next}" data-delivery-customer="${esc(g.name)}">${st.nextLabel}</button>` : ""}
+            ${phone ? `<a class="btn small ghost" href="tel:${esc(phone)}">Gọi</a><a class="btn small ghost" href="https://zalo.me/${esc(phone.replace(/^\+84/, "0"))}" target="_blank" rel="noopener">Zalo</a>` : ""}
+            <button type="button" class="btn small ghost" data-delivery-print-one="${esc(g.name)}">In phiếu</button>
+          </span>
+        </div>
+      </header>
+      <div class="delivery-items" aria-label="Các món của ${esc(g.name)}">${items}</div>
+    </article>`;
   }).join("");
 
-  const shipHTML = `<div class="card"><h3>Danh sách đi giao ngày ${dmy(deliveryDate)}</h3>
-      <p class="delivery-order-hint">Tích chọn khách để gom chuyến, kéo tay cầm ⠿ hoặc bấm ↑ ↓ để sắp thứ tự, giao sớm xếp trước. Thứ tự và trạng thái tự lưu, đồng bộ sang các máy khác. Bấm nút xanh để chuyển Chờ cân → Đã chốt cân → Đang giao → Đã giao.</p>
-      ${tableHTML([{ label: "Thứ tự giao" }, { label: "Khách sỉ" }, { label: "Loại rau củ" }, { label: "Kg cân / đặt", num: true }, { label: "Tổng phải thu", num: true }, { label: "Còn nợ", num: true }, { label: "Trạng thái giao" }], orders, "", { className: "product-table delivery-table" })}
+  const shipHTML = `<div class="card delivery-ship-card"><h3>Danh sách đi giao ngày ${dmy(deliveryDate)}</h3>
+      <p class="delivery-order-hint">Mỗi khách là một khối. Tích chọn để gom chuyến, kéo tay cầm ⠿ hoặc bấm ↑ ↓ để sắp thứ tự, giao sớm xếp trước. Thứ tự và trạng thái tự lưu, đồng bộ sang các máy khác. Bấm nút xanh để chuyển Chờ cân → Đã chốt cân → Đang giao → Đã giao.</p>
+      <div class="delivery-ship-list">${orders}</div>
     </div>`;
 
   const tabBtn = (key, label, badge = "") =>
