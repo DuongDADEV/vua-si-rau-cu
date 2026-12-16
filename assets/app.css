@@ -2337,3 +2337,37 @@ tr.delivery-drop-after td{box-shadow:inset 0 -3px 0 #f07d1a}
     -webkit-print-color-adjust:exact;print-color-adjust:exact;
   }
 }
+
+/* Giao hàng ba bước: Soạn hàng / Hàng thiếu / Đi giao */
+.pill.blue{background:#e0f0fc;color:#1d6fb8}.pill.purple{background:#ece4fb;color:#6d28d9}
+.delivery-select-bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:0 0 12px;font-weight:700;color:#2f4a38}
+.delivery-select-bar .btn{min-height:44px}
+.delivery-select-note{font-weight:600;color:#5c7263;font-size:14px}
+.delivery-tabs{display:flex;gap:10px;margin:0 0 14px}
+.delivery-tab{flex:1;appearance:none;border:2px solid #b9dca6;background:#fff;color:#2f6b3c;border-radius:14px;min-height:54px;padding:10px 8px;font:inherit;font-size:16.5px;font-weight:800;cursor:pointer}
+.delivery-tab.active{background:linear-gradient(135deg,#176b35,#35b558);border-color:#176b35;color:#fff;box-shadow:0 5px 14px rgba(23,107,53,.28)}
+.delivery-tab-badge{display:inline-flex;align-items:center;justify-content:center;min-width:24px;height:24px;padding:0 6px;border-radius:999px;background:#e64533;color:#fff;font-size:13px;margin-left:4px}
+.delivery-chip{display:inline-block;background:#eef7e2;border:1px solid #cfe3c2;border-radius:999px;padding:3px 10px;margin:2px 2px 2px 0;font-size:13.5px;font-weight:650;color:#2f4a38;white-space:nowrap}
+tr.delivery-short-row td{background:#fff7e0!important}
+.delivery-ok{background:#dff3d8;color:#1e7a34;border-radius:12px;padding:16px;font-weight:800;font-size:16px;margin:0}
+.btn.delivery-copy-btn{margin-top:14px;min-height:50px;background:linear-gradient(135deg,#b45309,#f07d1a);color:#fff;font-weight:800}
+.delivery-select{display:inline-flex;align-items:center}
+.delivery-select input{width:26px;height:26px;accent-color:#2f9e44;cursor:pointer}
+tr.delivery-unselected td{opacity:.45}
+.delivery-actions{display:flex;flex-wrap:wrap;gap:7px;margin-top:8px}
+.delivery-actions .btn{min-height:42px;display:inline-flex;align-items:center;text-decoration:none}
+.btn.delivery-next-btn{background:linear-gradient(135deg,#176b35,#35b558);color:#fff;font-weight:800}
+@media(min-width:761px){
+  .table-wrap.delivery-table th:nth-child(1),.table-wrap.delivery-table td:nth-child(1){width:158px!important}
+  .table-wrap.delivery-table th:nth-child(2),.table-wrap.delivery-table td:nth-child(2){width:138px!important}
+  .table-wrap.delivery-table th:nth-child(3),.table-wrap.delivery-table td:nth-child(3){width:150px!important}
+  .table-wrap.delivery-table th:nth-child(4),.table-wrap.delivery-table td:nth-child(4){width:104px!important}
+  .table-wrap.delivery-table th:nth-child(5),.table-wrap.delivery-table td:nth-child(5){width:112px!important}
+  .table-wrap.delivery-table th:nth-child(6),.table-wrap.delivery-table td:nth-child(6){width:104px!important}
+  .table-wrap.delivery-table th:nth-child(7),.table-wrap.delivery-table td:nth-child(7){width:190px!important;padding-inline:10px}
+}
+@media(max-width:760px){
+  .delivery-tab{font-size:15px;min-height:52px;padding:8px 4px}
+  .delivery-actions .btn{flex:1 1 auto;justify-content:center;min-height:46px}
+  .delivery-select-note{flex:1 1 100%}
+}

@@ -750,7 +750,7 @@ function normalizeDateValue(v) {
   return "";
 }
 function normalize(d) {
-  const base = { catalog: [], quotes: [], quoteBooks: [], quoteItems: [], purchases: [], sales: [], customers: [], spoilage: [], dayCosts: [], deliveryOrder: {} };
+  const base = { catalog: [], quotes: [], quoteBooks: [], quoteItems: [], purchases: [], sales: [], customers: [], spoilage: [], dayCosts: [], deliveryOrder: {}, deliveryStatus: {} };
   for (const k of Object.keys(base)) {
     if (!Array.isArray(d && d[k])) continue;
     base[k] = d[k].map((row) => {
@@ -786,6 +786,16 @@ function normalize(d) {
     for (const [date, names] of Object.entries(rawOrder)) {
       if (/^\d{4}-\d{2}-\d{2}$/.test(date) && Array.isArray(names)) {
         base.deliveryOrder[date] = names.map((x) => String(x ?? "")).filter(Boolean);
+      }
+    }
+  }
+  const rawStatus = d && d.deliveryStatus;
+  if (rawStatus && typeof rawStatus === "object" && !Array.isArray(rawStatus)) {
+    for (const [date, byCustomer] of Object.entries(rawStatus)) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !byCustomer || typeof byCustomer !== "object") continue;
+      base.deliveryStatus[date] = {};
+      for (const [name, status] of Object.entries(byCustomer)) {
+        if (["cho_can","chot_can","can_giao","da_giao"].includes(status)) base.deliveryStatus[date][name] = status;
       }
     }
   }
@@ -1194,6 +1204,7 @@ const SCHEMAS = {
     title: "khách sỉ",
     fields: [
       { key: "name", label: "Tên khách sỉ", type: "text", required: true },
+      { key: "phone", label: "Số điện thoại / Zalo", type: "text", placeholder: "Ví dụ: 09xxxxxxxx", hint: "Để bấm Gọi / Zalo ở mục Giao hàng" },
       { key: "creditDays", label: "Số ngày được nợ", type: "number", min: 0, step: "1", allowEmpty: true, placeholder: "Ví dụ: 30", hint: "0 = trả ngay, để trống = chưa đặt" },
       { key: "note", label: "Ghi chú", type: "text", full: true }
     ]
@@ -4014,6 +4025,80 @@ function moveDeliveryCustomer(root, name, delta) {
   [names[i], names[j]] = [names[j], names[i]];
   applyDeliveryOrder(names);
 }
+
+/* Ba bước buổi sáng: Soạn hàng -> Hàng thiếu -> Đi giao.
+   Tích chọn khách để gom: mặc định chọn tất cả, bỏ tích khách chưa giao
+   chuyến này; phiếu in, hàng soạn và hàng thiếu chỉ tính khách đã chọn. */
+let deliveryTab = "pack";
+const deliverySelection = {}; /* { ngày: Set tên khách đã chọn } — vắng mặt = chọn tất cả */
+function deliverySelectedNames(date, groups) {
+  const all = groups.map((g) => g.name);
+  const sel = deliverySelection[date];
+  if (!sel) return new Set(all);
+  return new Set(all.filter((n) => sel.has(n)));
+}
+const DELIVERY_STATUS = {
+  cho_can: { label: "Chờ cân", next: "chot_can", nextLabel: "Chốt cân", cls: "orange" },
+  chot_can: { label: "Đã chốt cân", next: "can_giao", nextLabel: "Bắt đầu giao", cls: "blue" },
+  can_giao: { label: "Đang giao", next: "da_giao", nextLabel: "Đã giao xong", cls: "purple" },
+  da_giao: { label: "Đã giao", next: "", nextLabel: "", cls: "green" }
+};
+function deliveryStatusOf(group, date) {
+  const saved = DB.deliveryStatus && DB.deliveryStatus[date] && DB.deliveryStatus[date][group.name];
+  if (saved && DELIVERY_STATUS[saved]) return saved;
+  /* Chưa bấm trạng thái: món thường chưa có kg cân thực là chờ cân,
+     đã cân đủ (hoặc hoá đơn tổng) coi như đã chốt cân. */
+  const waiting = group.rows.some((r) => !isLump(r) && num(r.kgReal) <= 0);
+  return waiting ? "cho_can" : "chot_can";
+}
+function setDeliveryStatus(name, status) {
+  const date = deliveryDate;
+  DB.deliveryStatus = DB.deliveryStatus || {};
+  DB.deliveryStatus[date] = DB.deliveryStatus[date] || {};
+  const before = DB.deliveryStatus[date][name];
+  DB.deliveryStatus[date][name] = status;
+  if (serverDB) { serverDB.deliveryStatus = serverDB.deliveryStatus || {}; serverDB.deliveryStatus[date] = { ...(serverDB.deliveryStatus[date] || {}), [name]: status }; }
+  writeCache();
+  renderPreserving();
+  toast(`Đã lưu: ${name} — ${DELIVERY_STATUS[status].label}.`, "success");
+  apiFetch("/api/delivery-status", { method: "PUT", body: { date, customer: name, status } })
+    .catch(() => {
+      if (before) DB.deliveryStatus[date][name] = before; else delete DB.deliveryStatus[date][name];
+      if (serverDB && serverDB.deliveryStatus && serverDB.deliveryStatus[date]) {
+        if (before) serverDB.deliveryStatus[date][name] = before; else delete serverDB.deliveryStatus[date][name];
+      }
+      writeCache(); renderPreserving();
+      toast("Chưa lưu được trạng thái giao, bạn kiểm tra mạng rồi bấm lại nhé.", "error");
+    });
+}
+function customerPhone(name) {
+  const master = (DB.customers || []).find((c) => c.name === name);
+  return String((master && master.phone) || "").replace(/[^\d+]/g, "");
+}
+/* Hàng cần soạn theo loại cho các khách đã chọn, kèm chia theo khách
+   và đối chiếu tồn: còn trong vựa = nhập - hỏng - đã bán ngoài chuyến này.
+   Cần soạn tính kg cân thực, món chưa cân tính kg đặt để chuẩn bị trước. */
+function deliveryPackRows(groups) {
+  const selectedIds = new Set(groups.flatMap((g) => g.rows.map((r) => r.id)));
+  const byProduct = new Map();
+  for (const g of groups) for (const r of g.rows) {
+    if (isLump(r)) continue;
+    if (!byProduct.has(r.product)) byProduct.set(r.product, { product: r.product, orders: 0, kgOrder: 0, kgReal: 0, need: 0, byCustomer: [] });
+    const v = byProduct.get(r.product);
+    v.orders++; v.kgOrder += num(r.kgOrder); v.kgReal += num(r.kgReal);
+    const need = num(r.kgReal) > 0 ? num(r.kgReal) : num(r.kgOrder);
+    v.need += need;
+    v.byCustomer.push({ name: g.name, need, weighed: num(r.kgReal) > 0 });
+  }
+  return [...byProduct.values()].map((v) => {
+    const bought = sum(DB.purchases.filter((x) => x.product === v.product && !isLump(x)), (x) => num(x.kgReal));
+    const damaged = sum(DB.spoilage.filter((x) => x.product === v.product), (x) => num(x.damaged));
+    const soldOther = sum(DB.sales.filter((x) => x.product === v.product && !isLump(x) && !selectedIds.has(x.id)), (x) => num(x.kgReal));
+    const available = Math.round((bought - damaged - soldOther) * 10) / 10;
+    const need = Math.round(v.need * 10) / 10;
+    return { ...v, need, available, shortage: Math.max(0, Math.round((need - available) * 10) / 10) };
+  }).sort((a, b) => b.shortage - a.shortage || a.product.localeCompare(b.product, "vi"));
+}
 /* Kéo thả bằng Pointer Events: dùng chung chuột máy tính và cảm ứng
    điện thoại. Chỉ kéo bằng tay cầm ⠿ để không cản cuộn trang; nút
    lên/xuống là đường dự phòng cho người không quen kéo. */
@@ -4080,7 +4165,36 @@ function bindDeliveryOrder(root) {
     });
   });
   const printBtn = root.querySelector("#deliveryPrintBtn");
-  if (printBtn) printBtn.addEventListener("click", openDeliveryPrint);
+  if (printBtn) printBtn.addEventListener("click", () => openDeliveryPrint());
+  const tomorrowBtn = root.querySelector("#deliveryTomorrow");
+  if (tomorrowBtn) tomorrowBtn.addEventListener("click", () => { deliveryDate = addDaysISO(todayISO(), 1); render(); });
+  root.querySelectorAll("[data-delivery-tab]").forEach((b) => b.addEventListener("click", () => { deliveryTab = b.dataset.deliveryTab; renderPreserving(); }));
+  const allNames = () => deliveryGroups(DB.sales.filter((x) => x.date === deliveryDate), deliveryDate).map((g) => g.name);
+  const selectAll = root.querySelector("#deliverySelectAll");
+  if (selectAll) selectAll.addEventListener("click", () => { delete deliverySelection[deliveryDate]; renderPreserving(); });
+  const selectNone = root.querySelector("#deliverySelectNone");
+  if (selectNone) selectNone.addEventListener("click", () => { deliverySelection[deliveryDate] = new Set(); renderPreserving(); });
+  root.querySelectorAll("[data-delivery-select]").forEach((box) => box.addEventListener("change", () => {
+    const names = allNames();
+    const sel = deliverySelectedNames(deliveryDate, names.map((name) => ({ name })));
+    if (box.checked) sel.add(box.dataset.deliverySelect); else sel.delete(box.dataset.deliverySelect);
+    if (sel.size === names.length) delete deliverySelection[deliveryDate];
+    else deliverySelection[deliveryDate] = sel;
+    renderPreserving();
+  }));
+  root.querySelectorAll("[data-delivery-status-next]").forEach((b) => b.addEventListener("click", () =>
+    setDeliveryStatus(b.dataset.deliveryCustomer, b.dataset.deliveryStatusNext)));
+  root.querySelectorAll("[data-delivery-print-one]").forEach((b) => b.addEventListener("click", () =>
+    openDeliveryPrint(b.dataset.deliveryPrintOne)));
+  const copyBtn = root.querySelector("#deliveryCopyShortage");
+  if (copyBtn) copyBtn.addEventListener("click", async () => {
+    const groups = deliveryGroups(DB.sales.filter((x) => x.date === deliveryDate), deliveryDate);
+    const selected = deliverySelectedNames(deliveryDate, groups);
+    const short = deliveryPackRows(groups.filter((g) => selected.has(g.name))).filter((r) => r.shortage > 0);
+    const text = `Hàng cần mua thêm ngày ${dmy(deliveryDate)}:\n` + short.map((r) => `- ${r.product}: thiếu ${kg(r.shortage)} (cần ${kg(r.need)}, còn ${kg(Math.max(0, r.available))})`).join("\n");
+    try { await navigator.clipboard.writeText(text); toast("Đã sao chép danh sách hàng thiếu, dán vào Zalo là gửi được.", "success"); }
+    catch (e) { toast("Chưa sao chép được, bạn chụp màn hình danh sách này nhé.", "error"); }
+  });
 }
 
 /* Phiếu giao hàng in A4: một tờ nhiều khách theo thứ tự giao đã xếp,
@@ -4129,11 +4243,16 @@ function deliveryPrintSheetHTML(groups, date, cols, showMoney) {
     <div class="dp-grid" style="grid-template-columns:repeat(${cols},minmax(0,1fr))">${blocks}</div>
     <p class="dp-sign">Người soạn ký: ____________________&emsp;Người giao ký: ____________________</p>`;
 }
+let deliveryPrintOnly = "";
 function renderDeliveryPrintPreview() {
   const wrap = $("#deliveryPrintWrap");
   if (!wrap) return;
   const rows = DB.sales.filter((s) => s.date === deliveryDate);
-  const groups = deliveryGroups(rows, deliveryDate);
+  const allGroups = deliveryGroups(rows, deliveryDate);
+  const selected = deliverySelectedNames(deliveryDate, allGroups);
+  const groups = deliveryPrintOnly
+    ? allGroups.filter((g) => g.name === deliveryPrintOnly)
+    : allGroups.filter((g) => selected.has(g.name));
   const cols = deliveryPrintCols === "auto" ? deliveryAutoCols(groups.length)
     : Math.max(1, Math.min(4, Number(deliveryPrintCols) || 1));
   const sheet = wrap.querySelector(".dp-sheet");
@@ -4153,13 +4272,14 @@ function closeDeliveryPrint() {
   if (wrap) wrap.remove();
   document.body.classList.remove("printing-delivery");
 }
-function openDeliveryPrint() {
+function openDeliveryPrint(onlyCustomer = "") {
+  deliveryPrintOnly = onlyCustomer || "";
   closeDeliveryPrint();
   const wrap = document.createElement("div");
   wrap.id = "deliveryPrintWrap";
   wrap.className = "modal-wrap delivery-print-wrap";
   wrap.innerHTML = `<div class="modal delivery-print-modal" role="dialog" aria-modal="true" aria-labelledby="deliveryPrintTitle">
-    <div class="modal-head"><h2 id="deliveryPrintTitle">Phiếu giao hàng ngày ${dmy(deliveryDate)}</h2>
+    <div class="modal-head"><h2 id="deliveryPrintTitle">Phiếu giao hàng${deliveryPrintOnly ? " — " + esc(deliveryPrintOnly) : ""} ngày ${dmy(deliveryDate)}</h2>
       <button type="button" class="icon-btn" id="deliveryPrintClose" aria-label="Đóng">✕</button></div>
     <div class="dp-controls">
       <label>Số cột
@@ -4201,54 +4321,100 @@ function openDeliveryPrint() {
 }
 
 function viewDelivery() {
-  if (!deliveryDate) {
-    const dates = uniq(DB.sales.map((s) => s.date));
-    deliveryDate = dates.length ? dates[dates.length - 1] : todayISO();
-  }
+  if (!deliveryDate) deliveryDate = todayISO();
   const rows = DB.sales.filter((s) => s.date === deliveryDate);
   const groups = deliveryGroups(rows, deliveryDate);
-  const byProduct = {};
-  for (const s of rows) {
-    if (isLump(s)) continue; /* hoá đơn tổng không có kg để soạn theo loại, vẫn hiện ở danh sách đơn giao */
-    byProduct[s.product] = byProduct[s.product] || { orders: 0, kgOrder: 0, kgReal: 0 };
-    byProduct[s.product].orders++; byProduct[s.product].kgOrder += num(s.kgOrder); byProduct[s.product].kgReal += num(s.kgReal);
-  }
-  const summary = Object.entries(byProduct).map(([product, v]) => `<tr>${cells([
-    { label: "Loại rau củ", html: `<b>${esc(product)}</b>` },
-    { label: "Số đơn", num: true, html: v.orders },
-    { label: "Kg cân / đặt", num: true, html: `${kg(v.kgReal)}<div class="cell-note">đặt ${kg(v.kgOrder)}</div>` }
-  ])}</tr>`).join("");
-  const orders = groups.map((g, gi) => g.rows.map((s, si) => `<tr class="${si === 0 ? "delivery-group-first" : "delivery-group-next"}">${cells([
-    { label: "Thứ tự giao", pri: 0, html: `<span class="delivery-order" data-delivery-customer="${esc(g.name)}">
+  const selected = deliverySelectedNames(deliveryDate, groups);
+  const selGroups = groups.filter((g) => selected.has(g.name));
+  const selRows = selGroups.flatMap((g) => g.rows);
+  const pack = deliveryPackRows(selGroups);
+  const short = pack.filter((r) => r.shortage > 0);
+  const lumpCount = selRows.filter(isLump).length;
+
+  const packHTML = pack.length ? `<div class="card"><h3>Hàng cần lấy / soạn theo loại</h3>
+    <p class="delivery-order-hint">Cần soạn tính kg cân thực, món chưa cân tính kg đặt. Cột còn trong vựa đã trừ hàng bán ngoài chuyến này.</p>
+    ${tableHTML([{ label: "Loại rau củ" }, { label: "Cần soạn", num: true }, { label: "Chia theo khách" }, { label: "Còn trong vựa", num: true }, { label: "Đủ / thiếu" }],
+      pack.map((r) => `<tr class="${r.shortage > 0 ? "delivery-short-row" : ""}">${cells([
+        { label: "Loại rau củ", html: `<b>${esc(r.product)}</b><div class="cell-note">${r.orders} đơn</div>`, wrap: true, pri: 1 },
+        { label: "Cần soạn", num: true, pri: 2, html: `<b>${kg(r.need)}</b><div class="cell-note">cân ${kg(r.kgReal)} · đặt ${kg(r.kgOrder)}</div>` },
+        { label: "Chia theo khách", wrap: true, pri: 3, html: r.byCustomer.map((c) => `<span class="delivery-chip">${esc(c.name)} · ${kg(c.need)}${c.weighed ? "" : " (chưa cân)"}</span>`).join(" ") },
+        { label: "Còn trong vựa", num: true, pri: 4, html: kg(Math.max(0, r.available)) },
+        { label: "Đủ / thiếu", pri: 5, html: r.shortage > 0 ? `<span class="pill orange">Thiếu ${kg(r.shortage)}</span>` : `<span class="pill green">Đủ hàng</span>` }
+      ])}</tr>`).join(""), "", { noActions: true, className: "delivery-pack-table" })}
+    ${lumpCount ? `<p class="delivery-order-hint" style="margin-top:10px">Có ${lumpCount} hoá đơn tổng trong chuyến này: xem ghi chú ở danh sách đi giao và trên phiếu in, không tính kg soạn.</p>` : ""}
+  </div>` : `<div class="card"><p class="empty">Chưa chọn khách nào, hoặc chuyến này chỉ có hoá đơn tổng. Tích chọn khách ở bước Đi giao để xem hàng cần soạn.</p></div>`;
+
+  const shortHTML = `<div class="card"><h3>Hàng thiếu cần mua / chuẩn bị</h3>
+    ${short.length ? `<p class="delivery-order-hint">Các loại dưới đây không đủ trong vựa cho chuyến đã chọn, chuẩn bị trước để không sót khi soạn.</p>
+    ${tableHTML([{ label: "Loại rau củ" }, { label: "Cần soạn", num: true }, { label: "Còn trong vựa", num: true }, { label: "Thiếu", num: true }],
+      short.map((r) => `<tr class="delivery-short-row">${cells([
+        { label: "Loại rau củ", html: `<b>${esc(r.product)}</b>`, wrap: true, pri: 1 },
+        { label: "Cần soạn", num: true, pri: 2, html: kg(r.need) },
+        { label: "Còn trong vựa", num: true, pri: 3, html: kg(Math.max(0, r.available)) },
+        { label: "Thiếu", num: true, pri: 4, html: `<b class="debt">${kg(r.shortage)}</b>` }
+      ])}</tr>`).join(""), "", { noActions: true })}
+    <button class="btn delivery-copy-btn" id="deliveryCopyShortage" type="button">Sao chép danh sách hàng thiếu</button>`
+    : `<p class="delivery-ok">Đủ hàng cho chuyến đã chọn, không thiếu loại nào.</p>`}
+  </div>`;
+
+  const orders = groups.map((g, gi) => {
+    const status = deliveryStatusOf(g, deliveryDate);
+    const st = DELIVERY_STATUS[status];
+    const phone = customerPhone(g.name);
+    const checked = selected.has(g.name);
+    return g.rows.map((s, si) => `<tr class="${si === 0 ? "delivery-group-first" : "delivery-group-next"}${checked ? "" : " delivery-unselected"}">${cells([
+    { label: "Thứ tự giao", pri: 0, html: si === 0 ? `<span class="delivery-order" data-delivery-customer="${esc(g.name)}">
+        <label class="delivery-select" title="Tích để gom khách này vào chuyến"><input type="checkbox" data-delivery-select="${esc(g.name)}" ${checked ? "checked" : ""} aria-label="Gom ${esc(g.name)} vào chuyến giao"></label>
         <button type="button" class="delivery-drag" data-delivery-drag data-delivery-customer="${esc(g.name)}" aria-label="Kéo để đổi thứ tự giao của ${esc(g.name)}" title="Kéo để đổi thứ tự giao">⠿</button>
         <span class="delivery-seq">${gi + 1}</span>
         <span class="delivery-move-btns">
           <button type="button" data-delivery-move="-1" data-delivery-customer="${esc(g.name)}" ${gi === 0 ? "disabled" : ""} aria-label="Đưa ${esc(g.name)} lên giao trước">↑</button>
           <button type="button" data-delivery-move="1" data-delivery-customer="${esc(g.name)}" ${gi === groups.length - 1 ? "disabled" : ""} aria-label="Đưa ${esc(g.name)} xuống giao sau">↓</button>
         </span>
-      </span>` },
-    { label: "Khách sỉ", html: `<b>${esc(s.customer)}</b>${g.rows.length > 1 ? `<div class="cell-note">${g.rows.length} món cùng khách</div>` : ""}`, wrap: true, pri: 1 },
+      </span>` : `<span class="delivery-order" data-delivery-customer="${esc(g.name)}"></span>` },
+    { label: "Khách sỉ", html: `<b>${esc(s.customer)}</b>${si === 0 && g.rows.length > 1 ? `<div class="cell-note">${g.rows.length} món cùng khách</div>` : ""}`, wrap: true, pri: 1 },
     { label: "Loại rau củ", html: productCell(s), pri: 2, wrap: true },
     { label: "Kg cân / đặt", num: true, pri: 5, html: isLump(s) ? "—" : `${kg(s.kgReal)}<div class="cell-note">đặt ${kg(s.kgOrder)}</div>` },
     { label: "Tổng phải thu", num: true, pri: 4, html: money(saleTotal(s)) },
-    { label: "Còn nợ", num: true, pri: 3, html: saleDebt(s) > 0 ? `<span class="debt">${money(saleDebt(s))}</span>` : `<span class="pill green">Đã trả đủ</span>` }
-  ])}${rowActions("sales", s.id)}</tr>`).join("")).join("");
+    { label: "Còn nợ", num: true, pri: 3, html: saleDebt(s) > 0 ? `<span class="debt">${money(saleDebt(s))}</span>` : `<span class="pill green">Đã trả đủ</span>` },
+    { label: "Trạng thái giao", pri: 6, wrap: true, html: si === 0 ? `<span class="pill ${st.cls}">${st.label}</span>
+      <span class="delivery-actions">
+        ${st.next ? `<button type="button" class="btn small delivery-next-btn" data-delivery-status-next="${st.next}" data-delivery-customer="${esc(g.name)}">${st.nextLabel}</button>` : ""}
+        ${phone ? `<a class="btn small ghost" href="tel:${esc(phone)}">Gọi</a><a class="btn small ghost" href="https://zalo.me/${esc(phone.replace(/^\+84/, "0"))}" target="_blank" rel="noopener">Zalo</a>` : ""}
+        <button type="button" class="btn small ghost" data-delivery-print-one="${esc(g.name)}">In phiếu</button>
+      </span>` : "" }
+  ])}${rowActions("sales", s.id)}</tr>`).join("");
+  }).join("");
+
+  const shipHTML = `<div class="card"><h3>Danh sách đi giao ngày ${dmy(deliveryDate)}</h3>
+      <p class="delivery-order-hint">Tích chọn khách để gom chuyến, kéo tay cầm ⠿ hoặc bấm ↑ ↓ để sắp thứ tự, giao sớm xếp trước. Thứ tự và trạng thái tự lưu, đồng bộ sang các máy khác. Bấm nút xanh để chuyển Chờ cân → Đã chốt cân → Đang giao → Đã giao.</p>
+      ${tableHTML([{ label: "Thứ tự giao" }, { label: "Khách sỉ" }, { label: "Loại rau củ" }, { label: "Kg cân / đặt", num: true }, { label: "Tổng phải thu", num: true }, { label: "Còn nợ", num: true }, { label: "Trạng thái giao" }], orders, "", { className: "product-table delivery-table" })}
+    </div>`;
+
+  const tabBtn = (key, label, badge = "") =>
+    `<button type="button" class="delivery-tab${deliveryTab === key ? " active" : ""}" data-delivery-tab="${key}">${label}${badge}</button>`;
   return `<div class="toolbar">
       <label for="deliveryDate"><b>Ngày giao</b></label>
       ${dateInputHTML("deliveryDate", deliveryDate)}
       <button class="btn today-btn" id="deliveryToday">Hôm nay</button>
-      <span class="pill green">${rows.length} đơn · ${groups.length} khách · ${kg(sum(rows, kgRealOf))} cân thực</span>
-      <button class="btn delivery-print-open" id="deliveryPrintBtn" type="button" ${rows.length ? "" : "disabled"}>In phiếu giao hàng</button>
+      <button class="btn ghost" id="deliveryTomorrow">Ngày mai</button>
+      <span class="pill green">Đã gom ${selGroups.length}/${groups.length} khách · ${selRows.length} đơn · ${kg(sum(selRows, kgRealOf))} cân thực</span>
+      <button class="btn delivery-print-open" id="deliveryPrintBtn" type="button" ${selRows.length ? "" : "disabled"}>In phiếu giao hàng</button>
     </div>
-    <div class="card" style="margin-bottom:14px"><h3>Hàng cần soạn theo loại</h3>
-      ${tableHTML([{ label: "Loại rau củ" }, { label: "Số đơn", num: true }, { label: "Kg cân / đặt", num: true }], summary, "", { noActions: true })}
+    <div class="delivery-select-bar">
+      <span>Chọn khách gom chuyến:</span>
+      <button type="button" class="btn small ghost" id="deliverySelectAll">Tích tất cả</button>
+      <button type="button" class="btn small ghost" id="deliverySelectNone">Bỏ tích hết</button>
+      <span class="delivery-select-note">Phiếu in, hàng soạn và hàng thiếu chỉ tính khách đã tích.</span>
     </div>
-    <div class="card"><h3>Danh sách đơn giao ngày ${dmy(deliveryDate)}</h3>
-      <p class="delivery-order-hint">Kéo tay cầm ⠿ hoặc bấm ↑ ↓ để sắp thứ tự giao từng khách, giao sớm xếp trước. Thứ tự tự lưu và đồng bộ sang các máy khác theo ngày giao.</p>
-      ${tableHTML([{ label: "Thứ tự giao" }, { label: "Khách sỉ" }, { label: "Loại rau củ" }, { label: "Kg cân / đặt", num: true }, { label: "Tổng phải thu", num: true }, { label: "Còn nợ", num: true }], orders, "", { className: "product-table delivery-table" })}
-    </div>`;
+    <div class="delivery-tabs" role="tablist">
+      ${tabBtn("pack", "1 · Soạn hàng")}
+      ${tabBtn("short", "2 · Hàng thiếu", short.length ? ` <span class="delivery-tab-badge">${short.length}</span>` : "")}
+      ${tabBtn("ship", "3 · Đi giao")}
+    </div>
+    ${rows.length ? (deliveryTab === "short" ? shortHTML : deliveryTab === "ship" ? shipHTML : packHTML)
+      : `<div class="card"><p class="empty">Chưa có đơn giao ngày ${dmy(deliveryDate)}. Ghi đơn ở mục Bán sỉ đúng ngày giao, hoặc chọn ngày khác ở trên.</p></div>`}`;
 }
-
 
 /* Thẻ "Việc cần làm tiếp theo" cạnh biểu đồ nửa chiều ngang: chốt việc từ dữ liệu thật */
 function nextActionsCard(title, summaryHTML, itemsHTML, buttonHTML = "") {
@@ -4513,7 +4679,7 @@ function viewGuide() {
       <ol class="guide-steps">
         ${step(1, "Buổi sáng — Nhập hàng.", "Hàng về bao nhiêu kg, giá vốn bao nhiêu, đã trả nhà cung cấp bao nhiêu thì ghi vào.")}
         ${step(2, "Trong ngày — Bán sỉ.", "Mỗi đơn giao cho khách ghi một dòng: kg đặt, kg cân thực, giá bán, phí bao bì và phí vận chuyển vựa chịu (tính vào lãi lỗ, không cộng vào tiền khách trả), đã thu.")}
-        ${step(3, "Trước giờ giao — Giao hàng hôm nay.", "Mở mục này để soạn hàng theo loại, sắp thứ tự giao từng khách rồi in phiếu giao hàng cầm đi soạn, tránh sót đơn.")}
+        ${step(3, "Trước giờ giao — Giao hàng hôm nay.", "Chọn Hôm nay hoặc Ngày mai, tích khách gom chuyến, xem Soạn hàng và Hàng thiếu, sắp thứ tự giao rồi in phiếu cầm đi soạn, tránh sót đơn.")}
         ${step(4, "Khách trả tiền.", "Sửa đơn bán, cập nhật số tiền đã thu để công nợ giảm đúng.")}
         ${step(5, "Cuối ngày — Tồn & hao hụt, Lãi lỗ.", "Ghi hàng hỏng/héo, nhập chi phí ngày (vận chuyển khác chưa ghi trên đơn, nhân viên thuê theo ngày, bốc xếp và phí chợ; bao bì và vận chuyển trên đơn bán tự cộng vào) rồi xem lãi thật.")}
       </ol>
@@ -4527,7 +4693,7 @@ function viewGuide() {
           ["quotes", "Báo giá tuần", "Mỗi khách một bảng báo giá trọn vẹn theo tuần.", "Tải file Excel lên, nhân bản cho khách khác, sửa giá rồi xuất Excel gửi khách. Khi ghi đơn bán, giá trong bảng đang áp dụng được tự gợi ý."],
           ["purchases", "Nhập hàng", "Ghi mỗi lần nhập: loại rau, nhà cung cấp, kg đặt, kg nhận thực, giá vốn.", "Món lẻ lặt vặt chỉ biết tổng tiền thì chọn Hoá đơn tổng, ghi chi tiết các món vào ghi chú. Hoá đơn tổng không tính vào tồn kho, vẫn tính tiền nhập và lãi lỗ."],
           ["sales", "Bán sỉ", "Ghi mỗi đơn bán cho khách. Tiền tính theo kg cân thực, không theo kg đặt.", "Đơn món lẻ chỉ biết tổng tiền thì chọn Hoá đơn tổng: vẫn tính doanh thu, lãi lỗ, công nợ và hiện ở Giao hàng hôm nay, không tính vào tồn kho."],
-          ["delivery", "Giao hàng hôm nay", "Chọn ngày giao để xem tổng hàng cần soạn theo từng loại rau.", "Kéo tay cầm ⠿ hoặc bấm ↑ ↓ để sắp thứ tự giao từng khách; thứ tự tự lưu và đồng bộ sang các máy khác. Rồi bấm In phiếu giao hàng để in một tờ nhiều khách cầm đi soạn."],
+          ["delivery", "Giao hàng hôm nay", "Chọn ngày giao để xem tổng hàng cần soạn theo từng loại rau.", "Ba bước Soạn hàng, Hàng thiếu, Đi giao. Tích chọn khách để gom chuyến; kéo ⠿ hoặc bấm ↑ ↓ sắp thứ tự; bấm nút trạng thái Chờ cân, Đã chốt cân, Đang giao, Đã giao; in phiếu một tờ nhiều khách hoặc in riêng từng khách."],
           ["debt", "Công nợ khách", "Xem mỗi khách còn nợ bao nhiêu và số ngày được nợ.", "Sắp đến hạn (còn 3 ngày), đến hạn hôm nay, quá hạn sẽ hiện cảnh báo rõ để nhắc bên mua thanh toán. Đơn nào đặt hạn riêng ngay trên đơn bán thì tính theo hạn riêng đó, để trống thì theo hạn chung của khách."],
           ["stock", "Tồn & hao hụt", "Tồn ước tính = tổng nhập - tổng bán - kg hỏng/héo.", "Bấm “Ghi hao hụt” khi có hàng hỏng, héo để số tồn đúng hơn."],
           ["profit", "Lãi lỗ theo ngày", "Cuối ngày bấm “Thêm chi phí ngày”: vận chuyển khác chưa ghi trên đơn, số nhân viên thuê theo ngày + tiền công, bốc xếp và phí chợ. Bao bì và vận chuyển ghi trên đơn bán tự cộng vào chi phí.", "Lãi ngày = doanh thu - tiền nhập hàng - chi phí ngày."],
@@ -4616,9 +4782,9 @@ const SECTION_INFO = {
       <p>Tổng hợp các đơn bán trong ngày để <b>soạn hàng và giao hàng không sót đơn</b>: cần soạn bao nhiêu kg mỗi loại và giao cho những khách nào.</p>
       <h3>Cách sử dụng</h3>
       <ol>
-        <li>Chọn <b>Ngày giao</b> cần xem, hoặc bấm nút <b>Hôm nay</b> để về ngày hiện tại.</li>
-        <li>Xem bảng <b>Hàng cần soạn theo loại</b> để chuẩn bị hàng trước giờ giao.</li>
-        <li>Bảng dưới là từng đơn giao: khách, loại rau, kg đặt, kg cân thực, tổng phải thu và còn nợ. Cần sửa đơn thì bấm nút ⋮ ngay tại dòng đó rồi chọn Sửa.</li>
+        <li>Chọn <b>Ngày giao</b>, hoặc bấm <b>Hôm nay</b> / <b>Ngày mai</b>. Tích chọn khách để gom chuyến, phiếu in và hàng soạn chỉ tính khách đã tích.</li>
+        <li>Bước <b>1 · Soạn hàng</b>: hàng cần lấy theo loại, chia theo từng khách, còn trong vựa bao nhiêu. Bước <b>2 · Hàng thiếu</b>: loại nào thiếu cần mua thêm, bấm Sao chép để dán gửi Zalo.</li>
+        <li>Bước <b>3 · Đi giao</b>: từng đơn giao kèm trạng thái. Bấm nút xanh để chuyển Chờ cân, Đã chốt cân, Đang giao, Đã giao. Có số điện thoại của khách thì bấm Gọi hoặc Zalo ngay tại dòng; thêm số ở Công nợ khách, sửa thông tin khách.</li>
         <li><b>Sắp thứ tự giao:</b> kéo tay cầm ⠿ ở cột Thứ tự giao (máy tính và điện thoại đều kéo được) hoặc bấm nút ↑ ↓, khách giao sớm xếp trước. Thứ tự tự lưu và đồng bộ sang các máy khác theo từng ngày giao.</li>
         <li><b>In phiếu giao hàng:</b> bấm nút In phiếu giao hàng để xem trước tờ A4 nhiều khách theo đúng thứ tự đã xếp, mỗi khách một khối có ô tích từng món khi soạn. Chọn số cột 1-4 hoặc để Tự động, bật/tắt hiện tiền và còn nợ, rồi bấm In / Lưu PDF.</li>
       </ol>
