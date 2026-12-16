@@ -1,90 +1,9 @@
 "use strict";
-/* Quản lý vựa sỉ rau củ — bản dùng thử độc lập.
-   - GAS_URL trống: chế độ demo, dữ liệu mẫu lưu trong localStorage của trình duyệt.
-   - GAS_URL có giá trị: đọc/ghi qua Google Apps Script Web App (xem apps-script/Code.gs). */
-const CFG = window.APP_CONFIG || { GAS_URL: "", APP_TOKEN: "" };
-const DEMO = !CFG.GAS_URL;
-const LS_KEY = "vua-si-rau-cu.v1";
+/* Quản lý vựa sỉ rau củ — bản xem trước giao diện MySQL.
+   Giao diện gọi máy chủ cùng địa chỉ qua /api/* (Vercel rewrite sang
+   máy chủ dữ liệu). Không còn cấu hình/token/mật khẩu trong mã trang:
+   đăng nhập thật bằng tài khoản được cấp, phiên do máy chủ giữ. */
 const LS_CACHE_KEY = "vua-si-rau-cu.cache.v1"; /* dữ liệu thật lần tải thành công gần nhất */
-
-/* ---------- Dữ liệu mẫu (chế độ demo) ---------- */
-function seed() {
-  return {
-    catalog: [
-      { id: "c1", name: "Cải ngọt", unit: "kg", importPrice: 8000, price: 12000, note: "" },
-      { id: "c2", name: "Cà rốt Đà Lạt", unit: "kg", importPrice: 14000, price: 20000, note: "" },
-      { id: "c3", name: "Bắp non", unit: "kg", importPrice: 18000, price: 26000, note: "" },
-      { id: "c4", name: "Cà chua", unit: "kg", importPrice: 12000, price: 18000, note: "" },
-      { id: "c5", name: "Khoai tây", unit: "kg", importPrice: 10000, price: 15000, note: "" },
-      { id: "c6", name: "Hành lá", unit: "kg", importPrice: 16000, price: 24000, note: "" },
-      { id: "c7", name: "Rau muống", unit: "kg", importPrice: 6000, price: 10000, note: "" },
-      { id: "c8", name: "Bí đỏ", unit: "kg", importPrice: 9000, price: 14000, note: "" },
-      { id: "c9", name: "Ớt chuông", unit: "kg", importPrice: 28000, price: 38000, note: "" },
-      { id: "c10", name: "Dưa leo", unit: "kg", importPrice: 7000, price: 11000, note: "" }
-    ],
-    quotes: [
-      { id: "q1", from: "2026-12-07", to: "2026-12-13", customer: "Nhà hàng Sen Vàng", product: "Cải ngọt", prevPrice: 11000, price: 12000, note: "" },
-      { id: "q2", from: "2026-12-07", to: "2026-12-13", customer: "Nhà hàng Sen Vàng", product: "Cà rốt Đà Lạt", prevPrice: 21000, price: 20000, note: "" },
-      { id: "q3", from: "2026-12-07", to: "2026-12-13", customer: "Nhà hàng Sen Vàng", product: "Cà chua", prevPrice: 18000, price: 18000, note: "" },
-      { id: "q4", from: "2026-12-07", to: "2026-12-13", customer: "Nhà hàng Mạnh Hoạch", product: "Bắp non", prevPrice: 24000, price: 26000, note: "" },
-      { id: "q5", from: "2026-12-07", to: "2026-12-13", customer: "Nhà hàng Mạnh Hoạch", product: "Cà rốt Đà Lạt", prevPrice: 20000, price: 20000, note: "" },
-      { id: "q6", from: "2026-12-07", to: "2026-12-13", customer: "Sạp chợ Bà Hoa", product: "Rau muống", prevPrice: 9000, price: 10000, note: "" },
-      { id: "q7", from: "2026-12-07", to: "2026-12-13", customer: "Tiểu thương Chị Lan", product: "Dưa leo", prevPrice: 12000, price: 11000, note: "" },
-      { id: "q8", from: "2026-12-07", to: "2026-12-13", customer: "Quán cơm Anh Tuấn", product: "Khoai tây", prevPrice: 15000, price: 15000, note: "" }
-    ],
-    purchases: [
-      { id: "p1", date: "2026-12-08", product: "Cải ngọt", supplier: "Vựa rau Hóc Môn", kgOrder: 60, kgReal: 58.5, price: 8000, paid: 468000, note: "" },
-      { id: "p2", date: "2026-12-08", product: "Cà chua", supplier: "Chợ đầu mối Bình Điền", kgOrder: 40, kgReal: 39.2, price: 12000, paid: 300000, note: "" },
-      { id: "p3", date: "2026-12-09", product: "Bắp non", supplier: "Vựa rau Hóc Môn", kgOrder: 30, kgReal: 29.4, price: 18000, paid: 529200, note: "" },
-      { id: "p4", date: "2026-12-09", product: "Cà rốt Đà Lạt", supplier: "Nhà vườn Đà Lạt", kgOrder: 50, kgReal: 49.1, price: 14000, paid: 400000, note: "" },
-      { id: "p5", date: "2026-12-09", product: "Rau muống", supplier: "Chợ đầu mối Bình Điền", kgOrder: 45, kgReal: 44.0, price: 6000, paid: 264000, note: "" },
-      { id: "p6", date: "2026-12-10", product: "Cà rốt Đà Lạt", supplier: "Nhà vườn Đà Lạt", kgOrder: 25, kgReal: 24.6, price: 14000, paid: 344400, note: "" },
-      { id: "p7", date: "2026-12-10", product: "Hành lá", supplier: "Vựa rau Hóc Môn", kgOrder: 15, kgReal: 14.8, price: 16000, paid: 200000, note: "" },
-      { id: "p8", date: "2026-12-09", product: "Khoai tây", supplier: "Chợ đầu mối Bình Điền", kgOrder: 35, kgReal: 34.5, price: 10000, paid: 345000, note: "" },
-      { id: "p9", date: "2026-12-08", product: "Bí đỏ", supplier: "Nhà vườn Đà Lạt", kgOrder: 28, kgReal: 27.9, price: 9000, paid: 251100, note: "" }
-    ],
-    sales: [
-      { id: "s1", date: "2026-10-24", customer: "Sạp chợ Bà Hoa", product: "Cải ngọt", kgOrder: 28, kgReal: 26.2, price: 13000, packFee: 5100, shipFee: 5000, paid: 0, note: "Đơn nợ cũ" },
-      { id: "s2", date: "2026-11-05", customer: "Tiểu thương Chị Lan", product: "Cà chua", kgOrder: 16, kgReal: 15, price: 18000, packFee: 1200, shipFee: 0, paid: 0, note: "Đơn nợ cũ" },
-      { id: "s3", date: "2026-12-08", customer: "Nhà hàng Sen Vàng", product: "Cải ngọt", kgOrder: 30, kgReal: 29.4, price: 12000, packFee: 8000, shipFee: 15000, paid: 344800, note: "" },
-      { id: "s4", date: "2026-12-08", customer: "Quán cơm Anh Tuấn", product: "Bí đỏ", kgOrder: 20, kgReal: 19.6, price: 14000, packFee: 5000, shipFee: 10000, paid: 200000, note: "" },
-      { id: "s5", date: "2026-12-09", customer: "Nhà hàng Sen Vàng", product: "Bắp non", kgOrder: 15, kgReal: 14.7, price: 26000, packFee: 20000, shipFee: 25000, paid: 362200, note: "" },
-      { id: "s6", date: "2026-12-09", customer: "Sạp chợ Bà Hoa", product: "Rau muống", kgOrder: 40, kgReal: 39.2, price: 10000, packFee: 10000, shipFee: 20000, paid: 382000, note: "" },
-      { id: "s7", date: "2026-12-09", customer: "Tiểu thương Chị Lan", product: "Cà rốt Đà Lạt", kgOrder: 20, kgReal: 19.5, price: 20000, packFee: 6000, shipFee: 0, paid: 300000, note: "" },
-      { id: "s8", date: "2026-12-09", customer: "Quán cơm Anh Tuấn", product: "Khoai tây", kgOrder: 25, kgReal: 24.4, price: 15000, packFee: 5000, shipFee: 12000, paid: 361000, note: "" },
-      { id: "s9", date: "2026-12-09", customer: "Nhà hàng Mạnh Hoạch", product: "Cà chua", kgOrder: 18, kgReal: 17.6, price: 18000, packFee: 6000, shipFee: 15000, paid: 310800, note: "" },
-      { id: "s10", date: "2026-12-10", customer: "Nhà hàng Mạnh Hoạch", product: "Cà rốt Đà Lạt", kgOrder: 23, kgReal: 21, price: 20000, packFee: 2000, shipFee: 2000, paid: 0, note: "" },
-      { id: "s11", date: "2026-12-10", customer: "Nhà hàng Sen Vàng", product: "Hành lá", kgOrder: 10, kgReal: 9.8, price: 24000, packFee: 4000, shipFee: 10000, paid: 231200, note: "" },
-      { id: "s12", date: "2026-12-10", customer: "Tiểu thương Chị Lan", product: "Cải ngọt", kgOrder: 22, kgReal: 21.5, price: 12000, packFee: 6000, shipFee: 0, paid: 150000, note: "" }
-    ],
-    quoteBooks: [
-      { id: "qb1", bookId: "demo-book-1", customer: "Nhà hàng Sen Vàng", from: "2026-12-07", to: "2026-12-13", supplier: "Nguyễn Thị Kim Ánh", status: "active", note: "", createdAt: "2026-12-07" }
-    ],
-    quoteItems: [
-      { id: "qi1", bookId: "demo-book-1", sort: 1, code: "R103", name: "Cải ngọt", group: "Nhóm rau chính", unit: "Kg", price: 12000, note: "", internalPrice: 10000, internalStatus: "" },
-      { id: "qi2", bookId: "demo-book-1", sort: 2, code: "R201", name: "Cà rốt Đà Lạt", group: "Nhóm củ, quả chính", unit: "Kg", price: 20000, note: "", internalPrice: 15000, internalStatus: "" },
-      { id: "qi3", bookId: "demo-book-1", sort: 3, code: "R202", name: "Cà chua", group: "Nhóm củ, quả chính", unit: "Kg", price: 18000, note: "", internalPrice: 12000, internalStatus: "" }
-    ],
-    customers: [
-      { id: "u1", name: "Sạp chợ Bà Hoa", limit: 200000, creditDays: 30, note: "" },
-      { id: "u2", name: "Tiểu thương Chị Lan", limit: 500000, creditDays: 10, note: "" },
-      { id: "u3", name: "Nhà hàng Sen Vàng", limit: 2000000, creditDays: 20, note: "" },
-      { id: "u4", name: "Nhà hàng Mạnh Hoạch", limit: 1500000, creditDays: 45, note: "" },
-      { id: "u5", name: "Quán cơm Anh Tuấn", limit: 800000, creditDays: "", note: "" }
-    ],
-    spoilage: [
-      { id: "h1", product: "Cải ngọt", damaged: 3.5, note: "Héo cuối ngày" },
-      { id: "h2", product: "Rau muống", damaged: 2.8, note: "" },
-      { id: "h3", product: "Cà chua", damaged: 1.6, note: "Dập khi vận chuyển" },
-      { id: "h4", product: "Hành lá", damaged: 0.9, note: "" }
-    ],
-    dayCosts: [
-      { id: "d1", date: "2026-12-08", packCost: 25000, shipCost: 40000, staffCount: 2, staffWage: 250000, otherCost: 30000, note: "" },
-      { id: "d2", date: "2026-12-09", packCost: 35000, shipCost: 60000, staffCount: 3, staffWage: 250000, otherCost: 45000, note: "" },
-      { id: "d3", date: "2026-12-10", packCost: 20000, shipCost: 30000, staffCount: 2, staffWage: 250000, otherCost: 25000, note: "" }
-    ]
-  };
-}
 
 /* ---------- Trạng thái ---------- */
 let DB = null;
@@ -708,19 +627,19 @@ function readCache() {
     const data = parsed && parsed.data ? parsed.data : parsed;
     if (!data || typeof data !== "object") return null;
     /* Cache hợp lệ kể cả khi trống (khách mới chưa nhập gì):
-       hiện ngay giao diện trống thay vì skeleton chờ Apps Script. */
+       hiện ngay giao diện trống thay vì skeleton chờ máy chủ. */
     if (!["catalog", "quotes", "quoteBooks", "quoteItems", "purchases", "sales", "customers", "spoilage", "dayCosts"].some((k) => Array.isArray(data[k]))) return null;
     return normalize(data);
   } catch (e) { return null; }
 }
 function writeCache(data) {
   const target = data || DB;
-  if (DEMO || !target) return;
+  if (!target) return;
   try { localStorage.setItem(LS_CACHE_KEY, JSON.stringify({ savedAt: Date.now(), data: target })); } catch (e) { /* bỏ qua */ }
 }
 /* Dữ liệu máy chủ đã xác nhận; DB hiển thị = serverDB + các thao tác đang chờ lưu.
    Tách hai lớp này giúp thêm/sửa/xoá hiện ngay mà không mất thao tác khi
-   Apps Script trả dữ liệu về (vốn mất vài giây). */
+   máy chủ trả dữ liệu về. */
 let serverDB = null;
 const pendingOps = [];
 let opChain = Promise.resolve();
@@ -745,10 +664,9 @@ function renderPreserving() {
 }
 
 async function fetchFresh() {
-  const res = await fetch(CFG.GAS_URL + "?action=list&token=" + encodeURIComponent(CFG.APP_TOKEN || ""));
-  const data = await res.json();
-  if (!data.ok) throw new Error(data.error || "Không đọc được dữ liệu");
+  const data = await apiFetch("/api/data");
   const fresh = normalize(data.data);
+  mergeDeliveryOrdersFromServer(fresh.deliveryOrder);
   writeCache(fresh);
   /* Dữ liệu mới giống hệt dữ liệu đang hiện: không vẽ lại, tránh nhấp nháy/nhảy cuộn. */
   if (serverDB && dbSignature(fresh) === dbSignature(serverDB) && DB && dbSignature(DB) === dbSignature(fresh)) {
@@ -761,20 +679,9 @@ async function fetchFresh() {
   return true;
 }
 /* Tải dữ liệu: có cache thì hiện ngay dữ liệu lần trước rồi cập nhật nền;
-   không cache thì giữ skeleton trong lúc chờ Apps Script (không hiện dữ liệu mẫu).
+   không cache thì giữ skeleton trong lúc chờ máy chủ.
    Trả về true nếu đã vẽ lại với dữ liệu mới. */
 async function loadData() {
-  if (DEMO) {
-    try {
-      const raw = localStorage.getItem(LS_KEY);
-      DB = raw ? normalize(JSON.parse(raw)) : seed();
-      if (!DB.quoteBooks.length && !DB.quoteItems.length && DB.quotes.length) { /* dữ liệu demo cũ */ }
-    } catch (e) { DB = seed(); }
-    serverDB = DB;
-    persistDemo();
-    setStatus("Đã lưu");
-    return true;
-  }
   if (pendingOps.length) return false; /* đang lưu: không để lần tải nền ghi đè thao tác chờ */
   let renderedCache = false;
   if (!DB) {
@@ -796,8 +703,7 @@ async function loadData() {
     throw e;
   }
 }
-/* Google Sheet có thể trả ngày dạng số serial Excel/Sheets (ví dụ "46364")
-   thay vì chuỗi ISO, tuỳ cách ô ngày được nhập/định dạng trong Sheet.
+/* Máy chủ có thể trả ngày dạng số serial (ví dụ "46364") thay vì chuỗi ISO.
    Chuẩn hoá mọi trường ngày về yyyy-mm-dd; đồng thời làm tròn số tiền
    để tránh đuôi float kiểu 223200.00000000003. */
 const DATE_FIELDS = {
@@ -844,7 +750,7 @@ function normalizeDateValue(v) {
   return "";
 }
 function normalize(d) {
-  const base = { catalog: [], quotes: [], quoteBooks: [], quoteItems: [], purchases: [], sales: [], customers: [], spoilage: [], dayCosts: [] };
+  const base = { catalog: [], quotes: [], quoteBooks: [], quoteItems: [], purchases: [], sales: [], customers: [], spoilage: [], dayCosts: [], deliveryOrder: {} };
   for (const k of Object.keys(base)) {
     if (!Array.isArray(d && d[k])) continue;
     base[k] = d[k].map((row) => {
@@ -853,7 +759,7 @@ function normalize(d) {
       for (const f of DATE_FIELDS[k] || []) {
         if (f in out) out[f] = normalizeDateValue(out[f]);
       }
-      /* Phòng trường ngày khác nếu Sheet/Code.gs bổ sung sau này. */
+      /* Phòng trường ngày khác nếu máy chủ bổ sung sau này. */
       for (const f of ["startDate", "endDate", "dueDate"]) {
         if (f in out) out[f] = normalizeDateValue(out[f]);
       }
@@ -867,36 +773,79 @@ function normalize(d) {
       }
       return out;
     }).filter((row) => {
-      /* Bỏ dòng ghi chú lẫn trong vùng dữ liệu (ví dụ dòng "Lưu ý: ..." ở cuối
-         tab Lãi lỗ): bản ghi có trường ngày bắt buộc mà ngày không đọc được
-         thì không phải dữ liệu thật, giữ lại sẽ làm sai biểu đồ/lãi lỗ. */
+      /* Bỏ bản ghi có trường ngày bắt buộc mà ngày không đọc được:
+         không phải dữ liệu thật, giữ lại sẽ làm sai biểu đồ/lãi lỗ. */
       const fields = DATE_FIELDS[k];
       if (!fields || !row || typeof row !== "object") return !!row;
       return fields.every((f) => /^\d{4}-\d{2}-\d{2}$/.test(row[f] || ""));
     });
   }
+  /* Thứ tự giao theo ngày từ máy chủ: { "yyyy-mm-dd": [tên khách...] } */
+  const rawOrder = d && d.deliveryOrder;
+  if (rawOrder && typeof rawOrder === "object" && !Array.isArray(rawOrder)) {
+    for (const [date, names] of Object.entries(rawOrder)) {
+      if (/^\d{4}-\d{2}-\d{2}$/.test(date) && Array.isArray(names)) {
+        base.deliveryOrder[date] = names.map((x) => String(x ?? "")).filter(Boolean);
+      }
+    }
+  }
   return base;
 }
-function persistDemo() { try { localStorage.setItem(LS_KEY, JSON.stringify(DB)); } catch (e) { /* bỏ qua */ } }
-
-async function gasPost(payload) {
-  const res = await fetch(CFG.GAS_URL, {
-    method: "POST",
-    headers: { "Content-Type": "text/plain;charset=utf-8" },
-    body: JSON.stringify({ token: CFG.APP_TOKEN || "", ...payload })
-  });
-  const data = await res.json();
-  if (!data.ok) throw new Error(data.error || "Lưu không thành công");
-  return data;
+/* Gọi máy chủ cùng địa chỉ /api/*; phiên đăng nhập đi kèm cookie.
+   Lỗi mạng/máy chủ đều ném Error với lời dễ hiểu để giao diện hiện ngay. */
+async function apiFetch(path, options = {}) {
+  let res;
+  try {
+    res = await fetch(path, {
+      method: options.method || "GET",
+      credentials: "same-origin",
+      headers: options.body ? { "Content-Type": "application/json" } : undefined,
+      body: options.body ? JSON.stringify(options.body) : undefined
+    });
+  } catch (e) {
+    throw new Error("Chưa kết nối được máy chủ. Bạn kiểm tra mạng rồi thử lại nhé.");
+  }
+  let data = null;
+  try { data = await res.json(); } catch (e) { /* máy chủ không trả JSON */ }
+  if (!res.ok || (data && data.ok === false)) {
+    /* Phiên hết hạn giữa chừng: tải lại để về màn hình đăng nhập. */
+    if (res.status === 401 && !path.startsWith("/api/auth/") && !$("#appLayout").hidden) {
+      location.reload();
+    }
+    const err = new Error((data && (data.error || data.message)) ||
+      (res.status === 401 ? "Bạn cần đăng nhập lại nhé." : "Máy chủ chưa xử lý được, bạn thử lại nhé."));
+    err.status = res.status;
+    throw err;
+  }
+  return data || { ok: true };
+}
+/* Ghi dữ liệu: cùng payload action append/update/delete/bulk/bulkAppend/
+   deleteQuoteBook như trước, máy chủ trả { ok:true, data:{...} }. */
+async function postData(payload) {
+  return apiFetch("/api/data", { method: "POST", body: payload });
+}
+/* Thứ tự giao máy chủ trả về ghi vào bộ nhớ máy này (máy chủ là gốc),
+   trừ ngày đang chờ đồng bộ lên để không ghi đè thao tác vừa kéo. */
+const pendingDeliverySync = new Set();
+function mergeDeliveryOrdersFromServer(order) {
+  if (!order || typeof order !== "object") return;
+  try {
+    const all = readDeliveryOrders();
+    let changed = false;
+    for (const [date, names] of Object.entries(order)) {
+      if (pendingDeliverySync.has(date) || !Array.isArray(names)) continue;
+      if (JSON.stringify(all[date] || []) !== JSON.stringify(names)) { all[date] = names; changed = true; }
+    }
+    if (changed) localStorage.setItem(DELIVERY_ORDER_KEY, JSON.stringify(all));
+  } catch (e) { /* máy chặn lưu trữ: thứ tự vẫn áp dụng trong phiên này */ }
 }
 /* ---------- Thêm/sửa/xoá: hiện ngay, lưu nền ----------
-   Apps Script mất vài giây cho mỗi lần ghi nên giao diện cập nhật ngay
-   (optimistic), yêu cầu gửi nền theo hàng đợi tuần tự để sheetRow không
-   bị lệch khi thao tác nhanh liên tiếp. Lỗi thì hoàn tác đúng thao tác đó
-   và hiện nút Thử lại. */
+   Giao diện cập nhật ngay (optimistic), yêu cầu gửi nền theo hàng đợi
+   tuần tự để các thao tác nhanh liên tiếp không lệch nhau. Lỗi thì hoàn
+   tác đúng thao tác đó và hiện nút Thử lại. */
 const DERIVED_FIELDS = new Set(["diff", "diffPct", "trend", "goods", "total", "debt", "warning",
   "revenue", "importCost", "staffTotal", "totalCost", "profit"]);
-/* Tính các cột dẫn xuất ngay tại máy, khớp cách Code.gs tính, để tổng tiền,
+/* Tính các cột dẫn xuất ngay tại máy, khớp cách máy chủ tính, để tổng tiền,
    còn nợ và biểu đồ cập nhật tức thì trước khi máy chủ trả lời. */
 function deriveRecord(collection, record, db) {
   const r = { ...record };
@@ -925,7 +874,7 @@ function deriveRecord(collection, record, db) {
   return r;
 }
 /* Dấu vân tay nội dung (không gồm id/sheetRow/cột dẫn xuất) để tìm lại đúng
-   dòng trên máy chủ sau khi các dòng phía trên bị xoá làm sheetRow dịch chuyển. */
+   dòng trên máy chủ sau khi các dòng phía trên bị xoá. */
 function recordFingerprint(record) {
   if (!record) return "";
   const entries = Object.keys(record)
@@ -992,10 +941,11 @@ async function executeOp(op) {
       payload = { action: "deleteQuoteBook", bookId: op.bookId || "",
         legacy: !!op.legacy, customer: op.customer || "", from: op.from || "", to: op.to || "" };
       try {
-        const data = await gasPost(payload);
+        const data = await postData(payload);
         const i = pendingOps.indexOf(op);
         if (i >= 0) pendingOps.splice(i, 1);
         serverDB = normalize(data.data);
+        mergeDeliveryOrdersFromServer(serverDB.deliveryOrder);
         writeCache(serverDB);
         rebuildOptimistic();
         renderPreserving();
@@ -1057,12 +1007,13 @@ async function executeOp(op) {
         ? { action: "update", collection: op.collection, record: { ...deriveRecord(op.collection, op.record, serverDB), id: target.id, sheetRow: target.sheetRow } }
         : { action: "delete", collection: op.collection, record: target };
     }
-    const data = await gasPost(payload);
+    const data = await postData(payload);
     /* Máy chủ xác nhận: bỏ thao tác khỏi hàng chờ, lấy dữ liệu máy chủ làm gốc
        (id/sheetRow mới nhất) rồi áp lại các thao tác còn đang chờ lên trên. */
     const i = pendingOps.indexOf(op);
     if (i >= 0) pendingOps.splice(i, 1);
     serverDB = normalize(data.data);
+    mergeDeliveryOrdersFromServer(serverDB.deliveryOrder);
     writeCache(serverDB);
     rebuildOptimistic();
     renderPreserving();
@@ -1102,58 +1053,24 @@ function enqueueOp(op) {
   return isDeleteOp(op) ? animateDeleteAround(deleteDescriptorsFromOp(op), run) : run();
 }
 function saveRecord(collection, record, isNew) {
-  if (DEMO) {
-    const derived = deriveRecord(collection, record, DB);
-    if (isNew) DB[collection].push(derived);
-    else DB[collection] = DB[collection].map((r) => (r.id === record.id ? derived : r));
-    serverDB = DB;
-    persistDemo();
-    renderPreserving();
-    toast("Đã lưu xong.", "success");
-    return Promise.resolve();
-  }
   const original = isNew ? null : (DB[collection] || []).find((r) => r.id === record.id) || null;
   return enqueueOp({ type: isNew ? "add" : "edit", collection, record: { ...record }, original: original ? { ...original } : null });
 }
 function deleteRecord(collection, record) {
-  if (DEMO) {
-    return animateDeleteAround([{ collection, id: record.id }], () => {
-      DB[collection] = DB[collection].filter((r) => r.id !== record.id);
-      serverDB = DB;
-      persistDemo();
-      renderPreserving();
-      toast("Đã xoá.", "success");
-      return Promise.resolve();
-    });
-  }
   return enqueueOp({ type: "delete", collection, record: { ...record }, original: { ...record } });
 }
 
-/* Lỗi từ hệ thống lưu trữ cũ (chưa cập nhật bản mới) dịch sang lời dễ hiểu,
-   không nhắc tên tab/cơ chế bên trong cho người dùng. */
+/* Lỗi máy chủ dịch sang lời dễ hiểu cho người dùng. */
 function friendlySaveError(e) {
   const msg = String((e && e.message) || e || "");
-  if (/Mục dữ liệu không hợp lệ|Thao tác không hợp lệ|Không thấy tab/.test(msg)) {
-    return "Tính năng mới này cần cập nhật hệ thống lưu trữ trước khi lưu được. Dữ liệu cũ vẫn an toàn, hãy báo người quản trị cập nhật rồi thử lại.";
+  if (/Mục dữ liệu không hợp lệ|Thao tác không hợp lệ/.test(msg)) {
+    return "Máy chủ chưa nhận được thao tác này. Dữ liệu cũ vẫn an toàn, hãy báo người quản trị rồi thử lại.";
   }
   return msg;
 }
 /* Gửi nhiều thao tác trong một lần (nhập Excel 146 mặt hàng, nhân bản, xoá bản nháp).
    ops: [{type:"add"|"edit"|"delete", collection, record, original}, {type:"bulkAdd", collection, records}] */
 function saveBulk(ops, successMsg, opts = {}) {
-  if (DEMO) {
-    const run = () => {
-      for (const op of ops) applyOp(DB, op);
-      serverDB = DB;
-      persistDemo();
-      renderPreserving();
-      toast(successMsg || "Đã lưu xong.", "success");
-      return Promise.resolve();
-    };
-    const descriptors = deleteDescriptorsFromOp({ type: "bulk", ops });
-    return descriptors.length && ops.every((o) => o.type === "delete")
-      ? animateDeleteAround(descriptors, run) : run();
-  }
   return enqueueOp({ type: "bulk", ops, successMsg, ...opts });
 }
 
@@ -1608,7 +1525,7 @@ async function submitForm(ev) {
     }
   }
   if (sheetRow !== undefined) record.sheetRow = sheetRow;
-  /* Hiện ngay trên giao diện và đóng form; lưu lên Google Sheet chạy nền,
+  /* Hiện ngay trên giao diện và đóng form; lưu lên máy chủ chạy nền,
      lỗi sẽ hoàn tác và hiện nút Thử lại (xem enqueueOp). */
   saveRecord(collection, record, !id);
   closeForm();
@@ -3367,17 +3284,7 @@ function confirmDeleteQuoteBook(book) {
     const delOp = { type: "deleteQuoteBook", legacy: !!book.legacy,
       bookId: book.bookId || "", customer: book.customer, from: book.from, to: book.to,
       fallbackOps: ops, successMsg: "Đã xoá bảng báo giá." };
-    if (DEMO) {
-      animateDeleteAround(deleteDescriptorsFromOp(delOp), () => {
-        applyOp(DB, delOp);
-        serverDB = DB;
-        persistDemo();
-        renderPreserving();
-        toast(delOp.successMsg, "success");
-      });
-    } else {
-      enqueueOp(delOp);
-    }
+    enqueueOp(delOp);
   } };
 }
 
@@ -4036,9 +3943,9 @@ function viewSales() {
 
 /* Giao hàng hôm nay: thứ tự giao + phiếu in
    Thứ tự giao xếp theo KHÁCH (mọi mặt hàng của một khách đi cùng nhau,
-   đúng cách soạn/giao thật của vựa gia đình). Thứ tự lưu trên thiết bị
-   theo từng ngày giao nên mở lại trang vẫn giữ, không cần cập nhật hệ
-   thống lưu trữ phía sau; khách mới thêm sau tự xếp cuối danh sách. */
+   đúng cách soạn/giao thật của vựa gia đình). Thứ tự lưu trên máy này
+   theo từng ngày giao cho hiện ngay, đồng thời đồng bộ lên máy chủ để
+   các máy khác thấy cùng thứ tự; khách mới thêm sau tự xếp cuối. */
 const DELIVERY_ORDER_KEY = "vua-si-delivery-order.v1";
 function readDeliveryOrders() {
   try {
@@ -4085,9 +3992,19 @@ function deliveryOrderNamesFromDOM(root) {
   return names;
 }
 function applyDeliveryOrder(names) {
-  saveDeliveryOrder(deliveryDate, names);
+  const date = deliveryDate;
+  saveDeliveryOrder(date, names);
+  if (DB) { DB.deliveryOrder = DB.deliveryOrder || {}; DB.deliveryOrder[date] = names; }
   renderPreserving();
   toast("Đã lưu thứ tự giao.", "success");
+  /* Đồng bộ nền lên máy chủ; lỗi chỉ báo nhẹ, thứ tự trên máy này vẫn giữ. */
+  pendingDeliverySync.add(date);
+  apiFetch("/api/delivery-order", { method: "PUT", body: { date, customers: names } })
+    .then(() => {
+      if (serverDB) { serverDB.deliveryOrder = serverDB.deliveryOrder || {}; serverDB.deliveryOrder[date] = names; }
+    })
+    .catch(() => toast("Thứ tự giao đã lưu trên máy này nhưng chưa đồng bộ được sang các máy khác — bạn kiểm tra mạng nhé.", "info"))
+    .finally(() => pendingDeliverySync.delete(date));
 }
 function moveDeliveryCustomer(root, name, delta) {
   const names = deliveryOrderNamesFromDOM(root);
@@ -4327,7 +4244,7 @@ function viewDelivery() {
       ${tableHTML([{ label: "Loại rau củ" }, { label: "Số đơn", num: true }, { label: "Kg cân / đặt", num: true }], summary, "", { noActions: true })}
     </div>
     <div class="card"><h3>Danh sách đơn giao ngày ${dmy(deliveryDate)}</h3>
-      <p class="delivery-order-hint">Kéo tay cầm ⠿ hoặc bấm ↑ ↓ để sắp thứ tự giao từng khách, giao sớm xếp trước. Thứ tự tự lưu trên máy này theo ngày giao.</p>
+      <p class="delivery-order-hint">Kéo tay cầm ⠿ hoặc bấm ↑ ↓ để sắp thứ tự giao từng khách, giao sớm xếp trước. Thứ tự tự lưu và đồng bộ sang các máy khác theo ngày giao.</p>
       ${tableHTML([{ label: "Thứ tự giao" }, { label: "Khách sỉ" }, { label: "Loại rau củ" }, { label: "Kg cân / đặt", num: true }, { label: "Tổng phải thu", num: true }, { label: "Còn nợ", num: true }], orders, "", { className: "product-table delivery-table" })}
     </div>`;
 }
@@ -4582,11 +4499,12 @@ function viewGuide() {
     <section class="card guide-card" id="g-start">
       <h3>1. Bắt đầu nhanh — lần đầu dùng</h3>
       <ol class="guide-steps">
-        ${step(1, "Thêm loại rau củ.", "Vào Danh mục & Giá, bấm “Thêm loại rau củ”, nhập tên, giá ĐN và đơn giá.")}
-        ${step(2, "Thêm khách sỉ.", "Vào Công nợ khách, bấm “Thêm khách”, nhập tên khách và số ngày được nợ (ví dụ 30 ngày, 0 là trả ngay).")}
-        ${step(3, "Chốt báo giá tuần (nếu có).", "Vào Báo giá tuần, bấm “Tải file Excel báo giá lên” để lấy bảng giá có sẵn, hoặc nhân bản bảng của khách này cho khách khác.")}
-        ${step(4, "Nhập hàng.", "Vào Nhập hàng, ghi số kg nhận thực và giá vốn của buổi sáng.")}
-        ${step(5, "Bán hàng.", "Vào Bán sỉ, bấm “Thêm đơn bán” cho mỗi đơn. Cuối ngày vào Lãi lỗ theo ngày để nhập chi phí.")}
+        ${step(1, "Đăng nhập.", "Đăng nhập bằng tài khoản được cấp. Lần đầu đăng nhập, hệ thống sẽ yêu cầu đổi mật khẩu: nhập mật khẩu hiện tại, đặt mật khẩu mới rồi bấm Đổi mật khẩu. Từ lần sau dùng mật khẩu mới. Dùng máy chung thì nhớ bấm Đăng xuất khi xong việc.")}
+        ${step(2, "Thêm loại rau củ.", "Vào Danh mục & Giá, bấm “Thêm loại rau củ”, nhập tên, giá ĐN và đơn giá.")}
+        ${step(3, "Thêm khách sỉ.", "Vào Công nợ khách, bấm “Thêm khách”, nhập tên khách và số ngày được nợ (ví dụ 30 ngày, 0 là trả ngay).")}
+        ${step(4, "Chốt báo giá tuần (nếu có).", "Vào Báo giá tuần, bấm “Tải file Excel báo giá lên” để lấy bảng giá có sẵn, hoặc nhân bản bảng của khách này cho khách khác.")}
+        ${step(5, "Nhập hàng.", "Vào Nhập hàng, ghi số kg nhận thực và giá vốn của buổi sáng.")}
+        ${step(6, "Bán hàng.", "Vào Bán sỉ, bấm “Thêm đơn bán” cho mỗi đơn. Cuối ngày vào Lãi lỗ theo ngày để nhập chi phí.")}
       </ol>
     </section>
 
@@ -4609,7 +4527,7 @@ function viewGuide() {
           ["quotes", "Báo giá tuần", "Mỗi khách một bảng báo giá trọn vẹn theo tuần.", "Tải file Excel lên, nhân bản cho khách khác, sửa giá rồi xuất Excel gửi khách. Khi ghi đơn bán, giá trong bảng đang áp dụng được tự gợi ý."],
           ["purchases", "Nhập hàng", "Ghi mỗi lần nhập: loại rau, nhà cung cấp, kg đặt, kg nhận thực, giá vốn.", "Món lẻ lặt vặt chỉ biết tổng tiền thì chọn Hoá đơn tổng, ghi chi tiết các món vào ghi chú. Hoá đơn tổng không tính vào tồn kho, vẫn tính tiền nhập và lãi lỗ."],
           ["sales", "Bán sỉ", "Ghi mỗi đơn bán cho khách. Tiền tính theo kg cân thực, không theo kg đặt.", "Đơn món lẻ chỉ biết tổng tiền thì chọn Hoá đơn tổng: vẫn tính doanh thu, lãi lỗ, công nợ và hiện ở Giao hàng hôm nay, không tính vào tồn kho."],
-          ["delivery", "Giao hàng hôm nay", "Chọn ngày giao để xem tổng hàng cần soạn theo từng loại rau.", "Kéo tay cầm ⠿ hoặc bấm ↑ ↓ để sắp thứ tự giao từng khách, rồi bấm In phiếu giao hàng để in một tờ nhiều khách cầm đi soạn."],
+          ["delivery", "Giao hàng hôm nay", "Chọn ngày giao để xem tổng hàng cần soạn theo từng loại rau.", "Kéo tay cầm ⠿ hoặc bấm ↑ ↓ để sắp thứ tự giao từng khách; thứ tự tự lưu và đồng bộ sang các máy khác. Rồi bấm In phiếu giao hàng để in một tờ nhiều khách cầm đi soạn."],
           ["debt", "Công nợ khách", "Xem mỗi khách còn nợ bao nhiêu và số ngày được nợ.", "Sắp đến hạn (còn 3 ngày), đến hạn hôm nay, quá hạn sẽ hiện cảnh báo rõ để nhắc bên mua thanh toán. Đơn nào đặt hạn riêng ngay trên đơn bán thì tính theo hạn riêng đó, để trống thì theo hạn chung của khách."],
           ["stock", "Tồn & hao hụt", "Tồn ước tính = tổng nhập - tổng bán - kg hỏng/héo.", "Bấm “Ghi hao hụt” khi có hàng hỏng, héo để số tồn đúng hơn."],
           ["profit", "Lãi lỗ theo ngày", "Cuối ngày bấm “Thêm chi phí ngày”: vận chuyển khác chưa ghi trên đơn, số nhân viên thuê theo ngày + tiền công, bốc xếp và phí chợ. Bao bì và vận chuyển ghi trên đơn bán tự cộng vào chi phí.", "Lãi ngày = doanh thu - tiền nhập hàng - chi phí ngày."],
@@ -4655,6 +4573,7 @@ function viewGuide() {
       <h3>6. Câu hỏi thường gặp</h3>
       <div class="guide-faq">
         ${[
+          ["Đăng nhập bằng tài khoản nào? Quên mật khẩu thì sao?", "Đăng nhập bằng tài khoản được cấp riêng cho vựa. Lần đầu đăng nhập hệ thống sẽ yêu cầu đổi mật khẩu, từ lần sau dùng mật khẩu mới. Quên mật khẩu thì liên hệ người quản trị để được cấp lại, đừng dùng chung tài khoản với người lạ."],
           ["Khách hoặc loại rau chưa có trong danh sách?", "Thêm khách ở mục Công nợ khách, thêm loại rau ở mục Danh mục & Giá, rồi quay lại ghi đơn. Lần sau tên sẽ có sẵn để chọn nhanh."],
           ["Nhập sai số thì sửa thế nào?", "Bấm nút ⋮ ở dòng đó, chọn “Sửa”, chỉnh lại số đúng rồi bấm Lưu. Tổng tiền, còn nợ và lãi sẽ tự tính lại."],
           ["Khách trả một phần tiền thì ghi ở đâu?", "Vào Công nợ khách, bấm Thu tiền ở khách đó rồi nhập số tiền khách trả. Hệ thống tự trừ vào các đơn nợ cũ nhất trước, phần còn lại vẫn là công nợ. Khách trả đủ thì bấm Trả đủ, không cần xoá đơn bán."],
@@ -4700,7 +4619,7 @@ const SECTION_INFO = {
         <li>Chọn <b>Ngày giao</b> cần xem, hoặc bấm nút <b>Hôm nay</b> để về ngày hiện tại.</li>
         <li>Xem bảng <b>Hàng cần soạn theo loại</b> để chuẩn bị hàng trước giờ giao.</li>
         <li>Bảng dưới là từng đơn giao: khách, loại rau, kg đặt, kg cân thực, tổng phải thu và còn nợ. Cần sửa đơn thì bấm nút ⋮ ngay tại dòng đó rồi chọn Sửa.</li>
-        <li><b>Sắp thứ tự giao:</b> kéo tay cầm ⠿ ở cột Thứ tự giao (máy tính và điện thoại đều kéo được) hoặc bấm nút ↑ ↓, khách giao sớm xếp trước. Thứ tự tự lưu trên máy này theo từng ngày giao.</li>
+        <li><b>Sắp thứ tự giao:</b> kéo tay cầm ⠿ ở cột Thứ tự giao (máy tính và điện thoại đều kéo được) hoặc bấm nút ↑ ↓, khách giao sớm xếp trước. Thứ tự tự lưu và đồng bộ sang các máy khác theo từng ngày giao.</li>
         <li><b>In phiếu giao hàng:</b> bấm nút In phiếu giao hàng để xem trước tờ A4 nhiều khách theo đúng thứ tự đã xếp, mỗi khách một khối có ô tích từng món khi soạn. Chọn số cột 1-4 hoặc để Tự động, bật/tắt hiện tiền và còn nợ, rồi bấm In / Lưu PDF.</li>
       </ol>
       <h3>Lưu ý</h3>
@@ -4927,61 +4846,137 @@ document.addEventListener("keydown", (e) => {
 });
 
 
-/* ---------- Đăng nhập đơn giản ----------
-   Khoá cửa cơ bản chặn người lạ có link vào sửa dữ liệu.
-   Tài khoản/mật khẩu đặt trong config.js (LOGIN_USERNAME/LOGIN_PASSWORD).
-   Nhớ đăng nhập trên thiết bị; đổi mật khẩu trong config thì các máy
-   đã nhớ đăng nhập cũ tự phải đăng nhập lại. Chưa đăng nhập thì
-   không vẽ giao diện chính và không tải dữ liệu. */
-const LOGIN_KEY = "vua-si-login.v1";
-const loginHash = (str) => { let h = 5381; for (let i = 0; i < str.length; i++) h = ((h << 5) + h + str.charCodeAt(i)) >>> 0; return h.toString(36); };
-const loginToken = () => loginHash(String(CFG.LOGIN_USERNAME || "") + "\u0001" + String(CFG.LOGIN_PASSWORD || ""));
-function isLoggedIn() {
-  if (!CFG.LOGIN_USERNAME || !CFG.LOGIN_PASSWORD) return true; /* chưa đặt thì không khoá */
-  try { return localStorage.getItem(LOGIN_KEY) === loginToken(); } catch (e) { return false; }
+/* ---------- Đăng nhập thật ----------
+   Tài khoản được cấp riêng cho từng vựa; phiên do máy chủ giữ (cookie),
+   mã trang không chứa tài khoản/mật khẩu nào. Mở trang hỏi /api/auth/me
+   để biết đã đăng nhập chưa; lần đầu đăng nhập (mustChangePassword)
+   bắt đổi mật khẩu trước khi vào làm việc. */
+let currentUser = null;
+let pendingCurrentPassword = ""; /* mật khẩu vừa nhập lúc đăng nhập, chỉ giữ trong bộ nhớ để điền sẵn ô đổi mật khẩu */
+function meFrom(data) {
+  if (!data || typeof data !== "object") return null;
+  if ("user" in data && !data.user) return null;
+  const me = data.user || data.data || data;
+  if (!me || typeof me !== "object") return null;
+  const must = me.mustChangePassword ?? data.mustChangePassword;
+  return { ...me, mustChangePassword: !!must };
 }
-function showLogin() {
+async function fetchMe() {
+  return meFrom(await apiFetch("/api/auth/me"));
+}
+function showLogin(errorMsg) {
   $("#appLayout").hidden = true;
+  $("#changePassScreen").hidden = true;
   $("#loginScreen").hidden = false;
-  const u = $("#loginUser");
-  if (u && !u.value) u.value = "";
+  const err = $("#loginError");
+  if (errorMsg) { err.textContent = errorMsg; err.hidden = false; }
   setTimeout(() => { const el = $("#loginUser").value ? $("#loginPass") : $("#loginUser"); el.focus(); }, 60);
+}
+function showChangePassword() {
+  $("#appLayout").hidden = true;
+  $("#loginScreen").hidden = true;
+  $("#changePassScreen").hidden = false;
+  const cur = $("#changeCurrentPass");
+  if (pendingCurrentPassword && !cur.value) cur.value = pendingCurrentPassword;
+  setTimeout(() => { (cur.value ? $("#changeNewPass") : cur).focus(); }, 60);
 }
 function enterApp() {
   $("#loginScreen").hidden = true;
+  $("#changePassScreen").hidden = true;
   $("#appLayout").hidden = false;
   startApp();
 }
-$("#loginTogglePass").addEventListener("click", () => {
-  const pass = $("#loginPass");
-  const show = pass.type === "password";
-  pass.type = show ? "text" : "password";
-  $("#loginTogglePass").textContent = show ? "Ẩn" : "Hiện";
-  $("#loginTogglePass").setAttribute("aria-label", show ? "Ẩn mật khẩu" : "Hiện mật khẩu");
-  pass.focus();
+function shakeCard(form) {
+  form.classList.remove("login-shake"); void form.offsetWidth; form.classList.add("login-shake");
+}
+/* Nút Hiện/Ẩn mật khẩu dùng chung cho mọi ô mật khẩu */
+document.querySelectorAll("[data-toggle-pass]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const pass = document.getElementById(btn.dataset.togglePass);
+    if (!pass) return;
+    const show = pass.type === "password";
+    pass.type = show ? "text" : "password";
+    btn.textContent = show ? "Ẩn" : "Hiện";
+    btn.setAttribute("aria-label", show ? "Ẩn mật khẩu" : "Hiện mật khẩu");
+    pass.focus();
+  });
 });
-$("#loginForm").addEventListener("submit", (e) => {
+$("#loginForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   const user = $("#loginUser").value.trim();
   const pass = $("#loginPass").value;
   const err = $("#loginError");
-  if (user === String(CFG.LOGIN_USERNAME || "") && pass === String(CFG.LOGIN_PASSWORD || "")) {
-    try { localStorage.setItem(LOGIN_KEY, loginToken()); } catch (e2) { /* vẫn vào được phiên này */ }
+  const btn = $("#loginBtn");
+  if (!user || !pass) {
+    err.textContent = "Bạn nhập đủ tài khoản và mật khẩu nhé.";
+    err.hidden = false;
+    shakeCard($("#loginForm"));
+    return;
+  }
+  btn.disabled = true;
+  btn.textContent = "Đang đăng nhập…";
+  try {
+    const data = await apiFetch("/api/auth/login", { method: "POST", body: { username: user, password: pass } });
+    pendingCurrentPassword = pass;
     err.hidden = true;
     $("#loginPass").value = "";
-    enterApp();
-  } else {
-    err.textContent = !user || !pass
-      ? "Bạn nhập đủ tài khoản và mật khẩu nhé."
-      : "Tài khoản hoặc mật khẩu chưa đúng, bạn kiểm tra lại nhé.";
+    let me = meFrom(data);
+    try { me = (await fetchMe()) || me; } catch (e2) { /* dùng thông tin từ lần đăng nhập */ }
+    currentUser = me;
+    if (me && me.mustChangePassword) showChangePassword();
+    else { pendingCurrentPassword = ""; enterApp(); }
+  } catch (e2) {
+    err.textContent = e2.status === 401
+      ? "Tài khoản hoặc mật khẩu chưa đúng, bạn kiểm tra lại nhé."
+      : e2.message;
     err.hidden = false;
-    const card = $("#loginForm");
-    card.classList.remove("login-shake"); void card.offsetWidth; card.classList.add("login-shake");
+    shakeCard($("#loginForm"));
     $("#loginPass").select();
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Đăng nhập";
   }
 });
-$("#logoutBtn").addEventListener("click", () => {
-  try { localStorage.removeItem(LOGIN_KEY); } catch (e) { /* bỏ qua */ }
+$("#changePassForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const currentPassword = $("#changeCurrentPass").value;
+  const newPassword = $("#changeNewPass").value;
+  const confirmPassword = $("#changeConfirmPass").value;
+  const err = $("#changePassError");
+  const btn = $("#changePassBtn");
+  const fail = (msg, focusEl) => {
+    err.textContent = msg;
+    err.hidden = false;
+    shakeCard($("#changePassForm"));
+    if (focusEl) focusEl.select();
+  };
+  if (!currentPassword || !newPassword || !confirmPassword) return fail("Bạn nhập đủ mật khẩu hiện tại và mật khẩu mới nhé.");
+  if (newPassword.length < 8) return fail("Mật khẩu mới cần ít nhất 8 ký tự nhé.", $("#changeNewPass"));
+  if (newPassword === currentPassword) return fail("Mật khẩu mới cần khác mật khẩu hiện tại nhé.", $("#changeNewPass"));
+  if (newPassword !== confirmPassword) return fail("Hai ô mật khẩu mới chưa giống nhau, bạn kiểm tra lại nhé.", $("#changeConfirmPass"));
+  btn.disabled = true;
+  btn.textContent = "Đang đổi mật khẩu…";
+  try {
+    await apiFetch("/api/auth/change-password", { method: "POST", body: { currentPassword, newPassword } });
+    pendingCurrentPassword = "";
+    err.hidden = true;
+    $("#changeCurrentPass").value = "";
+    $("#changeNewPass").value = "";
+    $("#changeConfirmPass").value = "";
+    enterApp();
+    toast("Đã đổi mật khẩu. Từ giờ bạn đăng nhập bằng mật khẩu mới nhé.", "success");
+  } catch (e2) {
+    fail(e2.status === 401 ? "Mật khẩu hiện tại chưa đúng, bạn kiểm tra lại nhé." : e2.message, $("#changeCurrentPass"));
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Đổi mật khẩu";
+  }
+});
+$("#logoutBtn").addEventListener("click", async () => {
+  const btn = $("#logoutBtn");
+  btn.disabled = true;
+  try { await apiFetch("/api/auth/logout", { method: "POST", body: {} }); } catch (e) { /* vẫn đăng xuất trên máy này */ }
+  try { localStorage.removeItem(LS_CACHE_KEY); } catch (e) { /* bỏ qua */ }
   location.reload(); /* tải lại để chắc chắn không còn dữ liệu trên màn hình */
 });
 
@@ -4989,25 +4984,35 @@ async function startApp() {
   render(); /* khung giao diện + menu hiện ngay, skeleton/cache trong vùng nội dung */
   try {
     const changed = await loadData();
-    if (DEMO || !changed && !DB) render();
+    if (!changed && !DB) render();
   } catch (e) {
     if (!DB) { DB = normalize(null); serverDB = DB; render(); }
     setStatus("Chưa tải được dữ liệu — Thử lại", "error", async () => { await loadData(); });
-    toast(DB && Object.values(DB).some((rows) => rows.length)
+    toast(DB && Object.values(DB).some((rows) => Array.isArray(rows) && rows.length)
       ? "Chưa cập nhật được dữ liệu mới, đang hiện dữ liệu lần trước."
       : "Chưa tải được dữ liệu: " + e.message);
   }
-  /* Tự làm mới khi quay lại tab (chỉ khi đã nối dữ liệu thật);
-     dữ liệu giống hệt thì loadData không vẽ lại, tránh nhấp nháy. */
-  if (!DEMO) {
-    let lastLoad = Date.now();
-    document.addEventListener("visibilitychange", async () => {
-      if (document.visibilityState !== "visible" || Date.now() - lastLoad < 60000 || editing || pendingOps.length) return;
-      lastLoad = Date.now();
-      try { await loadData(); } catch (e) { setStatus("Chưa cập nhật được — Thử lại", "error", async () => { await loadData(); }); }
-    });
-  }
+  /* Tự làm mới khi quay lại tab; dữ liệu giống hệt thì loadData
+     không vẽ lại, tránh nhấp nháy. */
+  let lastLoad = Date.now();
+  document.addEventListener("visibilitychange", async () => {
+    if (document.visibilityState !== "visible" || Date.now() - lastLoad < 60000 || editing || pendingOps.length) return;
+    lastLoad = Date.now();
+    try { await loadData(); } catch (e) { setStatus("Chưa cập nhật được — Thử lại", "error", async () => { await loadData(); }); }
+  });
 }
 
-if (isLoggedIn()) enterApp(); else showLogin();
-
+/* Mở trang: hỏi máy chủ xem phiên còn đăng nhập không. */
+(async function bootAuth() {
+  try {
+    const me = await fetchMe();
+    currentUser = me;
+    if (!me) showLogin();
+    else if (me.mustChangePassword) showChangePassword();
+    else enterApp();
+  } catch (e) {
+    /* 401 = chưa đăng nhập, hiện màn hình đăng nhập bình thường;
+       lỗi mạng/máy chủ thì báo rõ để người dùng biết mà thử lại. */
+    showLogin(e.status === 401 ? "" : e.message);
+  }
+})();
