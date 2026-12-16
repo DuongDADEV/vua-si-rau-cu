@@ -295,11 +295,12 @@ function setStatus(text, kind, retry) {
   }
 }
 let toastTimer = null;
-/* Xoá: hiện dấu tích "Đã xoá" NGAY khi xác nhận, không vòng quay chờ
-   lưu nền; lưu nền chạy ngầm, thành công không báo lại. Các thao tác
-   lưu khác vẫn hiện "Đang …" kèm vòng quay rồi đổi sang "Đã …" khi xong
-   để không gây hiểu lầm. Lỗi thì thông báo đỏ ở lâu hơn, dữ liệu hoàn
-   tác và có nút Thử lại. */
+/* Thêm/sửa/thu tiền/xoá thường: hiện dấu tích "Đã lưu/Đã thu/Đã xoá"
+   NGAY khi bấm, không vòng quay chờ lưu nền; lưu nền chạy ngầm, thành
+   công không báo lại. Chỉ thao tác thật sự lâu (nhập Excel lớn, nhân
+   bản báo giá nhiều mặt hàng — op.longRunning) mới hiện "Đang …" kèm
+   vòng quay rồi đổi sang "Đã …" khi xong. Lỗi thì thông báo đỏ ở lâu
+   hơn, dữ liệu hoàn tác và có nút Thử lại. */
 function toast(msg, kind = "info") {
   const t = $("#toast");
   t.textContent = msg;
@@ -976,7 +977,9 @@ function rebuildOptimistic() {
   for (const op of pendingOps) applyOp(DB, op);
 }
 function updateSaveIndicator() {
-  if (pendingOps.length) setStatus("Đang lưu…", "busy");
+  /* Thao tác thường đã báo "Đã lưu" ngay nên góc màn hình không hiện
+     "Đang lưu…" nữa; chỉ thao tác lâu mới hiện "Đang xử lý…". */
+  if (pendingOps.some((op) => op.longRunning)) setStatus("Đang xử lý…", "busy");
   else if (!retryAction) setStatus("Đã lưu");
 }
 async function executeOp(op) {
@@ -1082,13 +1085,15 @@ function enqueueOp(op) {
     rebuildOptimistic();
     renderPreserving();
     updateSaveIndicator();
-    /* Phản hồi tức thì: dòng đã biến mất/thay đổi trên giao diện.
-       Xoá hiện "Đã xoá" luôn; thao tác khác hiện "Đang …" chờ lưu nền. */
-    if (isDeleteOp(op)) {
+    /* Phản hồi tức thì: dòng đã hiện/thay đổi/biến mất trên giao diện.
+       Thao tác thường hiện "Đã lưu/Đã thu/Đã xoá" luôn, lưu nền chạy
+       ngầm; chỉ thao tác lâu (nhập Excel lớn, nhân bản nhiều mặt hàng)
+       mới hiện "Đang …" chờ xong. */
+    if (op.longRunning) {
+      toast(opPendingMsg(op), "pending");
+    } else {
       op.immediateSuccess = true;
       toast(opSuccessMsg(op), "success");
-    } else {
-      toast(opPendingMsg(op), "pending");
     }
     opChain = opChain.then(() => executeOp(op));
     return opChain;
@@ -3130,7 +3135,8 @@ function saveImportedCatalog() {
     }
   }
   if (additions.length) ops.push({ type: "bulkAdd", collection: "catalog", records: additions });
-  saveBulk(ops, `Đã lưu danh mục: thêm ${additions.length} mặt hàng mới, cập nhật ${updated} mặt hàng.`);
+  saveBulk(ops, `Đã lưu danh mục: thêm ${additions.length} mặt hàng mới, cập nhật ${updated} mặt hàng.`,
+    { longRunning: catalogImportItems.length > 30 });
   catalogImportItems = [];
 }
 function bindCatalogActions(root) {
@@ -3285,7 +3291,8 @@ function saveImportedQuote() {
     if (additions.length) ops.push({ type: "bulkAdd", collection: "catalog", records: additions });
   }
   selectedQuoteBookId = bookId;
-  saveBulk(ops, `Đã lưu bảng báo giá ${items.length} mặt hàng cho ${customer}.`);
+  saveBulk(ops, `Đã lưu bảng báo giá ${items.length} mặt hàng cho ${customer}.`,
+    { longRunning: items.length > 30 });
   return true;
 }
 
@@ -3325,7 +3332,8 @@ function openCopyQuote(book) {
         ops.push({ type: "add", collection: "customers", record: { id: uid(), name: customer, limit: 0, creditDays: "", note: "" } });
       }
     }
-    saveBulk(ops, `Đã nhân bản báo giá cho ${targets.length} khách (bản nháp).`);
+    saveBulk(ops, `Đã nhân bản báo giá cho ${targets.length} khách (bản nháp).`,
+      { longRunning: targets.length * sourceItems.length > 30 });
     return true;
   });
   ["copyFrom", "copyTo"].forEach((id) => bindDateInput(document.getElementById(id)));
@@ -4364,10 +4372,10 @@ function viewGuide() {
         ${step(2, "Sửa:", "bấm nút ⋮ ở dòng cần sửa rồi chọn “Sửa”, chỉnh lại rồi bấm Lưu.")}
         ${step(3, "Xoá:", "bấm nút ⋮ ở dòng đó, chọn “Xoá”, rồi xác nhận “Xoá hẳn”. Muốn xoá nhiều đơn bán hoặc phiếu nhập cùng lúc: bấm “Chọn để xoá”, mọi dòng được tích sẵn, bỏ tích dòng muốn giữ rồi bấm nút xoá các mục đã chọn.")}
       </ol>
-      <p class="guide-para">Dữ liệu <b>tự lưu ngay</b> sau khi bấm Lưu, không cần bấm nút đồng bộ nào. Mở web lên là dữ liệu mới nhất tự tải về.</p>
+      <p class="guide-para">Dữ liệu <b>tự lưu ngay</b> sau khi bấm Lưu, thông báo “Đã lưu” hiện luôn, không cần bấm nút đồng bộ nào. Mở web lên là dữ liệu mới nhất tự tải về.</p>
       <div class="guide-status-list">
-        <p><span class="status-chip ok">Đã lưu</span> Mọi thứ đã lưu xong, yên tâm tắt trang.</p>
-        <p><span class="status-chip busy">Đang lưu...</span> Đang lưu, chờ vài giây, đừng tắt trang vội.</p>
+        <p><span class="status-chip ok">Đã lưu</span> Thông báo hiện ngay khi thêm, sửa, thu tiền hoặc xoá; cứ làm tiếp việc khác.</p>
+        <p><span class="status-chip busy">Đang xử lý...</span> Chỉ hiện khi nhập file Excel lớn hoặc nhân bản báo giá nhiều mặt hàng, chờ thông báo “Đã lưu” rồi hãy tắt trang.</p>
         <p><span class="status-chip error">Chưa lưu được — Thử lại</span> Kiểm tra kết nối mạng rồi bấm “Thử lại” ở góc màn hình.</p>
       </div>
     </section>
