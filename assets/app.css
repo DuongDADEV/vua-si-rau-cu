@@ -2636,3 +2636,36 @@ tr.delivery-dragging.delivery-settling{
   .delivery-customer-card.delivery-shift,
   .delivery-customer-card.delivery-dragging.delivery-settling{transition:none}
 }
+
+/* In phiếu: lựa chọn trái, xem trước phải */
+.delivery-print-modal{max-width:1280px;width:min(1280px,96vw)}
+.dp-meta{margin:3px 0 0;color:#5c7263;font-weight:700;font-size:14px}
+.dp-layout{display:grid;grid-template-columns:300px minmax(0,1fr);gap:16px;align-items:start}
+.dp-panel{background:#f4faf0;border:1.5px solid #cfe3c2;border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:10px;position:sticky;top:0}
+.dp-panel h3{margin:0 0 2px;font-size:17px;color:#17301f}
+.dp-cols-label{font-weight:800;color:#17301f;display:flex;flex-direction:column;gap:7px}
+.dp-cols-label select{padding:11px 12px;border:1.5px solid #b9dca6;border-radius:11px;background:#fff;color:#17301f;font:inherit;font-weight:700;min-height:48px;width:100%}
+.dp-opt{display:flex;align-items:flex-start;gap:11px;background:#fff;border:1.5px solid #d8e6cf;border-radius:12px;padding:11px 12px;cursor:pointer;min-height:50px}
+.dp-opt:hover{border-color:#8fce6e}
+.dp-opt input{width:24px;height:24px;accent-color:#2f9e44;flex:0 0 auto;margin-top:1px;cursor:pointer}
+.dp-opt b{display:block;color:#17301f;font-size:15px;line-height:1.35}
+.dp-opt small{display:block;color:#5c7263;font-weight:600;font-size:12.5px;margin-top:2px}
+.dp-panel .dp-hint{margin:2px 0 0}
+.dp-actions{display:flex;flex-direction:column;gap:9px;margin-top:4px}
+.dp-actions .btn{min-height:50px;font-size:16px}
+.dp-customer{flex:1;min-width:0}
+.dp-customer b{display:block;font-size:16.5px;line-height:1.3}
+.dp-customer small{display:block;color:#41634a;font-weight:650;font-size:12.5px;margin-top:2px;overflow-wrap:anywhere}
+.dp-receive{margin-top:9px;border-top:1px dashed #c4d6c9;padding-top:9px;font-size:13px;color:#41634a}
+.dp-cols-3 .dp-customer b,.dp-cols-4 .dp-customer b{font-size:14.5px}
+@media(max-width:860px){
+  .dp-layout{grid-template-columns:1fr}
+  .dp-panel{position:static}
+  .dp-actions{flex-direction:row;flex-wrap:wrap}
+  .dp-actions .btn{flex:1 1 30%}
+  .dp-preview-scroll{overflow-x:auto}
+}
+@media print{
+  body.printing-delivery .dp-panel{display:none!important}
+  body.printing-delivery .dp-layout{display:block}
+}

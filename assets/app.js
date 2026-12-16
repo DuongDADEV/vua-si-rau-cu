@@ -1205,6 +1205,7 @@ const SCHEMAS = {
     fields: [
       { key: "name", label: "Tên khách sỉ", type: "text", required: true },
       { key: "phone", label: "Số điện thoại / Zalo", type: "text", placeholder: "Ví dụ: 09xxxxxxxx", hint: "Để bấm Gọi / Zalo ở mục Giao hàng" },
+      { key: "address", label: "Địa chỉ giao", type: "text", full: true, placeholder: "Ví dụ: 12 Nguyễn Trãi, Thanh Xuân", hint: "Hiện trên phiếu giao hàng khi bật lựa chọn" },
       { key: "creditDays", label: "Số ngày được nợ", type: "number", min: 0, step: "1", allowEmpty: true, placeholder: "Ví dụ: 30", hint: "0 = trả ngay, để trống = chưa đặt" },
       { key: "note", label: "Ghi chú", type: "text", full: true }
     ]
@@ -4316,41 +4317,49 @@ function bindDeliveryOrder(root) {
 
 /* Phiếu giao hàng in A4: một tờ nhiều khách theo thứ tự giao đã xếp,
    ô tích từng món khi soạn, hoá đơn tổng/ghi chú tô nổi bật. */
-let deliveryPrintCols = "auto";
-let deliveryPrintMoney = true;
+const DP_DEFAULTS = { cols: "auto", money: true, debt: true, contact: true, check: true, sign: false, noteHighlight: true };
+let deliveryPrintOpts = (() => {
+  try { return { ...DP_DEFAULTS, ...(JSON.parse(localStorage.getItem("vuaSiDeliveryPrintOpts") || "{}")) }; }
+  catch (e) { return { ...DP_DEFAULTS }; }
+})();
+function saveDeliveryPrintOpts() {
+  try { localStorage.setItem("vuaSiDeliveryPrintOpts", JSON.stringify(deliveryPrintOpts)); } catch (e) {}
+}
 function deliveryAutoCols(count) {
   if (count <= 2) return 1;
   if (count <= 6) return 2;
   if (count <= 12) return 3;
   return 4;
 }
-function deliveryPrintSheetHTML(groups, date, cols, showMoney) {
+function deliveryPrintSheetHTML(groups, date, cols, opts) {
   const allRows = groups.flatMap((g) => g.rows);
   const blocks = groups.map((g, gi) => {
     const total = sum(g.rows, saleTotal);
     const debt = sum(g.rows, saleDebt);
+    const master = (DB.customers || []).find((c) => c.name === g.name) || {};
+    const contact = opts.contact
+      ? [master.phone, master.address].filter((x) => String(x || "").trim()).map((x) => esc(x)).join(" · ") : "";
     const items = g.rows.map((s) => {
-      const special = isLump(s) || String(s.note || "").trim();
+      const special = opts.noteHighlight && (isLump(s) || String(s.note || "").trim());
       const qty = isLump(s)
-        ? (showMoney ? money(saleTotal(s)) : "Hoá đơn tổng")
+        ? (opts.money ? money(saleTotal(s)) : "Hoá đơn tổng")
         : `${kg(s.kgReal)}<span class="dp-order">đặt ${kg(s.kgOrder)}</span>`;
-      const name = isLump(s)
-        ? `<span class="dp-lump">Hoá đơn tổng</span>`
-        : esc(s.product);
-      const note = String(s.note || "").trim()
-        ? `<div class="dp-note">Lưu ý: ${esc(s.note)}</div>` : "";
+      const name = isLump(s) ? `<span class="dp-lump">Hoá đơn tổng</span>` : esc(s.product);
+      const note = String(s.note || "").trim() ? `<div class="dp-note">Lưu ý: ${esc(s.note)}</div>` : "";
       return `<li class="${special ? "dp-special" : ""}">
-        <span class="dp-check" aria-hidden="true"></span>
+        ${opts.check ? `<span class="dp-check" aria-hidden="true"></span>` : ""}
         <span class="dp-item-main"><span class="dp-item-name">${name}</span>${note}</span>
         <span class="dp-qty">${qty}</span>
       </li>`;
     }).join("");
-    const foot = showMoney
-      ? `<div class="dp-foot"><span>Tổng phải thu <b>${money(total)}</b></span><span>${debt > 0 ? `Còn nợ <b class="dp-debt">${money(debt)}</b>` : `<b class="dp-paid">Đã trả đủ</b>`}</span></div>`
-      : "";
+    const footParts = [];
+    if (opts.money) footParts.push(`<span>Tổng phải thu <b>${money(total)}</b></span>`);
+    if (opts.debt) footParts.push(`<span>${debt > 0 ? `Còn nợ <b class="dp-debt">${money(debt)}</b>` : `<b class="dp-paid">Đã trả đủ</b>`}</span>`);
+    const foot = footParts.length ? `<div class="dp-foot">${footParts.join("")}</div>` : "";
+    const sign = opts.sign ? `<div class="dp-receive">Ký nhận: ______________&emsp;Giờ giao: ______</div>` : "";
     return `<section class="dp-block">
-      <header><span class="dp-seq">${gi + 1}</span><b>${esc(g.name)}</b><span class="dp-count">${g.rows.length} món</span></header>
-      <ul>${items}</ul>${foot}
+      <header><span class="dp-seq">${gi + 1}</span><span class="dp-customer"><b>${esc(g.name)}</b>${contact ? `<small>${contact}</small>` : ""}</span><span class="dp-count">${g.rows.length} món</span></header>
+      <ul>${items}</ul>${foot}${sign}
     </section>`;
   }).join("");
   return `<div class="dp-head">
@@ -4370,12 +4379,13 @@ function renderDeliveryPrintPreview() {
   const groups = deliveryPrintOnly
     ? allGroups.filter((g) => g.name === deliveryPrintOnly)
     : allGroups.filter((g) => selected.has(g.name));
-  const cols = deliveryPrintCols === "auto" ? deliveryAutoCols(groups.length)
-    : Math.max(1, Math.min(4, Number(deliveryPrintCols) || 1));
+  const cols = deliveryPrintOpts.cols === "auto" ? deliveryAutoCols(groups.length)
+    : Math.max(1, Math.min(4, Number(deliveryPrintOpts.cols) || 1));
   const sheet = wrap.querySelector(".dp-sheet");
   sheet.className = `dp-sheet dp-cols-${cols}`;
-  sheet.innerHTML = deliveryPrintSheetHTML(groups, deliveryDate, cols, deliveryPrintMoney);
-  /* 1-2 cột in dọc A4, 3-4 cột in ngang cho đủ bề ngang mỗi khối */
+  sheet.innerHTML = deliveryPrintSheetHTML(groups, deliveryDate, cols, deliveryPrintOpts);
+  const meta = wrap.querySelector("#deliveryPrintMeta");
+  if (meta) meta.textContent = `${groups.length} khách đã gom · ${cols} cột${cols >= 3 ? " · giấy ngang" : " · giấy dọc"}`;
   let pageStyle = $("#deliveryPageStyle");
   if (!pageStyle) {
     pageStyle = document.createElement("style");
@@ -4392,39 +4402,54 @@ function closeDeliveryPrint() {
 function openDeliveryPrint(onlyCustomer = "") {
   deliveryPrintOnly = onlyCustomer || "";
   closeDeliveryPrint();
+  const o = deliveryPrintOpts;
+  const check = (key, label, hint = "") => `<label class="dp-opt"><input type="checkbox" data-dp-opt="${key}" ${o[key] ? "checked" : ""}><span><b>${label}</b>${hint ? `<small>${hint}</small>` : ""}</span></label>`;
   const wrap = document.createElement("div");
   wrap.id = "deliveryPrintWrap";
   wrap.className = "modal-wrap delivery-print-wrap";
   wrap.innerHTML = `<div class="modal delivery-print-modal" role="dialog" aria-modal="true" aria-labelledby="deliveryPrintTitle">
-    <div class="modal-head"><h2 id="deliveryPrintTitle">Phiếu giao hàng${deliveryPrintOnly ? " — " + esc(deliveryPrintOnly) : ""} ngày ${dmy(deliveryDate)}</h2>
+    <div class="modal-head"><div><h2 id="deliveryPrintTitle">In phiếu giao hàng${deliveryPrintOnly ? " — " + esc(deliveryPrintOnly) : ""}</h2>
+      <p class="dp-meta" id="deliveryPrintMeta"></p></div>
       <button type="button" class="icon-btn" id="deliveryPrintClose" aria-label="Đóng">✕</button></div>
-    <div class="dp-controls">
-      <label>Số cột
-        <select id="deliveryPrintCols">
-          <option value="auto">Tự động</option><option value="1">1 cột</option>
-          <option value="2">2 cột</option><option value="3">3 cột</option><option value="4">4 cột</option>
-        </select>
-      </label>
-      <label class="dp-money-toggle"><input type="checkbox" id="deliveryPrintMoney" ${deliveryPrintMoney ? "checked" : ""}> Hiện tiền và còn nợ</label>
-      <span class="dp-controls-spacer"></span>
-      <button type="button" class="btn ghost" id="deliveryPrintCancel">Đóng</button>
-      <button type="button" class="btn dp-print-btn" id="deliveryPrintGo">In / Lưu PDF</button>
+    <div class="dp-layout">
+      <aside class="dp-panel" aria-label="Lựa chọn hiển thị trên phiếu">
+        <h3>Hiện trên phiếu</h3>
+        <label class="dp-cols-label">Số cột
+          <select id="deliveryPrintCols">
+            <option value="auto">Tự động</option><option value="1">1 cột</option>
+            <option value="2">2 cột</option><option value="3">3 cột</option><option value="4">4 cột</option>
+          </select>
+        </label>
+        ${check("money", "Tổng tiền từng khách")}
+        ${check("debt", "Còn nợ / đã trả đủ")}
+        ${check("contact", "Số điện thoại, địa chỉ", "Chỉ hiện khi khách đã nhập")}
+        ${check("check", "Ô tích soạn từng món")}
+        ${check("sign", "Ô ký nhận, giờ giao")}
+        ${check("noteHighlight", "Ghi chú nổi bật", "Tô vàng hoá đơn tổng và lưu ý")}
+        <p class="dp-hint">Tích chọn tới đâu phiếu bên phải đổi ngay. Lựa chọn tự nhớ cho lần in sau trên máy này.</p>
+        <div class="dp-actions">
+          <button type="button" class="btn dp-print-btn" id="deliveryPrintGo">In phiếu</button>
+          <button type="button" class="btn ghost" id="deliveryPrintPdf">Lưu PDF</button>
+          <button type="button" class="btn ghost" id="deliveryPrintCancel">Đóng</button>
+        </div>
+        <p class="dp-hint">Lưu PDF: trong hộp in chọn “Lưu dưới dạng PDF” để gửi Zalo.</p>
+      </aside>
+      <div class="dp-preview-scroll"><div class="dp-sheet"></div></div>
     </div>
-    <p class="dp-hint">Phiếu xếp theo thứ tự giao đã sắp ở danh sách. In giấy hoặc chọn “Lưu dưới dạng PDF” trong hộp in để gửi Zalo.</p>
-    <div class="dp-preview-scroll"><div class="dp-sheet"></div></div>
   </div>`;
   document.body.appendChild(wrap);
   const colsSel = wrap.querySelector("#deliveryPrintCols");
-  colsSel.value = deliveryPrintCols;
-  colsSel.addEventListener("change", () => { deliveryPrintCols = colsSel.value; renderDeliveryPrintPreview(); });
-  wrap.querySelector("#deliveryPrintMoney").addEventListener("change", (e) => {
-    deliveryPrintMoney = e.target.checked;
+  colsSel.value = o.cols;
+  colsSel.addEventListener("change", () => { deliveryPrintOpts.cols = colsSel.value; saveDeliveryPrintOpts(); renderDeliveryPrintPreview(); });
+  wrap.querySelectorAll("[data-dp-opt]").forEach((box) => box.addEventListener("change", () => {
+    deliveryPrintOpts[box.dataset.dpOpt] = box.checked;
+    saveDeliveryPrintOpts();
     renderDeliveryPrintPreview();
-  });
+  }));
   wrap.querySelector("#deliveryPrintClose").addEventListener("click", closeDeliveryPrint);
   wrap.querySelector("#deliveryPrintCancel").addEventListener("click", closeDeliveryPrint);
   wrap.addEventListener("click", (e) => { if (e.target === wrap) closeDeliveryPrint(); });
-  wrap.querySelector("#deliveryPrintGo").addEventListener("click", () => {
+  const doPrint = () => {
     document.body.classList.add("printing-delivery");
     const cleanup = () => {
       document.body.classList.remove("printing-delivery");
@@ -4433,7 +4458,9 @@ function openDeliveryPrint(onlyCustomer = "") {
     window.addEventListener("afterprint", cleanup);
     setTimeout(() => window.print(), 60);
     setTimeout(cleanup, 4000);
-  });
+  };
+  wrap.querySelector("#deliveryPrintGo").addEventListener("click", doPrint);
+  wrap.querySelector("#deliveryPrintPdf").addEventListener("click", doPrint);
   renderDeliveryPrintPreview();
 }
 
@@ -4922,7 +4949,7 @@ const SECTION_INFO = {
         <li>Bước <b>1 · Soạn hàng</b>: hàng cần lấy theo loại, chia theo từng khách, còn trong vựa bao nhiêu. Bước <b>2 · Hàng thiếu</b>: loại nào thiếu cần mua thêm, bấm Sao chép để dán gửi Zalo.</li>
         <li>Bước <b>3 · Đi giao</b>: từng đơn giao kèm trạng thái. Bấm nút xanh để chuyển Chờ cân, Đã chốt cân, Đang giao, Đã giao. Có số điện thoại của khách thì bấm Gọi hoặc Zalo ngay tại dòng; thêm số ở Công nợ khách, sửa thông tin khách.</li>
         <li><b>Sắp thứ tự giao:</b> kéo tay cầm ⠿ ở cột Thứ tự giao (máy tính và điện thoại đều kéo được) hoặc bấm nút ↑ ↓, khách giao sớm xếp trước. Thứ tự tự lưu và đồng bộ sang các máy khác theo từng ngày giao.</li>
-        <li><b>In phiếu giao hàng:</b> bấm nút In phiếu giao hàng để xem trước tờ A4 nhiều khách theo đúng thứ tự đã xếp, mỗi khách một khối có ô tích từng món khi soạn. Chọn số cột 1-4 hoặc để Tự động, bật/tắt hiện tiền và còn nợ, rồi bấm In / Lưu PDF.</li>
+        <li><b>In phiếu giao hàng:</b> bấm nút In phiếu giao hàng để mở màn hình xem trước, bên trái chọn số cột, hiện tiền, còn nợ, số điện thoại địa chỉ, ô tích soạn, ô ký nhận, ghi chú nổi bật; phiếu bên phải đổi ngay theo lựa chọn và tự nhớ cho lần in sau. Bấm In phiếu, hoặc Lưu PDF rồi chọn “Lưu dưới dạng PDF” trong hộp in.</li>
       </ol>
       <h3>Lưu ý</h3>
       <ul>
