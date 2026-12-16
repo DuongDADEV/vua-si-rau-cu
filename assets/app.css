@@ -2182,3 +2182,35 @@ td{border-bottom-color:#eadfc9}
   .delete-ghost col{display:none}
   .delete-ghost tr{margin:0}
 }
+
+/* Thông báo nổi: căn giữa thật (hiệu ứng riêng giữ translateX(-50%),
+   không dùng riseIn vì transform của nó ghi đè căn giữa làm lệch phải).
+   Bề ngang vừa nội dung nên câu ngắn nằm một hàng; câu dài tự xuống
+   hàng cân đối trong khung, không tràn mép. */
+.toast{
+  left:50%;right:auto;
+  bottom:max(20px,env(safe-area-inset-bottom));
+  transform:translateX(-50%);
+  width:max-content;
+  max-width:min(calc(100vw - 32px),560px);
+  justify-content:center;
+  text-align:center;
+  text-wrap:balance;
+  line-height:1.35;
+  animation:toastIn .28s ease both;
+}
+@keyframes toastIn{
+  from{opacity:0;transform:translate(-50%,8px)}
+  to{opacity:1;transform:translate(-50%,0)}
+}
+@media(max-width:760px){
+  .toast{
+    max-width:calc(100vw - 24px);
+    padding:11px 16px;
+    border-radius:24px;
+    font-size:15px;
+  }
+}
+@media (prefers-reduced-motion:reduce){
+  .toast{animation:none}
+}
