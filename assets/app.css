@@ -2702,3 +2702,119 @@ tr.delivery-dragging.delivery-settling{
   body.printing-delivery .dp-sheet{width:auto;min-height:0;padding:0;transform:none!important}
   body.printing-delivery .dp-sheet.dp-cols-1 .dp-grid{max-width:none}
 }
+
+/* ===== Cỡ giao diện 100% (trước cảm giác 90%): tăng ~11% =====
+   Chữ, nút, khoảng cách, bảng, thanh bên cùng lớn lên cân đối.
+   Màn 1366 vẫn nằm một khung, điện thoại không tràn ngang;
+   khổ in phiếu giữ nguyên nhờ đặt lại cỡ chữ khi in. */
+:root{--radius:22px}
+body{font-size:16.7px}
+.sidebar{width:272px;flex:0 0 272px;padding:20px 16px;gap:18px}
+.brand{gap:11px}
+.brand .logo{flex:0 0 54px}
+.brand .logo svg{width:54px;height:54px}
+.brand strong{font-size:19px}
+#nav{gap:5px}
+.nav-item{gap:12px;padding:12px 14px;border-radius:15px;font-size:16.7px}
+.nav-item .nav-icon{width:24px;height:24px;flex-basis:24px}
+.nav-item .nav-icon svg{width:23px;height:23px}
+.nav-item .badge{min-width:24px;font-size:13px}
+.topbar,.content{width:min(1380px,100%);padding-inline:16px}
+.topbar{gap:13px;padding-top:18px}
+.top-title h1{font-size:27px}
+.top-title p{font-size:15px}
+.content{padding-top:16px;padding-bottom:27px}
+.icon-btn{width:47px;height:47px;font-size:20px;border-radius:15px}
+.section-info-btn{width:42px;height:42px}
+.section-info-btn img{width:22px;height:22px}
+.grid{gap:16px}
+.card{padding:18px}
+.kpi .label{font-size:14.5px;gap:8px}
+.kpi .kpi-icon{width:29px;height:29px;flex-basis:29px;border-radius:9px}
+.kpi .kpi-icon svg{width:19px;height:19px}
+.kpi .value{font-size:27px}
+.kpi .hint{font-size:14px}
+.card h3{font-size:18px;margin-bottom:13px}
+.section-head{gap:11px;margin-bottom:14px}
+.section-head h2{font-size:21px}
+.toolbar{gap:9px;margin-bottom:14px}
+.toolbar input[type=search]{min-width:200px}
+.toolbar input[type=search],.toolbar .date-input,.toolbar select,
+.field input,.field select,.field textarea,.pick-btn{
+  padding:12px 15px;border-radius:13px;
+}
+.btn{padding:12px 20px;border-radius:13px}
+.btn.small{padding:9px 14px;font-size:14.5px;border-radius:13px}
+.pill{padding:3px 11px;font-size:14px}
+.alert-row{gap:11px;padding:15px 18px;font-size:16px;border-radius:17px}
+.table-wrap{border-radius:20px}
+th,td{padding:11px 12px;font-size:15px}
+th{font-size:12.5px}
+.cell-note{font-size:13.5px}
+.modal{padding:27px}
+.modal-head h2{font-size:21px}
+.field label{font-size:14.5px}
+.field-hint{font-size:13.5px}
+.segmented{border-radius:15px;padding:7px}
+.segmented-btn{border-radius:12px;padding:12px 13px}
+.guide-title{font-size:28px}
+.guide-head-text p{font-size:16px}
+.guide-card h3{font-size:19px}
+.guide-steps li,.guide-items li,.guide-para{font-size:16.7px}
+.faq-item summary{font-size:16.7px}
+.faq-item p,.guide-section-card p{font-size:16px}
+.delivery-customer-head{gap:15px;padding:16px 18px}
+.delivery-customer-name b{font-size:22px}
+.delivery-customer-name span{font-size:16px}
+.delivery-customer-summary b{font-size:20px}
+.delivery-customer-summary small{font-size:14.5px}
+.delivery-items{padding:2px 18px 9px}
+.delivery-item{gap:15px;padding:12px 0;font-size:17.5px}
+.delivery-item-product b{font-size:18.5px}
+.delivery-item-kg span{font-size:15px}
+.login-card h1{font-size:30px}
+.login-sub{font-size:17.5px}
+.login-field>span:first-child{font-size:17px}
+@media(max-width:760px){
+  body{font-size:16px}
+  .sidebar{width:min(320px,88vw);flex-basis:min(320px,88vw);padding:20px 16px}
+  .burger{flex-basis:47px}
+  .topbar,.content{padding-inline:15px}
+  .content{padding-top:13px;padding-bottom:27px}
+  .mobile-brand{gap:11px}
+  .mobile-brand .logo{flex-basis:45px}
+  .mobile-brand .logo svg{width:45px;height:45px}
+  .mobile-brand strong{font-size:18.5px}
+  .mobile-brand .mb-section{font-size:14.5px}
+  .card{padding:20px}
+  .kpi{padding:18px}
+  .kpi .value{font-size:22px}
+  .alert-row{font-size:15px;padding:14px 16px}
+  tr{padding:11px 20px 15px;margin-bottom:15px}
+  td{padding-block:10px;gap:15px}
+  td::before{font-size:14px;flex-basis:112px}
+  td.pri-1{font-size:18px}
+  .toolbar .btn{min-height:50px}
+  .pick-btn{min-height:50px;padding:12px 15px}
+  .actions .btn.small{min-height:50px;padding:12px 15px;font-size:15.5px}
+  .qi-card{padding:18px}
+  .qi-title b{font-size:17.5px}
+  .guide-title{font-size:24px}
+  .delivery-customer-head{padding:16px}
+  .delivery-customer-name b{font-size:22px}
+  .delivery-item{font-size:17px}
+}
+@media(max-width:420px){
+  body{font-size:16px}
+  .topbar,.content{padding-inline:13px}
+  .card{padding:18px}
+  .kpi .value{font-size:20px}
+  .mobile-brand strong{font-size:16.5px}
+  .btn{padding:11px 15px}
+  tr{padding:9px 18px 13px}
+  .qi-card{padding:16px}
+  .modal{padding:22px}
+}
+@media print{
+  body{font-size:15px}
+}
