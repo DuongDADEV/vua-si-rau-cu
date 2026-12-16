@@ -4034,13 +4034,262 @@ function viewSales() {
     ${tableHTML([{ label: "Ngày" }, { label: "Khách sỉ" }, { label: "Loại rau củ" }, { label: "Kg cân / đặt", num: true }, { label: "Giá/kg", num: true }, { label: "Bao bì / VC", num: true }, { label: "Tổng / đã thu", num: true }, { label: "Còn nợ", num: true }], body, total, { select: isBulkSelecting("sales"), actionsLabel: "", className: "product-table sales-table" + (isBulkSelecting("sales") ? " bulk-selecting" : "") })}`;
 }
 
-/* Giao hàng hôm nay */
+/* Giao hàng hôm nay: thứ tự giao + phiếu in
+   Thứ tự giao xếp theo KHÁCH (mọi mặt hàng của một khách đi cùng nhau,
+   đúng cách soạn/giao thật của vựa gia đình). Thứ tự lưu trên thiết bị
+   theo từng ngày giao nên mở lại trang vẫn giữ, không cần cập nhật hệ
+   thống lưu trữ phía sau; khách mới thêm sau tự xếp cuối danh sách. */
+const DELIVERY_ORDER_KEY = "vua-si-delivery-order.v1";
+function readDeliveryOrders() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(DELIVERY_ORDER_KEY) || "{}");
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+  } catch (e) { return {}; }
+}
+function saveDeliveryOrder(date, names) {
+  try {
+    const all = readDeliveryOrders();
+    all[date] = names;
+    /* Chỉ giữ 60 ngày gần nhất cho nhẹ máy */
+    const keys = Object.keys(all).sort();
+    while (keys.length > 60) delete all[keys.shift()];
+    localStorage.setItem(DELIVERY_ORDER_KEY, JSON.stringify(all));
+  } catch (e) { /* máy chặn lưu trữ: thứ tự vẫn áp dụng trong phiên này */ }
+}
+function deliveryGroups(rows, date) {
+  const map = new Map();
+  for (const s of rows) {
+    const name = String(s.customer || "").trim() || "Khách chưa đặt tên";
+    if (!map.has(name)) map.set(name, []);
+    map.get(name).push(s);
+  }
+  const saved = readDeliveryOrders()[date];
+  const names = [...map.keys()];
+  if (Array.isArray(saved)) {
+    names.sort((a, b) => {
+      const ia = saved.indexOf(a), ib = saved.indexOf(b);
+      if (ia < 0 && ib < 0) return 0;
+      if (ia < 0) return 1;
+      if (ib < 0) return -1;
+      return ia - ib;
+    });
+  }
+  return names.map((name) => ({ name, rows: map.get(name) }));
+}
+function deliveryOrderNamesFromDOM(root) {
+  const names = [];
+  root.querySelectorAll("[data-delivery-customer]").forEach((el) => {
+    const name = el.dataset.deliveryCustomer;
+    if (name && !names.includes(name)) names.push(name);
+  });
+  return names;
+}
+function applyDeliveryOrder(names) {
+  saveDeliveryOrder(deliveryDate, names);
+  renderPreserving();
+  toast("Đã lưu thứ tự giao.", "success");
+}
+function moveDeliveryCustomer(root, name, delta) {
+  const names = deliveryOrderNamesFromDOM(root);
+  const i = names.indexOf(name);
+  const j = i + delta;
+  if (i < 0 || j < 0 || j >= names.length) return;
+  [names[i], names[j]] = [names[j], names[i]];
+  applyDeliveryOrder(names);
+}
+/* Kéo thả bằng Pointer Events: dùng chung chuột máy tính và cảm ứng
+   điện thoại. Chỉ kéo bằng tay cầm ⠿ để không cản cuộn trang; nút
+   lên/xuống là đường dự phòng cho người không quen kéo. */
+function bindDeliveryOrder(root) {
+  root.querySelectorAll("[data-delivery-move]").forEach((b) => {
+    b.addEventListener("click", () => moveDeliveryCustomer(root, b.dataset.deliveryCustomer, Number(b.dataset.deliveryMove)));
+  });
+  root.querySelectorAll("[data-delivery-drag]").forEach((handle) => {
+    handle.addEventListener("pointerdown", (ev) => {
+      if (ev.pointerType === "mouse" && ev.button !== 0) return;
+      const name = handle.dataset.deliveryCustomer;
+      const names = deliveryOrderNamesFromDOM(root);
+      if (names.length < 2) return;
+      ev.preventDefault();
+      const startY = ev.clientY;
+      let insertAt = names.indexOf(name);
+      let moved = false;
+      const groupRows = () => [...root.querySelectorAll("[data-delivery-customer]")]
+        .filter((el) => el.dataset.deliveryCustomer === name)
+        .map((el) => el.closest("tr")).filter(Boolean);
+      groupRows().forEach((tr) => tr.classList.add("delivery-dragging"));
+      document.body.classList.add("delivery-drag-active");
+      const clearMarks = () => root.querySelectorAll(".delivery-drop-before,.delivery-drop-after")
+        .forEach((el) => el.classList.remove("delivery-drop-before", "delivery-drop-after"));
+      const onMove = (e2) => {
+        if (Math.abs(e2.clientY - startY) > 6) moved = true;
+        if (!moved) return;
+        /* Vị trí chèn theo điểm giữa từng khối khách (dòng đầu mỗi khách) */
+        const firsts = names.map((n) => {
+          const el = [...root.querySelectorAll("[data-delivery-customer]")]
+            .find((x) => x.dataset.deliveryCustomer === n);
+          const tr = el && el.closest("tr");
+          if (!tr) return null;
+          const rowsOf = [...root.querySelectorAll("[data-delivery-customer]")]
+            .filter((x) => x.dataset.deliveryCustomer === n)
+            .map((x) => x.closest("tr")).filter(Boolean);
+          const top = Math.min(...rowsOf.map((r) => r.getBoundingClientRect().top));
+          const bottom = Math.max(...rowsOf.map((r) => r.getBoundingClientRect().bottom));
+          return { name: n, tr, mid: (top + bottom) / 2, top, bottom };
+        }).filter(Boolean);
+        insertAt = firsts.filter((f) => e2.clientY > f.mid).length;
+        clearMarks();
+        const target = firsts[Math.min(insertAt, firsts.length - 1)];
+        if (target) target.tr.classList.add(insertAt >= firsts.length ? "delivery-drop-after" : "delivery-drop-before");
+      };
+      const onUp = () => {
+        document.removeEventListener("pointermove", onMove);
+        document.removeEventListener("pointerup", onUp);
+        document.removeEventListener("pointercancel", onUp);
+        clearMarks();
+        groupRows().forEach((tr) => tr.classList.remove("delivery-dragging"));
+        document.body.classList.remove("delivery-drag-active");
+        if (!moved) return;
+        const from = names.indexOf(name);
+        const next = names.filter((n) => n !== name);
+        let at = insertAt > from ? insertAt - 1 : insertAt;
+        at = Math.max(0, Math.min(at, next.length));
+        next.splice(at, 0, name);
+        if (next.join("\u0001") !== names.join("\u0001")) applyDeliveryOrder(next);
+      };
+      document.addEventListener("pointermove", onMove);
+      document.addEventListener("pointerup", onUp);
+      document.addEventListener("pointercancel", onUp);
+    });
+  });
+  const printBtn = root.querySelector("#deliveryPrintBtn");
+  if (printBtn) printBtn.addEventListener("click", openDeliveryPrint);
+}
+
+/* Phiếu giao hàng in A4: một tờ nhiều khách theo thứ tự giao đã xếp,
+   ô tích từng món khi soạn, hoá đơn tổng/ghi chú tô nổi bật. */
+let deliveryPrintCols = "auto";
+let deliveryPrintMoney = true;
+function deliveryAutoCols(count) {
+  if (count <= 2) return 1;
+  if (count <= 6) return 2;
+  if (count <= 12) return 3;
+  return 4;
+}
+function deliveryPrintSheetHTML(groups, date, cols, showMoney) {
+  const allRows = groups.flatMap((g) => g.rows);
+  const blocks = groups.map((g, gi) => {
+    const total = sum(g.rows, saleTotal);
+    const debt = sum(g.rows, saleDebt);
+    const items = g.rows.map((s) => {
+      const special = isLump(s) || String(s.note || "").trim();
+      const qty = isLump(s)
+        ? (showMoney ? money(saleTotal(s)) : "Hoá đơn tổng")
+        : `${kg(s.kgReal)}<span class="dp-order">đặt ${kg(s.kgOrder)}</span>`;
+      const name = isLump(s)
+        ? `<span class="dp-lump">Hoá đơn tổng</span>`
+        : esc(s.product);
+      const note = String(s.note || "").trim()
+        ? `<div class="dp-note">Lưu ý: ${esc(s.note)}</div>` : "";
+      return `<li class="${special ? "dp-special" : ""}">
+        <span class="dp-check" aria-hidden="true"></span>
+        <span class="dp-item-main"><span class="dp-item-name">${name}</span>${note}</span>
+        <span class="dp-qty">${qty}</span>
+      </li>`;
+    }).join("");
+    const foot = showMoney
+      ? `<div class="dp-foot"><span>Tổng phải thu <b>${money(total)}</b></span><span>${debt > 0 ? `Còn nợ <b class="dp-debt">${money(debt)}</b>` : `<b class="dp-paid">Đã trả đủ</b>`}</span></div>`
+      : "";
+    return `<section class="dp-block">
+      <header><span class="dp-seq">${gi + 1}</span><b>${esc(g.name)}</b><span class="dp-count">${g.rows.length} món</span></header>
+      <ul>${items}</ul>${foot}
+    </section>`;
+  }).join("");
+  return `<div class="dp-head">
+      <div><h2>PHIẾU GIAO HÀNG</h2><p>Ngày giao ${dmy(date)}</p></div>
+      <p class="dp-summary">${groups.length} khách · ${allRows.length} đơn · ${kg(sum(allRows, kgRealOf))} cân thực</p>
+    </div>
+    <div class="dp-grid" style="grid-template-columns:repeat(${cols},minmax(0,1fr))">${blocks}</div>
+    <p class="dp-sign">Người soạn ký: ____________________&emsp;Người giao ký: ____________________</p>`;
+}
+function renderDeliveryPrintPreview() {
+  const wrap = $("#deliveryPrintWrap");
+  if (!wrap) return;
+  const rows = DB.sales.filter((s) => s.date === deliveryDate);
+  const groups = deliveryGroups(rows, deliveryDate);
+  const cols = deliveryPrintCols === "auto" ? deliveryAutoCols(groups.length)
+    : Math.max(1, Math.min(4, Number(deliveryPrintCols) || 1));
+  const sheet = wrap.querySelector(".dp-sheet");
+  sheet.className = `dp-sheet dp-cols-${cols}`;
+  sheet.innerHTML = deliveryPrintSheetHTML(groups, deliveryDate, cols, deliveryPrintMoney);
+  /* 1-2 cột in dọc A4, 3-4 cột in ngang cho đủ bề ngang mỗi khối */
+  let pageStyle = $("#deliveryPageStyle");
+  if (!pageStyle) {
+    pageStyle = document.createElement("style");
+    pageStyle.id = "deliveryPageStyle";
+    document.head.appendChild(pageStyle);
+  }
+  pageStyle.textContent = `@media print { @page { size: A4 ${cols >= 3 ? "landscape" : "portrait"}; margin: 10mm; } }`;
+}
+function closeDeliveryPrint() {
+  const wrap = $("#deliveryPrintWrap");
+  if (wrap) wrap.remove();
+  document.body.classList.remove("printing-delivery");
+}
+function openDeliveryPrint() {
+  closeDeliveryPrint();
+  const wrap = document.createElement("div");
+  wrap.id = "deliveryPrintWrap";
+  wrap.className = "modal-wrap delivery-print-wrap";
+  wrap.innerHTML = `<div class="modal delivery-print-modal" role="dialog" aria-modal="true" aria-labelledby="deliveryPrintTitle">
+    <div class="modal-head"><h2 id="deliveryPrintTitle">Phiếu giao hàng ngày ${dmy(deliveryDate)}</h2>
+      <button type="button" class="icon-btn" id="deliveryPrintClose" aria-label="Đóng">✕</button></div>
+    <div class="dp-controls">
+      <label>Số cột
+        <select id="deliveryPrintCols">
+          <option value="auto">Tự động</option><option value="1">1 cột</option>
+          <option value="2">2 cột</option><option value="3">3 cột</option><option value="4">4 cột</option>
+        </select>
+      </label>
+      <label class="dp-money-toggle"><input type="checkbox" id="deliveryPrintMoney" ${deliveryPrintMoney ? "checked" : ""}> Hiện tiền và còn nợ</label>
+      <span class="dp-controls-spacer"></span>
+      <button type="button" class="btn ghost" id="deliveryPrintCancel">Đóng</button>
+      <button type="button" class="btn dp-print-btn" id="deliveryPrintGo">In / Lưu PDF</button>
+    </div>
+    <p class="dp-hint">Phiếu xếp theo thứ tự giao đã sắp ở danh sách. In giấy hoặc chọn “Lưu dưới dạng PDF” trong hộp in để gửi Zalo.</p>
+    <div class="dp-preview-scroll"><div class="dp-sheet"></div></div>
+  </div>`;
+  document.body.appendChild(wrap);
+  const colsSel = wrap.querySelector("#deliveryPrintCols");
+  colsSel.value = deliveryPrintCols;
+  colsSel.addEventListener("change", () => { deliveryPrintCols = colsSel.value; renderDeliveryPrintPreview(); });
+  wrap.querySelector("#deliveryPrintMoney").addEventListener("change", (e) => {
+    deliveryPrintMoney = e.target.checked;
+    renderDeliveryPrintPreview();
+  });
+  wrap.querySelector("#deliveryPrintClose").addEventListener("click", closeDeliveryPrint);
+  wrap.querySelector("#deliveryPrintCancel").addEventListener("click", closeDeliveryPrint);
+  wrap.addEventListener("click", (e) => { if (e.target === wrap) closeDeliveryPrint(); });
+  wrap.querySelector("#deliveryPrintGo").addEventListener("click", () => {
+    document.body.classList.add("printing-delivery");
+    const cleanup = () => {
+      document.body.classList.remove("printing-delivery");
+      window.removeEventListener("afterprint", cleanup);
+    };
+    window.addEventListener("afterprint", cleanup);
+    setTimeout(() => window.print(), 60);
+    setTimeout(cleanup, 4000);
+  });
+  renderDeliveryPrintPreview();
+}
+
 function viewDelivery() {
   if (!deliveryDate) {
     const dates = uniq(DB.sales.map((s) => s.date));
     deliveryDate = dates.length ? dates[dates.length - 1] : todayISO();
   }
   const rows = DB.sales.filter((s) => s.date === deliveryDate);
+  const groups = deliveryGroups(rows, deliveryDate);
   const byProduct = {};
   for (const s of rows) {
     if (isLump(s)) continue; /* hoá đơn tổng không có kg để soạn theo loại, vẫn hiện ở danh sách đơn giao */
@@ -4052,24 +4301,34 @@ function viewDelivery() {
     { label: "Số đơn", num: true, html: v.orders },
     { label: "Kg cân / đặt", num: true, html: `${kg(v.kgReal)}<div class="cell-note">đặt ${kg(v.kgOrder)}</div>` }
   ])}</tr>`).join("");
-  const orders = rows.map((s) => `<tr>${cells([
-    { label: "Khách sỉ", html: `<b>${esc(s.customer)}</b>`, wrap: true, pri: 1 },
+  const orders = groups.map((g, gi) => g.rows.map((s, si) => `<tr class="${si === 0 ? "delivery-group-first" : "delivery-group-next"}">${cells([
+    { label: "Thứ tự giao", pri: 0, html: `<span class="delivery-order" data-delivery-customer="${esc(g.name)}">
+        <button type="button" class="delivery-drag" data-delivery-drag data-delivery-customer="${esc(g.name)}" aria-label="Kéo để đổi thứ tự giao của ${esc(g.name)}" title="Kéo để đổi thứ tự giao">⠿</button>
+        <span class="delivery-seq">${gi + 1}</span>
+        <span class="delivery-move-btns">
+          <button type="button" data-delivery-move="-1" data-delivery-customer="${esc(g.name)}" ${gi === 0 ? "disabled" : ""} aria-label="Đưa ${esc(g.name)} lên giao trước">↑</button>
+          <button type="button" data-delivery-move="1" data-delivery-customer="${esc(g.name)}" ${gi === groups.length - 1 ? "disabled" : ""} aria-label="Đưa ${esc(g.name)} xuống giao sau">↓</button>
+        </span>
+      </span>` },
+    { label: "Khách sỉ", html: `<b>${esc(s.customer)}</b>${g.rows.length > 1 ? `<div class="cell-note">${g.rows.length} món cùng khách</div>` : ""}`, wrap: true, pri: 1 },
     { label: "Loại rau củ", html: productCell(s), pri: 2, wrap: true },
     { label: "Kg cân / đặt", num: true, pri: 5, html: isLump(s) ? "—" : `${kg(s.kgReal)}<div class="cell-note">đặt ${kg(s.kgOrder)}</div>` },
     { label: "Tổng phải thu", num: true, pri: 4, html: money(saleTotal(s)) },
     { label: "Còn nợ", num: true, pri: 3, html: saleDebt(s) > 0 ? `<span class="debt">${money(saleDebt(s))}</span>` : `<span class="pill green">Đã trả đủ</span>` }
-  ])}${rowActions("sales", s.id)}</tr>`).join("");
+  ])}${rowActions("sales", s.id)}</tr>`).join("")).join("");
   return `<div class="toolbar">
       <label for="deliveryDate"><b>Ngày giao</b></label>
       ${dateInputHTML("deliveryDate", deliveryDate)}
       <button class="btn today-btn" id="deliveryToday">Hôm nay</button>
-      <span class="pill green">${rows.length} đơn · ${kg(sum(rows, kgRealOf))} cân thực</span>
+      <span class="pill green">${rows.length} đơn · ${groups.length} khách · ${kg(sum(rows, kgRealOf))} cân thực</span>
+      <button class="btn delivery-print-open" id="deliveryPrintBtn" type="button" ${rows.length ? "" : "disabled"}>In phiếu giao hàng</button>
     </div>
     <div class="card" style="margin-bottom:14px"><h3>Hàng cần soạn theo loại</h3>
       ${tableHTML([{ label: "Loại rau củ" }, { label: "Số đơn", num: true }, { label: "Kg cân / đặt", num: true }], summary, "", { noActions: true })}
     </div>
     <div class="card"><h3>Danh sách đơn giao ngày ${dmy(deliveryDate)}</h3>
-      ${tableHTML([{ label: "Khách sỉ" }, { label: "Loại rau củ" }, { label: "Kg cân / đặt", num: true }, { label: "Tổng phải thu", num: true }, { label: "Còn nợ", num: true }], orders, "", { className: "product-table" })}
+      <p class="delivery-order-hint">Kéo tay cầm ⠿ hoặc bấm ↑ ↓ để sắp thứ tự giao từng khách, giao sớm xếp trước. Thứ tự tự lưu trên máy này theo ngày giao.</p>
+      ${tableHTML([{ label: "Thứ tự giao" }, { label: "Khách sỉ" }, { label: "Loại rau củ" }, { label: "Kg cân / đặt", num: true }, { label: "Tổng phải thu", num: true }, { label: "Còn nợ", num: true }], orders, "", { className: "product-table delivery-table" })}
     </div>`;
 }
 
@@ -4336,7 +4595,7 @@ function viewGuide() {
       <ol class="guide-steps">
         ${step(1, "Buổi sáng — Nhập hàng.", "Hàng về bao nhiêu kg, giá vốn bao nhiêu, đã trả nhà cung cấp bao nhiêu thì ghi vào.")}
         ${step(2, "Trong ngày — Bán sỉ.", "Mỗi đơn giao cho khách ghi một dòng: kg đặt, kg cân thực, giá bán, phí bao bì và phí vận chuyển vựa chịu (tính vào lãi lỗ, không cộng vào tiền khách trả), đã thu.")}
-        ${step(3, "Trước giờ giao — Giao hàng hôm nay.", "Mở mục này để soạn hàng theo loại, tránh sót đơn.")}
+        ${step(3, "Trước giờ giao — Giao hàng hôm nay.", "Mở mục này để soạn hàng theo loại, sắp thứ tự giao từng khách rồi in phiếu giao hàng cầm đi soạn, tránh sót đơn.")}
         ${step(4, "Khách trả tiền.", "Sửa đơn bán, cập nhật số tiền đã thu để công nợ giảm đúng.")}
         ${step(5, "Cuối ngày — Tồn & hao hụt, Lãi lỗ.", "Ghi hàng hỏng/héo, nhập chi phí ngày (vận chuyển khác chưa ghi trên đơn, nhân viên thuê theo ngày, bốc xếp và phí chợ; bao bì và vận chuyển trên đơn bán tự cộng vào) rồi xem lãi thật.")}
       </ol>
@@ -4350,7 +4609,7 @@ function viewGuide() {
           ["quotes", "Báo giá tuần", "Mỗi khách một bảng báo giá trọn vẹn theo tuần.", "Tải file Excel lên, nhân bản cho khách khác, sửa giá rồi xuất Excel gửi khách. Khi ghi đơn bán, giá trong bảng đang áp dụng được tự gợi ý."],
           ["purchases", "Nhập hàng", "Ghi mỗi lần nhập: loại rau, nhà cung cấp, kg đặt, kg nhận thực, giá vốn.", "Món lẻ lặt vặt chỉ biết tổng tiền thì chọn Hoá đơn tổng, ghi chi tiết các món vào ghi chú. Hoá đơn tổng không tính vào tồn kho, vẫn tính tiền nhập và lãi lỗ."],
           ["sales", "Bán sỉ", "Ghi mỗi đơn bán cho khách. Tiền tính theo kg cân thực, không theo kg đặt.", "Đơn món lẻ chỉ biết tổng tiền thì chọn Hoá đơn tổng: vẫn tính doanh thu, lãi lỗ, công nợ và hiện ở Giao hàng hôm nay, không tính vào tồn kho."],
-          ["delivery", "Giao hàng hôm nay", "Chọn ngày giao để xem tổng hàng cần soạn theo từng loại rau.", "Bên dưới là danh sách từng đơn giao trong ngày."],
+          ["delivery", "Giao hàng hôm nay", "Chọn ngày giao để xem tổng hàng cần soạn theo từng loại rau.", "Kéo tay cầm ⠿ hoặc bấm ↑ ↓ để sắp thứ tự giao từng khách, rồi bấm In phiếu giao hàng để in một tờ nhiều khách cầm đi soạn."],
           ["debt", "Công nợ khách", "Xem mỗi khách còn nợ bao nhiêu và số ngày được nợ.", "Sắp đến hạn (còn 3 ngày), đến hạn hôm nay, quá hạn sẽ hiện cảnh báo rõ để nhắc bên mua thanh toán. Đơn nào đặt hạn riêng ngay trên đơn bán thì tính theo hạn riêng đó, để trống thì theo hạn chung của khách."],
           ["stock", "Tồn & hao hụt", "Tồn ước tính = tổng nhập - tổng bán - kg hỏng/héo.", "Bấm “Ghi hao hụt” khi có hàng hỏng, héo để số tồn đúng hơn."],
           ["profit", "Lãi lỗ theo ngày", "Cuối ngày bấm “Thêm chi phí ngày”: vận chuyển khác chưa ghi trên đơn, số nhân viên thuê theo ngày + tiền công, bốc xếp và phí chợ. Bao bì và vận chuyển ghi trên đơn bán tự cộng vào chi phí.", "Lãi ngày = doanh thu - tiền nhập hàng - chi phí ngày."],
@@ -4441,6 +4700,8 @@ const SECTION_INFO = {
         <li>Chọn <b>Ngày giao</b> cần xem, hoặc bấm nút <b>Hôm nay</b> để về ngày hiện tại.</li>
         <li>Xem bảng <b>Hàng cần soạn theo loại</b> để chuẩn bị hàng trước giờ giao.</li>
         <li>Bảng dưới là từng đơn giao: khách, loại rau, kg đặt, kg cân thực, tổng phải thu và còn nợ. Cần sửa đơn thì bấm nút ⋮ ngay tại dòng đó rồi chọn Sửa.</li>
+        <li><b>Sắp thứ tự giao:</b> kéo tay cầm ⠿ ở cột Thứ tự giao (máy tính và điện thoại đều kéo được) hoặc bấm nút ↑ ↓, khách giao sớm xếp trước. Thứ tự tự lưu trên máy này theo từng ngày giao.</li>
+        <li><b>In phiếu giao hàng:</b> bấm nút In phiếu giao hàng để xem trước tờ A4 nhiều khách theo đúng thứ tự đã xếp, mỗi khách một khối có ô tích từng món khi soạn. Chọn số cột 1-4 hoặc để Tự động, bật/tắt hiện tiền và còn nợ, rồi bấm In / Lưu PDF.</li>
       </ol>
       <h3>Lưu ý</h3>
       <ul>
@@ -4614,6 +4875,7 @@ function render(animateEnter = false) {
   bindPicks(content);
   if (section === "quotes") bindQuoteActions(content);
   if (section === "catalog") bindCatalogActions(content);
+  if (section === "delivery") bindDeliveryOrder(content);
   if (section === "debt") content.querySelectorAll("[data-debt-filter]").forEach((b) => b.addEventListener("click", () => { debtFilter = b.dataset.debtFilter; render(); }));
   bindChartTips(content);
   bindSearch();
