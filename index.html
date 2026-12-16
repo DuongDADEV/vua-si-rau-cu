@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>html{background:#e7f4d7}body{margin:0;background:#e7f4d7;color:#17301f;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}.layout{display:flex;min-height:100vh}.sidebar{width:252px;flex:0 0 252px;background:#14532d}.main{flex:1;min-width:0}@media(max-width:760px){.sidebar{position:fixed;left:0;top:0;transform:translateX(-105%)}}</style>
-<link rel="stylesheet" href="assets/app.css?v=20261216-phieu-giao-hang1">
+<link rel="stylesheet" href="assets/app.css?v=20261216-mysql1">
 </head>
 <body>
 <div class="login-screen" id="loginScreen" hidden>
@@ -24,12 +24,39 @@
     <label class="login-field"><span>Mật khẩu</span>
       <span class="login-pass-wrap">
         <input id="loginPass" type="password" autocomplete="current-password" placeholder="Nhập mật khẩu">
-        <button type="button" id="loginTogglePass" class="login-toggle" aria-label="Hiện mật khẩu">Hiện</button>
+        <button type="button" id="loginTogglePass" class="login-toggle" data-toggle-pass="loginPass" aria-label="Hiện mật khẩu">Hiện</button>
       </span>
     </label>
     <p class="login-error" id="loginError" role="alert" hidden></p>
-    <button type="submit" class="login-btn">Đăng nhập</button>
-    <p class="login-note">Máy này sẽ nhớ đăng nhập. Dùng máy chung thì nhớ đăng xuất khi xong việc.</p>
+    <button type="submit" class="login-btn" id="loginBtn">Đăng nhập</button>
+    <p class="login-note">Đăng nhập bằng tài khoản được cấp. Lần đầu đăng nhập, hệ thống sẽ yêu cầu đổi mật khẩu. Dùng máy chung thì nhớ đăng xuất khi xong việc.</p>
+  </form>
+</div>
+<div class="login-screen" id="changePassScreen" hidden>
+  <form class="login-card" id="changePassForm" novalidate>
+    <h1>Đổi mật khẩu <span>lần đầu</span></h1>
+    <p class="login-sub">Đặt mật khẩu mới cho tài khoản của vựa</p>
+    <label class="login-field"><span>Mật khẩu hiện tại</span>
+      <span class="login-pass-wrap">
+        <input id="changeCurrentPass" type="password" autocomplete="current-password" placeholder="Nhập mật khẩu hiện tại">
+        <button type="button" class="login-toggle" data-toggle-pass="changeCurrentPass" aria-label="Hiện mật khẩu">Hiện</button>
+      </span>
+    </label>
+    <label class="login-field"><span>Mật khẩu mới</span>
+      <span class="login-pass-wrap">
+        <input id="changeNewPass" type="password" autocomplete="new-password" placeholder="Ít nhất 8 ký tự">
+        <button type="button" class="login-toggle" data-toggle-pass="changeNewPass" aria-label="Hiện mật khẩu">Hiện</button>
+      </span>
+    </label>
+    <label class="login-field"><span>Nhập lại mật khẩu mới</span>
+      <span class="login-pass-wrap">
+        <input id="changeConfirmPass" type="password" autocomplete="new-password" placeholder="Nhập lại mật khẩu mới">
+        <button type="button" class="login-toggle" data-toggle-pass="changeConfirmPass" aria-label="Hiện mật khẩu">Hiện</button>
+      </span>
+    </label>
+    <p class="login-error" id="changePassError" role="alert" hidden></p>
+    <button type="submit" class="login-btn" id="changePassBtn">Đổi mật khẩu</button>
+    <p class="login-note">Đổi xong sẽ vào làm việc ngay. Từ lần sau đăng nhập bằng mật khẩu mới.</p>
   </form>
 </div>
 <div class="layout" id="appLayout" hidden>
@@ -180,7 +207,6 @@
 <div class="chart-tip" id="chartTip" hidden></div>
 <div class="toast" id="toast" hidden></div>
 
-<script src="config.js?v=20261216-phieu-giao-hang1"></script>
-<script src="assets/app.js?v=20261216-phieu-giao-hang1"></script>
+<script src="assets/app.js?v=20261216-mysql1"></script>
 </body>
 </html>
