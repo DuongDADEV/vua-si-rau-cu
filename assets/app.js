@@ -563,7 +563,7 @@ function renderPreserving() {
   if (winTop) window.scrollTo({ top: winTop });
   if (searchFocused) {
     const again = $("#searchBox");
-    if (again) { again.focus(); try { again.setSelectionRange(pos, pos); } catch (e) { /* bỏ qua */ } }
+    if (again) { again.focus({ preventScroll: true }); try { again.setSelectionRange(pos, pos); } catch (e) { /* bỏ qua */ } }
   }
 }
 
@@ -1763,7 +1763,7 @@ function renderNav() {
 function go(key) {
   section = key; searchText = ""; bulkDeleteState = null;
   $("#sidebar").classList.remove("open"); $("#scrim").classList.remove("show");
-  render();
+  render(true); /* hiệu ứng hiện hình chỉ khi chuyển mục */
   const main = document.querySelector(".main");
   if (main) main.scrollTop = 0;
   window.scrollTo({ top: 0 });
@@ -2297,16 +2297,20 @@ function toolbarHTML(collection, addLabel, placeholder, extraHTML = "") {
     <button class="btn" data-add="${collection}" style="--accent:${accentOf(section)}">+ ${esc(addLabel)}</button>
   </div>`;
 }
-function bindSearch(renderFn) {
+function bindSearch() {
   const box = $("#searchBox");
   if (!box) return;
-  box.addEventListener("input", () => {
+  const apply = () => {
     searchText = box.value;
     const pos = box.selectionStart;
-    renderFn();
+    /* renderPreserving giữ vị trí cuộn; render() mặc định không chạy lại
+       hiệu ứng hiện hình nên gõ từng chữ không còn nháy màn hình. */
+    renderPreserving();
     const again = $("#searchBox");
-    if (again) { again.focus(); again.setSelectionRange(pos, pos); }
-  });
+    if (again) { again.focus({ preventScroll: true }); try { again.setSelectionRange(pos, pos); } catch (e) { /* bỏ qua */ } }
+  };
+  box.addEventListener("input", (ev) => { if (!ev.isComposing) apply(); });
+  box.addEventListener("compositionend", apply);
 }
 const matchSearch = (obj) => !searchText || JSON.stringify(obj).toLowerCase().includes(searchText.toLowerCase());
 
@@ -3376,12 +3380,13 @@ function bindQuoteActions(root) {
   const addItem = $("#quoteAddItem");
   if (addItem) addItem.addEventListener("click", () => openForm("quoteItems", null));
   const itemSearch = $("#quoteItemSearchBox");
-  if (itemSearch) itemSearch.addEventListener("input", () => {
+  if (itemSearch) itemSearch.addEventListener("input", (ev) => {
+    if (ev.isComposing) return;
     quoteItemSearch = itemSearch.value;
     const pos = itemSearch.selectionStart;
     renderPreserving();
     const again = $("#quoteItemSearchBox");
-    if (again) { again.focus(); try { again.setSelectionRange(pos, pos); } catch (e) { /* bỏ qua */ } }
+    if (again) { again.focus({ preventScroll: true }); try { again.setSelectionRange(pos, pos); } catch (e) { /* bỏ qua */ } }
   });
   root.querySelectorAll("[data-item-price]").forEach((input) => {
     input.addEventListener("change", () => {
@@ -4383,7 +4388,7 @@ function openSectionInfo() {
 }
 function closeSectionInfo() { $("#infoModalWrap").hidden = true; }
 
-function render() {
+function render(animateEnter = false) {
   const meta = SECTIONS.find((s) => s.key === section);
   $("#pageTitle").textContent = meta.label;
   $("#pageSub").textContent = meta.sub;
@@ -4400,6 +4405,9 @@ function render() {
   content.dataset.section = section;
   if (!DB) return; /* giữ skeleton tĩnh trong lúc chờ dữ liệu thật */
   content.removeAttribute("aria-busy");
+  /* Chỉ chuyển mục mới chạy hiệu ứng hiện hình; lọc tìm kiếm/cập nhật nền
+     vẽ lại không hiệu ứng để không nháy màn hình mỗi phím gõ. */
+  content.classList.toggle("no-enter-anim", !animateEnter);
   content.innerHTML = VIEWS[section]();
   bindRowActions(content);
   bindBulkDelete(content);
@@ -4408,7 +4416,7 @@ function render() {
   if (section === "catalog") bindCatalogActions(content);
   if (section === "debt") content.querySelectorAll("[data-debt-filter]").forEach((b) => b.addEventListener("click", () => { debtFilter = b.dataset.debtFilter; render(); }));
   bindChartTips(content);
-  bindSearch(render);
+  bindSearch();
   const msgBtn = $("#msgOrderBtn");
   if (msgBtn) msgBtn.addEventListener("click", openMsgOrder);
   const quickSale = $("#quickSaleBtn");
