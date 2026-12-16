@@ -4106,62 +4106,174 @@ function bindDeliveryOrder(root) {
   root.querySelectorAll("[data-delivery-move]").forEach((b) => {
     b.addEventListener("click", () => moveDeliveryCustomer(root, b.dataset.deliveryCustomer, Number(b.dataset.deliveryMove)));
   });
+  /* Kéo cả khối khách theo con trỏ: khối đang giữ nổi nhẹ, các khối
+     còn lại trượt nhường chỗ ngay trong lúc kéo, thả xuống mới lưu
+     thứ tự lên máy chủ. Tay cầm giữ pointer capture và touch-action
+     none nên điện thoại kéo không cuộn trang ngoài ý muốn; kéo gần
+     mép trên/dưới thì trang tự cuộn chậm để tới khách ở xa. */
+  const deliveryGroupRows = (name) => [...root.querySelectorAll("tr[data-delivery-group]")]
+    .filter((tr) => tr.dataset.deliveryGroup === name);
   root.querySelectorAll("[data-delivery-drag]").forEach((handle) => {
+    const hoverName = handle.dataset.deliveryCustomer;
+    handle.addEventListener("pointerenter", () => deliveryGroupRows(hoverName)
+      .forEach((tr) => tr.classList.add("delivery-hover")));
+    handle.addEventListener("pointerleave", () => deliveryGroupRows(hoverName)
+      .forEach((tr) => tr.classList.remove("delivery-hover")));
     handle.addEventListener("pointerdown", (ev) => {
       if (ev.pointerType === "mouse" && ev.button !== 0) return;
       const name = handle.dataset.deliveryCustomer;
       const names = deliveryOrderNamesFromDOM(root);
       if (names.length < 2) return;
+      const table = handle.closest("table");
+      const tbody = table && table.querySelector("tbody");
+      if (!tbody) return;
       ev.preventDefault();
+      const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const settleMs = reducedMotion ? 0 : 230;
+      const scroller = window.innerWidth > 760 ? document.querySelector(".main") : null;
+      const scrollOf = () => scroller ? scroller.scrollTop : window.scrollY;
       const startY = ev.clientY;
-      let insertAt = names.indexOf(name);
-      let moved = false;
-      const groupRows = () => [...root.querySelectorAll("[data-delivery-customer]")]
-        .filter((el) => el.dataset.deliveryCustomer === name)
-        .map((el) => el.closest("tr")).filter(Boolean);
-      groupRows().forEach((tr) => tr.classList.add("delivery-dragging"));
-      document.body.classList.add("delivery-drag-active");
-      const clearMarks = () => root.querySelectorAll(".delivery-drop-before,.delivery-drop-after")
-        .forEach((el) => el.classList.remove("delivery-drop-before", "delivery-drop-after"));
-      const onMove = (e2) => {
-        if (Math.abs(e2.clientY - startY) > 6) moved = true;
-        if (!moved) return;
-        /* Vị trí chèn theo điểm giữa từng khối khách (dòng đầu mỗi khách) */
-        const firsts = names.map((n) => {
-          const el = [...root.querySelectorAll("[data-delivery-customer]")]
-            .find((x) => x.dataset.deliveryCustomer === n);
-          const tr = el && el.closest("tr");
-          if (!tr) return null;
-          const rowsOf = [...root.querySelectorAll("[data-delivery-customer]")]
-            .filter((x) => x.dataset.deliveryCustomer === n)
-            .map((x) => x.closest("tr")).filter(Boolean);
-          const top = Math.min(...rowsOf.map((r) => r.getBoundingClientRect().top));
-          const bottom = Math.max(...rowsOf.map((r) => r.getBoundingClientRect().bottom));
-          return { name: n, tr, mid: (top + bottom) / 2, top, bottom };
-        }).filter(Boolean);
-        insertAt = firsts.filter((f) => e2.clientY > f.mid).length;
-        clearMarks();
-        const target = firsts[Math.min(insertAt, firsts.length - 1)];
-        if (target) target.tr.classList.add(insertAt >= firsts.length ? "delivery-drop-after" : "delivery-drop-before");
+      const startScroll = scrollOf();
+      const from = names.indexOf(name);
+      let target = from;
+      let delta = 0;
+      let active = false;
+      let settling = false;
+      let lastClientY = ev.clientY;
+      let raf = 0;
+      const groups = names.map((n) => {
+        const rows = deliveryGroupRows(n);
+        const rects = rows.map((tr) => tr.getBoundingClientRect());
+        const top = Math.min(...rects.map((r) => r.top));
+        const bottom = Math.max(...rects.map((r) => r.bottom));
+        return { name: n, rows, top, bottom, height: bottom - top, slot: bottom - top };
+      });
+      groups.forEach((g, i) => {
+        g.slot = i < groups.length - 1 ? groups[i + 1].top - g.top : g.height;
+      });
+      const dragged = groups[from];
+      const minDelta = groups[0].top - dragged.top;
+      const maxDelta = groups[groups.length - 1].bottom - dragged.bottom;
+
+      const paint = () => {
+        const center = dragged.top + dragged.height / 2 + delta;
+        target = groups.filter((g, i) => i !== from && center > g.top + g.height / 2).length;
+        groups.forEach((g, i) => {
+          if (i === from) return;
+          let shift = 0;
+          if (from < target && i > from && i <= target) shift = -dragged.slot;
+          if (from > target && i >= target && i < from) shift = dragged.slot;
+          g.rows.forEach((tr) => {
+            tr.style.transform = shift ? `translate3d(0, ${shift}px, 0)` : "";
+          });
+        });
+        dragged.rows.forEach((tr) => {
+          tr.style.transform = `translate3d(0, ${delta}px, 0) scale(${reducedMotion ? 1 : 1.006})`;
+        });
       };
-      const onUp = () => {
+      const updateFromPointer = () => {
+        delta = Math.max(minDelta, Math.min(maxDelta,
+          lastClientY - startY + (scrollOf() - startScroll)));
+        paint();
+      };
+      const autoScroll = () => {
+        raf = 0;
+        if (!active || settling) return;
+        const edge = 72;
+        let step = 0;
+        if (lastClientY < edge) step = -Math.ceil((edge - lastClientY) / 6);
+        else if (lastClientY > window.innerHeight - edge) {
+          step = Math.ceil((lastClientY - (window.innerHeight - edge)) / 6);
+        }
+        if (step) {
+          if (scroller) scroller.scrollTop += step;
+          else window.scrollBy(0, step);
+          updateFromPointer();
+        }
+        raf = requestAnimationFrame(autoScroll);
+      };
+      const activate = () => {
+        active = true;
+        tbody.classList.add("delivery-drag-list");
+        document.body.classList.add("delivery-drag-active");
+        handle.classList.add("is-dragging");
+        handle.setAttribute("aria-grabbed", "true");
+        groups.forEach((g, i) => g.rows.forEach((tr) => {
+          tr.classList.toggle("delivery-dragging", i === from);
+          tr.classList.toggle("delivery-shift", i !== from);
+          tr.classList.remove("delivery-hover");
+        }));
+        paint();
+        raf = requestAnimationFrame(autoScroll);
+      };
+      const cleanup = () => {
+        if (raf) cancelAnimationFrame(raf);
+        tbody.classList.remove("delivery-drag-list");
+        document.body.classList.remove("delivery-drag-active");
+        handle.classList.remove("is-dragging");
+        handle.removeAttribute("aria-grabbed");
+        groups.forEach((g) => g.rows.forEach((tr) => {
+          tr.classList.remove("delivery-dragging", "delivery-shift", "delivery-settling");
+          tr.style.transform = "";
+        }));
+      };
+      const finish = (commit) => {
+        if (settling) return;
+        if (!active) { cleanup(); return; }
+        settling = true;
+        if (raf) cancelAnimationFrame(raf);
+        let settleDelta = 0;
+        if (commit && target > from) {
+          settleDelta = groups.slice(from + 1, target + 1).reduce((sum, g) => sum + g.slot, 0);
+        } else if (commit && target < from) {
+          settleDelta = -groups.slice(target, from).reduce((sum, g) => sum + g.slot, 0);
+        }
+        dragged.rows.forEach((tr) => {
+          tr.classList.add("delivery-settling");
+          tr.style.transform = `translate3d(0, ${settleDelta}px, 0) scale(1)`;
+        });
+        window.setTimeout(() => {
+          const next = names.filter((n) => n !== name);
+          next.splice(target, 0, name);
+          cleanup();
+          if (commit && next.join("\u0001") !== names.join("\u0001")) applyDeliveryOrder(next);
+        }, settleMs);
+      };
+      try { handle.setPointerCapture(ev.pointerId); } catch (e) { /* trình duyệt cũ: vẫn nghe trên document */ }
+      const onMove = (e2) => {
+        if (e2.pointerId !== ev.pointerId || settling) return;
+        lastClientY = e2.clientY;
+        if (!active && Math.abs(e2.clientY - startY) <= 4) return;
+        e2.preventDefault();
+        if (!active) activate();
+        updateFromPointer();
+      };
+      const onUp = (e2) => {
+        if (e2.pointerId !== ev.pointerId) return;
+        handle.removeEventListener("pointermove", onMove);
+        handle.removeEventListener("pointerup", onUp);
+        handle.removeEventListener("pointercancel", onCancel);
         document.removeEventListener("pointermove", onMove);
         document.removeEventListener("pointerup", onUp);
-        document.removeEventListener("pointercancel", onUp);
-        clearMarks();
-        groupRows().forEach((tr) => tr.classList.remove("delivery-dragging"));
-        document.body.classList.remove("delivery-drag-active");
-        if (!moved) return;
-        const from = names.indexOf(name);
-        const next = names.filter((n) => n !== name);
-        let at = insertAt > from ? insertAt - 1 : insertAt;
-        at = Math.max(0, Math.min(at, next.length));
-        next.splice(at, 0, name);
-        if (next.join("\u0001") !== names.join("\u0001")) applyDeliveryOrder(next);
+        document.removeEventListener("pointercancel", onCancel);
+        finish(true);
       };
-      document.addEventListener("pointermove", onMove);
+      const onCancel = (e2) => {
+        if (e2.pointerId !== ev.pointerId) return;
+        handle.removeEventListener("pointermove", onMove);
+        handle.removeEventListener("pointerup", onUp);
+        handle.removeEventListener("pointercancel", onCancel);
+        document.removeEventListener("pointermove", onMove);
+        document.removeEventListener("pointerup", onUp);
+        document.removeEventListener("pointercancel", onCancel);
+        finish(false);
+      };
+      handle.addEventListener("pointermove", onMove, { passive: false });
+      handle.addEventListener("pointerup", onUp);
+      handle.addEventListener("pointercancel", onCancel);
+      document.addEventListener("pointermove", onMove, { passive: false });
       document.addEventListener("pointerup", onUp);
-      document.addEventListener("pointercancel", onUp);
+      document.addEventListener("pointercancel", onCancel);
     });
   });
   const printBtn = root.querySelector("#deliveryPrintBtn");
@@ -4352,7 +4464,7 @@ function viewDelivery() {
         { label: "Cần soạn", num: true, pri: 2, html: kg(r.need) },
         { label: "Còn trong vựa", num: true, pri: 3, html: kg(Math.max(0, r.available)) },
         { label: "Thiếu", num: true, pri: 4, html: `<b class="debt">${kg(r.shortage)}</b>` }
-      ])}</tr>`).join(""), "", { noActions: true })}
+      ])}</tr>`).join(""), "", { noActions: true, className: "delivery-short-table" })}
     <button class="btn delivery-copy-btn" id="deliveryCopyShortage" type="button">Sao chép danh sách hàng thiếu</button>`
     : `<p class="delivery-ok">Đủ hàng cho chuyến đã chọn, không thiếu loại nào.</p>`}
   </div>`;
@@ -4362,7 +4474,7 @@ function viewDelivery() {
     const st = DELIVERY_STATUS[status];
     const phone = customerPhone(g.name);
     const checked = selected.has(g.name);
-    return g.rows.map((s, si) => `<tr class="${si === 0 ? "delivery-group-first" : "delivery-group-next"}${checked ? "" : " delivery-unselected"}">${cells([
+    return g.rows.map((s, si) => `<tr data-delivery-group="${esc(g.name)}" class="${si === 0 ? "delivery-group-first" : "delivery-group-next"}${checked ? "" : " delivery-unselected"}">${cells([
     { label: "Thứ tự giao", pri: 0, html: si === 0 ? `<span class="delivery-order" data-delivery-customer="${esc(g.name)}">
         <label class="delivery-select" title="Tích để gom khách này vào chuyến"><input type="checkbox" data-delivery-select="${esc(g.name)}" ${checked ? "checked" : ""} aria-label="Gom ${esc(g.name)} vào chuyến giao"></label>
         <button type="button" class="delivery-drag" data-delivery-drag data-delivery-customer="${esc(g.name)}" aria-label="Kéo để đổi thứ tự giao của ${esc(g.name)}" title="Kéo để đổi thứ tự giao">⠿</button>
