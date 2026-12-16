@@ -2669,3 +2669,36 @@ tr.delivery-dragging.delivery-settling{
   body.printing-delivery .dp-panel{display:none!important}
   body.printing-delivery .dp-layout{display:block}
 }
+
+/* Phiếu giao giấy ngang A4: xem tổng quan nhiều khách một màn */
+.delivery-print-modal{max-width:1420px;width:min(1420px,97vw)}
+.dp-layout{grid-template-columns:284px minmax(0,1fr)}
+.dp-preview-col{min-width:0;display:flex;flex-direction:column;gap:8px}
+.dp-zoom-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+.dp-zoom-title{font-weight:800;color:#17301f;font-size:15px}
+.dp-zoom-btns{display:inline-flex;flex-wrap:wrap;align-items:center;gap:7px}
+.dp-zoom-btns .btn{min-height:42px}
+.dp-zoom-btns b{color:#41634a;font-size:13.5px;min-width:92px}
+.dp-rotate-hint{display:none;margin:0;color:#5c7263;font-size:13.5px;font-weight:650}
+.dp-preview-scroll{overflow:auto;max-height:calc(92vh - 150px)}
+.dp-sheet-scale{margin:0 auto;position:relative}
+.dp-sheet{width:1123px;min-height:794px;min-width:0;max-width:none;margin:0;padding:30px 32px;transform-origin:top left;box-sizing:border-box}
+.dp-sheet.dp-cols-1{max-width:none;margin:0}
+.dp-sheet.dp-cols-1 .dp-grid{max-width:760px}
+.dp-head{break-after:avoid;page-break-after:avoid}
+.dp-sign{break-before:avoid;page-break-before:avoid}
+@media(max-width:860px){
+  .dp-layout{grid-template-columns:1fr}
+  .dp-rotate-hint{display:block}
+  .dp-preview-scroll{max-height:62vh;padding:10px}
+  .dp-zoom-btns b{min-width:0}
+}
+@media print{
+  body.printing-delivery .dp-zoom-bar,
+  body.printing-delivery .dp-rotate-hint{display:none!important}
+  body.printing-delivery .dp-preview-col{display:block}
+  body.printing-delivery .dp-preview-scroll{max-height:none;overflow:visible}
+  body.printing-delivery .dp-sheet-scale{width:auto!important;height:auto!important;margin:0}
+  body.printing-delivery .dp-sheet{width:auto;min-height:0;padding:0;transform:none!important}
+  body.printing-delivery .dp-sheet.dp-cols-1 .dp-grid{max-width:none}
+}

@@ -4326,10 +4326,29 @@ function saveDeliveryPrintOpts() {
   try { localStorage.setItem("vuaSiDeliveryPrintOpts", JSON.stringify(deliveryPrintOpts)); } catch (e) {}
 }
 function deliveryAutoCols(count) {
-  if (count <= 2) return 1;
-  if (count <= 6) return 2;
-  if (count <= 12) return 3;
+  // Giấy ngang A4: tận dụng bề ngang để nhìn tổng quan nhiều khách một màn
+  if (count <= 1) return 1;
+  if (count <= 2) return 2;
+  if (count <= 6) return 3;
   return 4;
+}
+const DP_SHEET_W = 1123; // A4 ngang 297mm ở 96dpi
+let deliveryPrintZoom = "fit"; // "fit" = vừa khung, hoặc hệ số phóng to
+function fitDeliveryPrintPreview() {
+  const wrap = $("#deliveryPrintWrap");
+  if (!wrap) return;
+  const scroll = wrap.querySelector(".dp-preview-scroll");
+  const scaleBox = wrap.querySelector(".dp-sheet-scale");
+  const sheet = wrap.querySelector(".dp-sheet");
+  if (!scroll || !scaleBox || !sheet) return;
+  const avail = Math.max(240, scroll.clientWidth - 28);
+  const fitScale = Math.min(1, avail / DP_SHEET_W);
+  const scale = deliveryPrintZoom === "fit" ? fitScale : deliveryPrintZoom;
+  sheet.style.transform = `scale(${scale})`;
+  scaleBox.style.width = `${DP_SHEET_W * scale}px`;
+  scaleBox.style.height = `${sheet.offsetHeight * scale}px`;
+  const label = wrap.querySelector("#deliveryPrintZoomLabel");
+  if (label) label.textContent = deliveryPrintZoom === "fit" ? `Vừa khung · ${Math.round(scale * 100)}%` : `${Math.round(scale * 100)}%`;
 }
 function deliveryPrintSheetHTML(groups, date, cols, opts) {
   const allRows = groups.flatMap((g) => g.rows);
@@ -4385,14 +4404,15 @@ function renderDeliveryPrintPreview() {
   sheet.className = `dp-sheet dp-cols-${cols}`;
   sheet.innerHTML = deliveryPrintSheetHTML(groups, deliveryDate, cols, deliveryPrintOpts);
   const meta = wrap.querySelector("#deliveryPrintMeta");
-  if (meta) meta.textContent = `${groups.length} khách đã gom · ${cols} cột${cols >= 3 ? " · giấy ngang" : " · giấy dọc"}`;
+  if (meta) meta.textContent = `${groups.length} khách đã gom · ${cols} cột · giấy ngang A4`;
   let pageStyle = $("#deliveryPageStyle");
   if (!pageStyle) {
     pageStyle = document.createElement("style");
     pageStyle.id = "deliveryPageStyle";
     document.head.appendChild(pageStyle);
   }
-  pageStyle.textContent = `@media print { @page { size: A4 ${cols >= 3 ? "landscape" : "portrait"}; margin: 10mm; } }`;
+  pageStyle.textContent = `@media print { @page { size: A4 landscape; margin: 8mm; } }`;
+  requestAnimationFrame(fitDeliveryPrintPreview);
 }
 function closeDeliveryPrint() {
   const wrap = $("#deliveryPrintWrap");
@@ -4401,6 +4421,7 @@ function closeDeliveryPrint() {
 }
 function openDeliveryPrint(onlyCustomer = "") {
   deliveryPrintOnly = onlyCustomer || "";
+  deliveryPrintZoom = "fit";
   closeDeliveryPrint();
   const o = deliveryPrintOpts;
   const check = (key, label, hint = "") => `<label class="dp-opt"><input type="checkbox" data-dp-opt="${key}" ${o[key] ? "checked" : ""}><span><b>${label}</b>${hint ? `<small>${hint}</small>` : ""}</span></label>`;
@@ -4432,9 +4453,21 @@ function openDeliveryPrint(onlyCustomer = "") {
           <button type="button" class="btn ghost" id="deliveryPrintPdf">Lưu PDF</button>
           <button type="button" class="btn ghost" id="deliveryPrintCancel">Đóng</button>
         </div>
-        <p class="dp-hint">Lưu PDF: trong hộp in chọn “Lưu dưới dạng PDF” để gửi Zalo.</p>
+        <p class="dp-hint">Lưu PDF: trong hộp in chọn “Lưu dưới dạng PDF” để gửi Zalo. Phiếu in khổ ngang A4.</p>
       </aside>
-      <div class="dp-preview-scroll"><div class="dp-sheet"></div></div>
+      <div class="dp-preview-col">
+        <div class="dp-zoom-bar">
+          <span class="dp-zoom-title">Xem tổng quan giấy ngang</span>
+          <span class="dp-zoom-btns">
+            <button type="button" class="btn small ghost" id="deliveryPrintZoomOut" aria-label="Thu nhỏ phiếu">− Thu nhỏ</button>
+            <button type="button" class="btn small ghost" id="deliveryPrintZoomFit">Vừa khung</button>
+            <button type="button" class="btn small ghost" id="deliveryPrintZoomIn" aria-label="Phóng to phiếu">+ Phóng to</button>
+            <b id="deliveryPrintZoomLabel"></b>
+          </span>
+        </div>
+        <p class="dp-rotate-hint">Điện thoại: xoay ngang máy để xem tổng quan rõ hơn, hoặc bấm Phóng to rồi kéo xem chi tiết.</p>
+        <div class="dp-preview-scroll"><div class="dp-sheet-scale"><div class="dp-sheet"></div></div></div>
+      </div>
     </div>
   </div>`;
   document.body.appendChild(wrap);
@@ -4461,8 +4494,17 @@ function openDeliveryPrint(onlyCustomer = "") {
   };
   wrap.querySelector("#deliveryPrintGo").addEventListener("click", doPrint);
   wrap.querySelector("#deliveryPrintPdf").addEventListener("click", doPrint);
+  const currentScale = () => {
+    const sheet = wrap.querySelector(".dp-sheet");
+    const m = /scale\(([\d.]+)\)/.exec(sheet.style.transform || "");
+    return m ? Number(m[1]) : 1;
+  };
+  wrap.querySelector("#deliveryPrintZoomFit").addEventListener("click", () => { deliveryPrintZoom = "fit"; fitDeliveryPrintPreview(); });
+  wrap.querySelector("#deliveryPrintZoomIn").addEventListener("click", () => { deliveryPrintZoom = Math.min(2, currentScale() * 1.3); fitDeliveryPrintPreview(); });
+  wrap.querySelector("#deliveryPrintZoomOut").addEventListener("click", () => { deliveryPrintZoom = Math.max(0.2, currentScale() / 1.3); fitDeliveryPrintPreview(); });
   renderDeliveryPrintPreview();
 }
+window.addEventListener("resize", () => { if (deliveryPrintZoom === "fit") fitDeliveryPrintPreview(); });
 
 function viewDelivery() {
   if (!deliveryDate) deliveryDate = todayISO();
@@ -4949,7 +4991,7 @@ const SECTION_INFO = {
         <li>Bước <b>1 · Soạn hàng</b>: hàng cần lấy theo loại, chia theo từng khách, còn trong vựa bao nhiêu. Bước <b>2 · Hàng thiếu</b>: loại nào thiếu cần mua thêm, bấm Sao chép để dán gửi Zalo.</li>
         <li>Bước <b>3 · Đi giao</b>: từng đơn giao kèm trạng thái. Bấm nút xanh để chuyển Chờ cân, Đã chốt cân, Đang giao, Đã giao. Có số điện thoại của khách thì bấm Gọi hoặc Zalo ngay tại dòng; thêm số ở Công nợ khách, sửa thông tin khách.</li>
         <li><b>Sắp thứ tự giao:</b> kéo tay cầm ⠿ ở cột Thứ tự giao (máy tính và điện thoại đều kéo được) hoặc bấm nút ↑ ↓, khách giao sớm xếp trước. Thứ tự tự lưu và đồng bộ sang các máy khác theo từng ngày giao.</li>
-        <li><b>In phiếu giao hàng:</b> bấm nút In phiếu giao hàng để mở màn hình xem trước, bên trái chọn số cột, hiện tiền, còn nợ, số điện thoại địa chỉ, ô tích soạn, ô ký nhận, ghi chú nổi bật; phiếu bên phải đổi ngay theo lựa chọn và tự nhớ cho lần in sau. Bấm In phiếu, hoặc Lưu PDF rồi chọn “Lưu dưới dạng PDF” trong hộp in.</li>
+        <li><b>In phiếu giao hàng:</b> bấm nút In phiếu giao hàng để mở màn hình xem trước giấy ngang A4, bên trái chọn số cột, hiện tiền, còn nợ, số điện thoại địa chỉ, ô tích soạn, ô ký nhận, ghi chú nổi bật; phiếu bên phải đổi ngay theo lựa chọn, tự thu vừa khung để nhìn tổng quan nhiều khách, bấm Phóng to để xem chi tiết. Lựa chọn tự nhớ cho lần in sau. Bấm In phiếu, hoặc Lưu PDF rồi chọn “Lưu dưới dạng PDF” trong hộp in.</li>
       </ol>
       <h3>Lưu ý</h3>
       <ul>
