@@ -3091,3 +3091,10 @@ tr.delivery-dragging.delivery-settling{
   }
   .delivery-item-menu .row-menu-btn{width:42px;height:42px;min-height:42px}
 }
+
+/* Trường được làm nổi bật khi mở hộp thoại với mục đích rõ ràng
+   (ví dụ Số ngày được nợ khi bấm Đặt hạn nợ ở Công nợ). */
+.field-highlight{background:#eef7e4;border:1.5px solid #7fb069;border-radius:14px;padding:10px 12px}
+.field-highlight label{color:#1e5238}
+.field-highlight input{border-color:#7fb069;font-weight:700}
+.field input[readonly]{background:#f2f5ec;color:#4a5d4a}

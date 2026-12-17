@@ -1259,10 +1259,10 @@ const SCHEMAS = {
   }
 };
 
-function openForm(collection, record) {
+function openForm(collection, record, opts = {}) {
   const schema = SCHEMAS[collection];
-  editing = { collection, id: record ? record.id : null, sheetRow: record ? record.sheetRow : undefined, bookId: record ? record.bookId : selectedQuoteBookId };
-  $("#modalTitle").textContent = (record ? "Sửa " : "Thêm ") + schema.title;
+  editing = { collection, id: record && record.id ? record.id : null, sheetRow: record ? record.sheetRow : undefined, bookId: record ? record.bookId : selectedQuoteBookId };
+  $("#modalTitle").textContent = opts.title || ((record && record.id ? "Sửa " : "Thêm ") + schema.title);
   $("#formError").textContent = "";
   const wrap = $("#formFields");
   wrap.innerHTML = schema.fields.map((f) => {
@@ -1284,8 +1284,9 @@ function openForm(collection, record) {
       : `<input id="f-${f.key}" name="${f.key}" type="${f.type}" value="${esc(val)}"
         ${f.min !== undefined ? `min="${f.min}"` : ""} ${f.step ? `step="${f.step}"` : ""}
         ${f.placeholder ? `placeholder="${esc(f.placeholder)}"` : ""}
+        ${opts.readonlyFields && opts.readonlyFields.includes(f.key) ? "readonly" : ""}
         ${f.required ? "required" : ""}>`;
-    return `<div class="field${f.full ? " full" : ""}"${f.mode ? ` data-mode="${f.mode}"` : ""}>
+    return `<div class="field${f.full ? " full" : ""}${opts.highlightField === f.key ? " field-highlight" : ""}"${f.mode ? ` data-mode="${f.mode}"` : ""}>
       <label for="f-${f.key}">${esc(f.label)}${f.required ? " *" : ""}</label>
       ${inputHTML}
       ${f.hint ? `<span class="field-hint">${esc(f.hint)}</span>` : ""}
@@ -1324,7 +1325,22 @@ function openForm(collection, record) {
   updatePreview();
   if (collection === "sales") bindSalePriceSuggestion(record);
   $("#modalWrap").hidden = false;
-  const first = wrap.querySelector("input"); if (first) first.focus();
+  const focusEl = opts.focusField ? document.getElementById("f-" + opts.focusField) : wrap.querySelector("input:not([readonly])");
+  if (focusEl) { focusEl.focus(); if (focusEl.select) focusEl.select(); }
+}
+/* Đặt hạn nợ từ bảng Công nợ: khách có thể mới chỉ xuất hiện qua đơn bán,
+   chưa có hồ sơ trong DB.customers. Khi đó vẫn mở đúng khách đó với tên
+   điền sẵn (khoá tên để không tạo nhầm khách khác), lưu sẽ tạo hồ sơ cho
+   chính khách này; khách đã có hồ sơ thì cập nhật đúng bản ghi theo id. */
+function openDebtDaysForm(name) {
+  const master = DB.customers.find((c) => c.name === name);
+  const record = master || { name, phone: "", address: "", creditDays: "", note: "" };
+  openForm("customers", record, {
+    title: `Đặt hạn nợ cho ${name}`,
+    focusField: "creditDays",
+    highlightField: "creditDays",
+    readonlyFields: ["name"]
+  });
 }
 /* Danh sách xổ xuống neo tuyệt đối ngay dưới ô chọn: mép trái/phải
    thẳng hàng và bề ngang đúng bằng nút/ô lọc (yêu cầu người dùng).
@@ -2465,6 +2481,7 @@ function bindRowActions(root) {
     openRowMenu(b, b.dataset.menuCollection, b.dataset.menuId);
   }));
   root.querySelectorAll("[data-collect]").forEach((b) => b.addEventListener("click", () => openCollectModal(b.dataset.collect)));
+  root.querySelectorAll("[data-debt-days]").forEach((b) => b.addEventListener("click", () => openDebtDaysForm(b.dataset.debtDays)));
   root.querySelectorAll("[data-add]").forEach((b) => b.addEventListener("click", () => openForm(b.dataset.add, null)));
   root.querySelectorAll("[data-go]").forEach((b) => b.addEventListener("click", () => go(b.dataset.go)));
   root.querySelectorAll("[data-scroll]").forEach((b) => b.addEventListener("click", () => {
@@ -5023,7 +5040,7 @@ function viewDebt() {
     const st = c.status || { key: "paid", label: "Đã trả đủ", level: "green" };
     const warn = `<span class="debt-status"><span class="pill debt-status-pill ${st.key} ${st.level}">${esc(st.label)}</span>${st.note ? `<span class="cell-note debt-status-note ${st.key} ${st.level}">${esc(st.note)}</span>` : ""}</span>`;
     const collectBtn = c.debt > 0 ? `<button type="button" class="btn small collect" data-collect="${esc(c.name)}">Thu tiền</button>` : "";
-    const actions = `<td class="actions-cell"><div class="actions">${collectBtn}${c.id ? rowMenuBtn("customers", c.id) : `<button class="btn small edit" data-add="customers">Đặt hạn nợ</button>`}</div></td>`;
+    const actions = `<td class="actions-cell"><div class="actions">${collectBtn}<button type="button" class="btn small edit" data-debt-days="${esc(c.name)}">Đặt hạn nợ</button>${c.id ? rowMenuBtn("customers", c.id) : ""}</div></td>`;
     return `<tr>${cells([
       { label: "Khách sỉ", html: `<b>${esc(c.name)}</b>`, wrap: true, pri: 1 },
       { label: "Hạn nợ", num: true, html: c.creditDays === "" || c.creditDays === undefined ? "Chưa đặt" : (num(c.creditDays) === 0 ? "Trả ngay" : `${num(c.creditDays)} ngày`), pri: 5 },
