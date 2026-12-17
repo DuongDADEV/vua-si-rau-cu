@@ -2703,6 +2703,14 @@ tr.delivery-dragging.delivery-settling{
   body.printing-delivery .dp-sheet.dp-cols-1 .dp-grid{max-width:none}
 }
 
+/* Phiếu giao: mỗi món tách bằng khe trắng nhỏ để các khối vàng ghi chú
+   không dính thành một mảng; giảm đệm dọc tương ứng để phiếu vẫn gọn.
+   Áp dụng cả xem trước lẫn in/PDF vì không nằm trong @media screen. */
+.dp-block ul{display:flex;flex-direction:column;gap:3px}
+.dp-block li{padding-top:4px;padding-bottom:4px}
+.dp-block li+li{border-top:0}
+.dp-cols-3 .dp-block li,.dp-cols-4 .dp-block li{padding-top:3px;padding-bottom:3px}
+
 
 /* ===== Tỉ lệ gọn theo ảnh mẫu 16/12/2026 =====
    Thanh bên hẹp hơn, thẻ KPI thấp gọn, nhãn KPI một dòng trên máy tính,
