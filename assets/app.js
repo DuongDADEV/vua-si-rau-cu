@@ -253,6 +253,24 @@ function isDeleteOp(op) {
    duyệt vẽ khung hình tiếp theo nên không nháy màn hình, không phá
    bố cục cột. Lỗi lưu nền vẫn hoàn tác dữ liệu + báo đỏ như cũ. */
 const DELETE_ANIM_MS = 430;
+/* Mốc kết thúc hiệu ứng xoá đang chạy + số thứ tự lần xoá. Lưu nền
+   MySQL trả về rất nhanh, nếu vẽ lại ngay khi máy chủ xác nhận thì
+   DOM mới thay DOM đang trượt, hiệu ứng đẩy lên bị cắt giữa chừng:
+   hàng dưới nhảy một nhịp, hàng Tổng nhảy nhịp khác, nhìn rời nhau.
+   Vì vậy lần vẽ lại sau khi xoá thành công chờ hiệu ứng chạy xong. */
+let deleteAnimEndsAt = 0;
+let deleteAnimSeq = 0;
+function renderAfterDeleteAnim(op) {
+  if (isDeleteOp(op)) {
+    const wait = deleteAnimEndsAt - Date.now();
+    if (wait > 0) {
+      const seq = deleteAnimSeq;
+      setTimeout(() => { if (seq === deleteAnimSeq) renderPreserving(); }, wait + 20);
+      return;
+    }
+  }
+  renderPreserving();
+}
 function deleteDescriptorsFromOp(op) {
   if (!op) return [];
   if (op.type === "delete") return [{ collection: op.collection, id: op.record && op.record.id }];
@@ -290,6 +308,12 @@ function findDeleteRow(desc) {
   return null;
 }
 function deleteRowKey(el) {
+  /* Hàng Tổng không có nút thao tác và số tổng đổi ngay sau khi xoá,
+     nên không nhận diện bằng nội dung chữ: nếu không, hàng Tổng không
+     khớp vị trí cũ, nhảy lên trước trong khi các hàng dưới còn đang
+     trượt, nhìn rời nhịp. Khoá cố định để Tổng đẩy lên cùng một nhịp
+     với các hàng dưới (nhiều bảng thì khớp theo thứ tự xuất hiện). */
+  if (el.classList && el.classList.contains("total-row")) return "total-row";
   const menu = el.querySelector("[data-menu-collection][data-menu-id]");
   if (menu) return `menu:${menu.dataset.menuCollection}:${menu.dataset.menuId}`;
   const bulk = el.querySelector("[data-bulk-id]");
@@ -353,6 +377,8 @@ function animateDeleteAround(descriptors, action) {
     if (row && !seen.has(row)) { seen.add(row); targets.push(row); }
   }
   if (!targets.length) return action();
+  deleteAnimSeq += 1;
+  deleteAnimEndsAt = Date.now() + DELETE_ANIM_MS;
   const ghosts = targets.slice(0, 40).map(makeDeleteGhost);
   const before = captureDeleteLayout();
   const result = action();
@@ -958,7 +984,7 @@ async function executeOp(op) {
         mergeDeliveryOrdersFromServer(serverDB.deliveryOrder);
         writeCache(serverDB);
         rebuildOptimistic();
-        renderPreserving();
+        renderAfterDeleteAnim(op);
         updateSaveIndicator();
         if (!op.immediateSuccess) toast(op.successMsg || "Đã xoá bảng báo giá.", "success");
         return;
@@ -1006,7 +1032,7 @@ async function executeOp(op) {
         const i = pendingOps.indexOf(op);
         if (i >= 0) pendingOps.splice(i, 1);
         rebuildOptimistic();
-        renderPreserving();
+        renderAfterDeleteAnim(op);
         updateSaveIndicator();
         if (!op.immediateSuccess) toast("Đã xoá.", "success");
         return;
@@ -1026,7 +1052,7 @@ async function executeOp(op) {
     mergeDeliveryOrdersFromServer(serverDB.deliveryOrder);
     writeCache(serverDB);
     rebuildOptimistic();
-    renderPreserving();
+    renderAfterDeleteAnim(op);
     updateSaveIndicator();
     if (!op.immediateSuccess) toast(opSuccessMsg(op), "success");
   } catch (e) {
