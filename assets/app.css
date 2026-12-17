@@ -2962,16 +2962,20 @@ tr.delivery-dragging.delivery-settling{
   .table-wrap.delivery-short-table td{min-width:0;overflow-wrap:anywhere}
 }
 
-/* Gom chuyến gọn: Tích tất cả/Bỏ tích hết nằm cùng hàng ba bước,
-   không chiếm riêng một thanh dài (17/12/2026). */
-.delivery-tabs-row{display:flex;align-items:stretch;gap:10px;margin:0 0 14px}
-.delivery-tabs-row .delivery-tabs{flex:1;min-width:0;margin:0}
-.delivery-select-actions{display:flex;align-items:center;gap:7px;flex:0 0 auto}
+/* Gom chuyến: Tích tất cả/Bỏ tích hết chỉ ở bước Đi giao,
+   nằm cạnh tiêu đề danh sách khách (17/12/2026). */
+.delivery-tabs-row{margin:0 0 14px}
+.delivery-tabs-row .delivery-tabs{margin:0}
+.delivery-ship-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.delivery-ship-title{min-width:0;flex:1 1 320px}
+.delivery-ship-title h3{margin-top:0}
+.delivery-ship-title .delivery-order-hint{margin-bottom:12px}
+.delivery-select-actions{display:flex;align-items:center;gap:7px;flex:0 0 auto;margin-left:auto}
 .delivery-select-actions .btn{min-height:44px;white-space:nowrap}
 .delivery-select-actions .btn:disabled{opacity:.45;cursor:default}
 @media screen and (max-width:760px){
-  .delivery-tabs-row{flex-wrap:wrap}
-  .delivery-tabs-row .delivery-tabs{flex:1 1 100%}
-  .delivery-select-actions{margin-left:auto}
+  .delivery-ship-head{gap:8px}
+  .delivery-ship-title{flex-basis:100%}
+  .delivery-select-actions{margin-left:0}
   .delivery-select-actions .btn{min-height:42px}
 }
