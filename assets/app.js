@@ -1332,15 +1332,21 @@ function openForm(collection, record, opts = {}) {
    chưa có hồ sơ trong DB.customers. Khi đó vẫn mở đúng khách đó với tên
    điền sẵn (khoá tên để không tạo nhầm khách khác), lưu sẽ tạo hồ sơ cho
    chính khách này; khách đã có hồ sơ thì cập nhật đúng bản ghi theo id. */
-function openDebtDaysForm(name) {
+function openCustomerDebtForm(name, title) {
   const master = DB.customers.find((c) => c.name === name);
   const record = master || { name, phone: "", address: "", creditDays: "", note: "" };
   openForm("customers", record, {
-    title: `Đặt hạn nợ cho ${name}`,
+    title,
     focusField: "creditDays",
     highlightField: "creditDays",
     readonlyFields: ["name"]
   });
+}
+function openDebtDaysForm(name) {
+  openCustomerDebtForm(name, `Đặt hạn nợ cho ${name}`);
+}
+function openCustomerEditForm(name) {
+  openCustomerDebtForm(name, `Sửa khách ${name}`);
 }
 /* Danh sách xổ xuống neo tuyệt đối ngay dưới ô chọn: mép trái/phải
    thẳng hàng và bề ngang đúng bằng nút/ô lọc (yêu cầu người dùng).
@@ -2444,9 +2450,10 @@ function openRowMenu(btn, collection, id) {
   menu.dataset.collection = collection;
   menu.dataset.id = id;
   menu.setAttribute("role", "menu");
+  const canDelete = !currentUser || currentUser.role !== "staff";
   menu.innerHTML = `
     <button type="button" role="menuitem" data-row-edit>Sửa</button>
-    <button type="button" role="menuitem" class="danger" data-row-delete>Xoá</button>`;
+    ${canDelete ? `<button type="button" role="menuitem" class="danger" data-row-delete>Xoá</button>` : ""}`;
   document.body.appendChild(menu);
   rowMenuEl = menu;
   btn.setAttribute("aria-expanded", "true");
@@ -2460,10 +2467,12 @@ function openRowMenu(btn, collection, id) {
   menu.querySelector("[data-row-edit]").addEventListener("click", () => {
     closeRowMenu();
     const record = (DB[collection] || []).find((x) => x.id === id);
-    if (record) openForm(collection, record);
+    if (record && collection === "customers") openCustomerEditForm(record.name);
+    else if (record) openForm(collection, record);
     else toast("Không tìm thấy thông tin này, dữ liệu có thể đã thay đổi. Hãy tải lại trang.");
   });
-  menu.querySelector("[data-row-delete]").addEventListener("click", () => {
+  const deleteBtn = menu.querySelector("[data-row-delete]");
+  if (deleteBtn) deleteBtn.addEventListener("click", () => {
     closeRowMenu();
     confirmDelete(collection, id);
   });
@@ -5040,7 +5049,12 @@ function viewDebt() {
     const st = c.status || { key: "paid", label: "Đã trả đủ", level: "green" };
     const warn = `<span class="debt-status"><span class="pill debt-status-pill ${st.key} ${st.level}">${esc(st.label)}</span>${st.note ? `<span class="cell-note debt-status-note ${st.key} ${st.level}">${esc(st.note)}</span>` : ""}</span>`;
     const collectBtn = c.debt > 0 ? `<button type="button" class="btn small collect" data-collect="${esc(c.name)}">Thu tiền</button>` : "";
-    const actions = `<td class="actions-cell"><div class="actions">${collectBtn}<button type="button" class="btn small edit" data-debt-days="${esc(c.name)}">Đặt hạn nợ</button>${c.id ? rowMenuBtn("customers", c.id) : ""}</div></td>`;
+    /* Chưa đặt hạn: nút Đặt hạn nợ rõ việc cần làm. Đã đặt hạn (kể cả
+       0 ngày = trả ngay): bỏ nút đó, chỉ ba chấm Sửa/Xoá để gọn. */
+    const debtAction = hasCreditDays(c.creditDays)
+      ? (c.id ? rowMenuBtn("customers", c.id) : "")
+      : `<button type="button" class="btn small edit" data-debt-days="${esc(c.name)}">Đặt hạn nợ</button>`;
+    const actions = `<td class="actions-cell"><div class="actions">${collectBtn}${debtAction}</div></td>`;
     return `<tr>${cells([
       { label: "Khách sỉ", html: `<b>${esc(c.name)}</b>`, wrap: true, pri: 1 },
       { label: "Hạn nợ", num: true, html: c.creditDays === "" || c.creditDays === undefined ? "Chưa đặt" : (num(c.creditDays) === 0 ? "Trả ngay" : `${num(c.creditDays)} ngày`), pri: 5 },
