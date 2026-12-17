@@ -2953,3 +2953,11 @@ tr.delivery-dragging.delivery-settling{
   .kpi{padding:13px}
   .kpi .value{font-size:18.9px}
 }
+
+/* Điện thoại: chip chia theo khách ở Soạn hàng tự xuống dòng,
+   tránh tràn ngang trên màn hẹp (17/12/2026). */
+@media screen and (max-width:760px){
+  .delivery-chip{white-space:normal;overflow-wrap:anywhere;max-width:100%}
+  .table-wrap.delivery-pack-table td,
+  .table-wrap.delivery-short-table td{min-width:0;overflow-wrap:anywhere}
+}
