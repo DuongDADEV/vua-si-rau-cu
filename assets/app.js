@@ -4740,7 +4740,7 @@ function openDeliveryPrint(onlyCustomer = "") {
         ${check("check", "Ô tích soạn từng món")}
         ${check("sign", "Ô ký nhận, giờ giao")}
         ${check("noteHighlight", "Ghi chú nổi bật", "Tô vàng hoá đơn tổng và lưu ý")}
-        <p class="dp-hint">Tích chọn tới đâu phiếu bên phải đổi ngay. Lựa chọn tự nhớ cho lần in sau trên máy này.</p>
+        <p class="dp-hint">Tự nhớ lựa chọn cho lần in sau</p>
         <div class="dp-actions">
           <button type="button" class="btn dp-print-btn" id="deliveryPrintGo">In phiếu</button>
           <button type="button" class="btn ghost" id="deliveryPrintPdf">Lưu PDF</button>
