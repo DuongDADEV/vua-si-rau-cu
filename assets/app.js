@@ -4420,8 +4420,8 @@ function deliveryPrintSheetHTML(groups, date, cols, opts) {
     if (opts.debt) footParts.push(`<span>${debt > 0 ? `Còn nợ <b class="dp-debt">${money(debt)}</b>` : `<b class="dp-paid">Đã trả đủ</b>`}</span>`);
     const foot = footParts.length ? `<div class="dp-foot">${footParts.join("")}</div>` : "";
     const sign = opts.sign ? `<div class="dp-receive">Ký nhận: ______________&emsp;Giờ giao: ______</div>` : "";
-    return `<section class="dp-block">
-      <header><span class="dp-seq">${gi + 1}</span><span class="dp-customer"><b>${esc(g.name)}</b>${contact ? `<small>${contact}</small>` : ""}</span><span class="dp-count">${g.rows.length} món</span></header>
+    return `<section class="dp-block" data-dp-customer="${esc(g.name)}">
+      <header>${groups.length > 1 ? `<button type="button" class="dp-drag-handle" data-dp-drag aria-label="Kéo để đổi thứ tự giao của ${esc(g.name)}" title="Giữ và kéo để đổi thứ tự giao">⠿</button>` : ""}<span class="dp-seq">${gi + 1}</span><span class="dp-customer"><b>${esc(g.name)}</b>${contact ? `<small>${contact}</small>` : ""}</span><span class="dp-count">${g.rows.length} món</span></header>
       <ul>${items}</ul>${foot}${sign}
     </section>`;
   }).join("");
@@ -4433,6 +4433,211 @@ function deliveryPrintSheetHTML(groups, date, cols, opts) {
     <p class="dp-sign">Người soạn ký: ____________________&emsp;Người giao ký: ____________________</p>`;
 }
 let deliveryPrintOnly = "";
+/* Kéo khối khách ngay trong xem trước phiếu: phiếu đang thu nhỏ theo
+   khung nên quãng kéo phải chia cho tỉ lệ zoom để khối đi đúng theo
+   con trỏ/ngón tay ở mọi mức phóng. Các khối còn lại trượt sang ô
+   trống, số thứ tự đổi ngay; thả xuống mới lưu thứ tự lên máy chủ,
+   đồng bộ với bước Đi giao. Chỉ kéo bằng tay cầm ⠿ để không xung đột
+   cuộn xem phiếu; tay cầm không hiện trên bản in/PDF. */
+function commitDeliveryPrintOrder(displayedNames) {
+  const allNames = deliveryGroups(DB.sales.filter((s) => s.date === deliveryDate), deliveryDate)
+    .map((g) => g.name);
+  const displayed = new Set(displayedNames);
+  let i = 0;
+  /* Phiếu chỉ gồm khách đã gom: giữ nguyên vị trí khách chưa gom,
+     chỉ đổi thứ tự tương đối của khách đang hiện trên phiếu. */
+  const fullNames = allNames.map((name) => displayed.has(name) ? displayedNames[i++] : name);
+  if (fullNames.join("\u0001") === allNames.join("\u0001")) return false;
+  applyDeliveryOrder(fullNames);
+  renderDeliveryPrintPreview();
+  return true;
+}
+function bindDeliveryPrintDrag(wrap) {
+  const grid = wrap.querySelector(".dp-grid");
+  const sheet = wrap.querySelector(".dp-sheet");
+  const scroller = wrap.querySelector(".dp-preview-scroll");
+  if (!grid || !sheet || !scroller) return;
+  grid.querySelectorAll("[data-dp-drag]").forEach((handle) => {
+    const block = handle.closest(".dp-block");
+    const name = block && block.dataset.dpCustomer;
+    handle.addEventListener("keydown", (ev) => {
+      const delta = (ev.key === "ArrowLeft" || ev.key === "ArrowUp") ? -1
+        : (ev.key === "ArrowRight" || ev.key === "ArrowDown") ? 1 : 0;
+      if (!delta) return;
+      ev.preventDefault();
+      const names = [...grid.querySelectorAll(".dp-block")].map((el) => el.dataset.dpCustomer);
+      const from = names.indexOf(name);
+      const to = from + delta;
+      if (from < 0 || to < 0 || to >= names.length) return;
+      [names[from], names[to]] = [names[to], names[from]];
+      if (commitDeliveryPrintOrder(names)) {
+        const again = wrap.querySelector(`[data-dp-customer="${CSS.escape(name)}"] [data-dp-drag]`);
+        if (again) again.focus({ preventScroll: true });
+      }
+    });
+    handle.addEventListener("pointerdown", (ev) => {
+      if (ev.pointerType === "mouse" && ev.button !== 0) return;
+      const blocks = [...grid.querySelectorAll(".dp-block")];
+      const names = blocks.map((el) => el.dataset.dpCustomer);
+      const from = names.indexOf(name);
+      if (from < 0 || blocks.length < 2) return;
+      ev.preventDefault();
+      const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const settleMs = reducedMotion ? 0 : 230;
+      const scale = sheet.offsetWidth ? sheet.getBoundingClientRect().width / sheet.offsetWidth : 1;
+      const gridRect = grid.getBoundingClientRect();
+      const slots = blocks.map((el) => {
+        const r = el.getBoundingClientRect();
+        return {
+          left: (r.left - gridRect.left) / scale,
+          top: (r.top - gridRect.top) / scale,
+          width: r.width / scale,
+          height: r.height / scale
+        };
+      });
+      const gridW = gridRect.width / scale;
+      const gridH = gridRect.height / scale;
+      const draggedSlot = slots[from];
+      const startX = ev.clientX;
+      const startY = ev.clientY;
+      const startScrollLeft = scroller.scrollLeft;
+      const startScrollTop = scroller.scrollTop;
+      let lastClientX = ev.clientX;
+      let lastClientY = ev.clientY;
+      let deltaX = 0;
+      let deltaY = 0;
+      let target = from;
+      let active = false;
+      let settling = false;
+      let raf = 0;
+
+      const paint = (forceTarget) => {
+        if (forceTarget === undefined) {
+          const cx = draggedSlot.left + draggedSlot.width / 2 + deltaX;
+          const cy = draggedSlot.top + draggedSlot.height / 2 + deltaY;
+          let best = Infinity;
+          slots.forEach((slot, i) => {
+            const dx = cx - (slot.left + slot.width / 2);
+            const dy = cy - (slot.top + slot.height / 2);
+            const dist = dx * dx + dy * dy;
+            if (dist < best) { best = dist; target = i; }
+          });
+        } else target = forceTarget;
+        const provisional = names.filter((n) => n !== name);
+        provisional.splice(target, 0, name);
+        blocks.forEach((el, i) => {
+          const seq = el.querySelector(".dp-seq");
+          if (seq) seq.textContent = provisional.indexOf(names[i]) + 1;
+          if (i === from) return;
+          const slot = slots[provisional.indexOf(names[i])];
+          el.style.transform = `translate3d(${slot.left - slots[i].left}px, ${slot.top - slots[i].top}px, 0)`;
+        });
+        block.style.transform = `translate3d(${deltaX}px, ${deltaY}px, 0) scale(${reducedMotion ? 1 : 1.012})`;
+      };
+      const updateFromPointer = () => {
+        deltaX = Math.max(-draggedSlot.left, Math.min(gridW - draggedSlot.left - draggedSlot.width,
+          (lastClientX - startX + (scroller.scrollLeft - startScrollLeft)) / scale));
+        deltaY = Math.max(-draggedSlot.top, Math.min(gridH - draggedSlot.top - draggedSlot.height,
+          (lastClientY - startY + (scroller.scrollTop - startScrollTop)) / scale));
+        paint();
+      };
+      const autoScroll = () => {
+        raf = 0;
+        if (!active || settling) return;
+        const box = scroller.getBoundingClientRect();
+        const edge = 44;
+        let stepX = 0;
+        let stepY = 0;
+        if (lastClientX < box.left + edge) stepX = -Math.ceil((box.left + edge - lastClientX) / 5);
+        else if (lastClientX > box.right - edge) stepX = Math.ceil((lastClientX - (box.right - edge)) / 5);
+        if (lastClientY < box.top + edge) stepY = -Math.ceil((box.top + edge - lastClientY) / 5);
+        else if (lastClientY > box.bottom - edge) stepY = Math.ceil((lastClientY - (box.bottom - edge)) / 5);
+        if (stepX || stepY) {
+          scroller.scrollLeft += stepX;
+          scroller.scrollTop += stepY;
+          updateFromPointer();
+        }
+        raf = requestAnimationFrame(autoScroll);
+      };
+      const activate = () => {
+        active = true;
+        grid.classList.add("dp-drag-grid");
+        document.body.classList.add("delivery-drag-active");
+        handle.classList.add("is-dragging");
+        handle.setAttribute("aria-grabbed", "true");
+        blocks.forEach((el, i) => {
+          el.classList.toggle("dp-dragging", i === from);
+          el.classList.toggle("dp-shift", i !== from);
+        });
+        paint();
+        raf = requestAnimationFrame(autoScroll);
+      };
+      const cleanup = () => {
+        if (raf) cancelAnimationFrame(raf);
+        grid.classList.remove("dp-drag-grid");
+        document.body.classList.remove("delivery-drag-active");
+        handle.classList.remove("is-dragging");
+        handle.removeAttribute("aria-grabbed");
+        blocks.forEach((el, i) => {
+          el.classList.remove("dp-dragging", "dp-shift", "dp-settling");
+          el.style.transform = "";
+          const seq = el.querySelector(".dp-seq");
+          if (seq) seq.textContent = i + 1;
+        });
+      };
+      const finish = (commit) => {
+        if (settling) return;
+        if (!active) { cleanup(); return; }
+        settling = true;
+        if (raf) cancelAnimationFrame(raf);
+        if (!commit) paint(from);
+        const slot = slots[commit ? target : from];
+        block.classList.add("dp-settling");
+        block.style.transform = `translate3d(${slot.left - draggedSlot.left}px, ${slot.top - draggedSlot.top}px, 0) scale(1)`;
+        window.setTimeout(() => {
+          const next = names.filter((n) => n !== name);
+          next.splice(target, 0, name);
+          cleanup();
+          if (commit) commitDeliveryPrintOrder(next);
+        }, settleMs);
+      };
+      try { handle.setPointerCapture(ev.pointerId); } catch (e) { /* trình duyệt cũ: vẫn nghe trên document */ }
+      const detach = () => {
+        handle.removeEventListener("pointermove", onMove);
+        handle.removeEventListener("pointerup", onUp);
+        handle.removeEventListener("pointercancel", onCancel);
+        document.removeEventListener("pointermove", onMove);
+        document.removeEventListener("pointerup", onUp);
+        document.removeEventListener("pointercancel", onCancel);
+      };
+      const onMove = (e2) => {
+        if (e2.pointerId !== ev.pointerId || settling) return;
+        lastClientX = e2.clientX;
+        lastClientY = e2.clientY;
+        if (!active && Math.hypot(e2.clientX - startX, e2.clientY - startY) <= 4) return;
+        e2.preventDefault();
+        if (!active) activate();
+        updateFromPointer();
+      };
+      const onUp = (e2) => {
+        if (e2.pointerId !== ev.pointerId) return;
+        detach();
+        finish(true);
+      };
+      const onCancel = (e2) => {
+        if (e2.pointerId !== ev.pointerId) return;
+        detach();
+        finish(false);
+      };
+      handle.addEventListener("pointermove", onMove, { passive: false });
+      handle.addEventListener("pointerup", onUp);
+      handle.addEventListener("pointercancel", onCancel);
+      document.addEventListener("pointermove", onMove, { passive: false });
+      document.addEventListener("pointerup", onUp);
+      document.addEventListener("pointercancel", onCancel);
+    });
+  });
+}
 function renderDeliveryPrintPreview() {
   const wrap = $("#deliveryPrintWrap");
   if (!wrap) return;
@@ -4447,6 +4652,7 @@ function renderDeliveryPrintPreview() {
   const sheet = wrap.querySelector(".dp-sheet");
   sheet.className = `dp-sheet dp-cols-${cols}`;
   sheet.innerHTML = deliveryPrintSheetHTML(groups, deliveryDate, cols, deliveryPrintOpts);
+  bindDeliveryPrintDrag(wrap);
   const meta = wrap.querySelector("#deliveryPrintMeta");
   if (meta) meta.textContent = `${groups.length} khách đã gom · ${cols} cột · giấy ngang A4`;
   let pageStyle = $("#deliveryPageStyle");
@@ -4501,7 +4707,7 @@ function openDeliveryPrint(onlyCustomer = "") {
       </aside>
       <div class="dp-preview-col">
         <div class="dp-zoom-bar">
-          <span class="dp-zoom-title">Xem tổng quan giấy ngang</span>
+          <span class="dp-zoom-title">Xem tổng quan giấy ngang · kéo ⠿ trên phiếu để đổi thứ tự</span>
           <span class="dp-zoom-btns">
             <button type="button" class="btn small ghost" id="deliveryPrintZoomOut" aria-label="Thu nhỏ phiếu">− Thu nhỏ</button>
             <button type="button" class="btn small ghost" id="deliveryPrintZoomFit">Vừa khung</button>
@@ -4509,7 +4715,7 @@ function openDeliveryPrint(onlyCustomer = "") {
             <b id="deliveryPrintZoomLabel"></b>
           </span>
         </div>
-        <p class="dp-rotate-hint">Điện thoại: xoay ngang máy để xem tổng quan rõ hơn, hoặc bấm Phóng to rồi kéo xem chi tiết.</p>
+        <p class="dp-rotate-hint">Điện thoại: xoay ngang máy để xem tổng quan rõ hơn, hoặc bấm Phóng to rồi giữ tay cầm ⠿ kéo đổi thứ tự khách.</p>
         <div class="dp-preview-scroll"><div class="dp-sheet-scale"><div class="dp-sheet"></div></div></div>
       </div>
     </div>
@@ -5039,7 +5245,7 @@ const SECTION_INFO = {
         <li>Chọn <b>Ngày giao</b>, hoặc bấm <b>Hôm nay</b> / <b>Ngày mai</b>. Tích chọn khách để gom chuyến, phiếu in và hàng soạn chỉ tính khách đã tích.</li>
         <li>Bước <b>1 · Soạn hàng</b>: hàng cần lấy theo loại, chia theo từng khách, còn trong vựa bao nhiêu. Bước <b>2 · Hàng thiếu</b>: loại nào thiếu cần mua thêm, bấm Sao chép để dán gửi Zalo.</li>
         <li>Bước <b>3 · Đi giao</b>: từng đơn giao kèm trạng thái. Bấm nút xanh để chuyển Chờ cân, Đã chốt cân, Đang giao, Đã giao. Có số điện thoại của khách thì bấm Gọi hoặc Zalo ngay tại dòng; thêm số ở Công nợ khách, sửa thông tin khách.</li>
-        <li><b>Sắp thứ tự giao:</b> kéo tay cầm ⠿ ở cột Thứ tự giao (máy tính và điện thoại đều kéo được) hoặc bấm nút ↑ ↓, khách giao sớm xếp trước. Thứ tự tự lưu và đồng bộ sang các máy khác theo từng ngày giao.</li>
+        <li><b>Sắp thứ tự giao:</b> kéo tay cầm ⠿ ở cột Thứ tự giao (máy tính và điện thoại đều kéo được) hoặc bấm nút ↑ ↓, khách giao sớm xếp trước. Ngay trong xem trước in phiếu cũng kéo ⠿ trên từng khối khách để đổi thứ tự. Thứ tự tự lưu và đồng bộ sang các máy khác theo từng ngày giao.</li>
         <li><b>In phiếu giao hàng:</b> bấm nút In phiếu giao hàng để mở màn hình xem trước giấy ngang A4, bên trái chọn số cột, hiện tiền, còn nợ, số điện thoại địa chỉ, ô tích soạn, ô ký nhận, ghi chú nổi bật; phiếu bên phải đổi ngay theo lựa chọn, tự thu vừa khung để nhìn tổng quan nhiều khách, bấm Phóng to để xem chi tiết. Lựa chọn tự nhớ cho lần in sau. Bấm In phiếu, hoặc Lưu PDF rồi chọn “Lưu dưới dạng PDF” trong hộp in.</li>
       </ol>
       <h3>Lưu ý</h3>
