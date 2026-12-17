@@ -3098,3 +3098,12 @@ tr.delivery-dragging.delivery-settling{
 .field-highlight label{color:#1e5238}
 .field-highlight input{border-color:#7fb069;font-weight:700}
 .field input[readonly]{background:#f2f5ec;color:#4a5d4a}
+
+/* Logo rau củ người dùng gửi */
+.brand .logo{flex:0 0 52px}
+.brand .logo .logo-img{width:52px;height:auto;display:block;filter:drop-shadow(0 3px 6px rgba(0,0,0,.25))}
+.mobile-brand .logo{flex:0 0 46px}
+.mobile-brand .logo .logo-img{width:46px;height:auto;display:block}
+.login-logo{width:132px;height:auto}
+.login-logo .logo-img{width:100%;height:auto;display:block;filter:drop-shadow(0 6px 14px rgba(31,105,48,.25))}
+@media(max-width:760px){.login-logo{width:116px}}
