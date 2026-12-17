@@ -2850,3 +2850,106 @@ tr.delivery-dragging.delivery-settling{
   .card,.chart-card,.table-wrap,.toolbar{min-width:0;max-width:100%}
   .table-wrap.debt-table .actions{flex-wrap:nowrap}
 }
+
+/* ===== Tăng giao diện thêm 5% (17/12/2026) =====
+   Từ tỉ lệ chuẩn theo ảnh Công nợ khách: chữ, nút, khoảng cách,
+   thanh bên và bảng cùng lớn thêm ~5%. Màn 1366 vẫn lấp đầy khung,
+   tiêu đề cột một dòng, không kéo ngang; điện thoại không tràn.
+   Không đổi khổ in phiếu giao hàng (chỉ áp cho màn hình). */
+@media screen{
+  body{font-size:15.2px}
+  .top-title h1{font-size:23px}
+  .top-title p{font-size:13px}
+  .section-info-btn{width:36px;height:36px}
+  .grid{gap:13px}
+  .card{padding:17px}
+  .card h3{font-size:15.8px}
+  .kpi{padding:14px 16px}
+  .kpi .label{font-size:13.1px;gap:6px}
+  .kpi .kpi-icon{width:25px;height:25px;flex-basis:25px}
+  .kpi .kpi-icon svg{width:16px;height:16px}
+  .kpi .value{font-size:23px}
+  .kpi .hint{font-size:12.6px}
+  .alert-list{gap:7px}
+  .alert-row{padding:10px 14px;font-size:14.2px}
+  .chart-card h3,.monthly-full h3{font-size:16.3px}
+  .chart-sub{font-size:13.1px}
+  .chart-legend{font-size:13.1px}
+  .section-head h2{font-size:18.9px}
+  .toolbar{gap:7px}
+  .toolbar input[type=search],.toolbar .date-input,.toolbar select,
+  .field input,.field select,.field textarea,.pick-btn{padding:9.5px 12.5px}
+  .btn{padding:9.5px 16px}
+  .btn.small{padding:7.5px 11.5px;font-size:13.1px}
+  .segmented-btn{padding:9.5px 11.5px}
+  th,td{padding:9.5px 11.5px}
+  td{font-size:14.2px}
+  th{font-size:12.1px}
+  .cell-note{font-size:12.1px}
+  .pill{font-size:13.1px;padding:2px 10.5px}
+  .debt-filter-btn{font-size:15.2px;min-height:44px;padding:9.5px 16px}
+  .debt-filter-count{font-size:13.7px}
+  .delivery-tab{font-size:17.3px;min-height:57px}
+  .delivery-customer-head{gap:13px;padding:13px 15px}
+  .delivery-customer-name b{font-size:18.9px}
+  .delivery-customer-name span{font-size:14.2px}
+  .delivery-customer-summary b{font-size:17.3px}
+  .delivery-items{padding-inline:15px}
+  .delivery-item{gap:13px;padding:9.5px 0;font-size:15.8px}
+  .delivery-item-product b{font-size:16.3px}
+  .modal{padding:21px}
+  .modal-head h2{font-size:18.9px}
+  .guide-nav-card{padding:13px 15px;font-size:14.7px}
+  .guide-section-card{padding:18px}
+  .faq-item{padding:15px 17px}
+  .dp-panel h3{font-size:17.9px}
+  .dp-opt b{font-size:15.8px}
+  .dp-opt small{font-size:13.1px}
+  .dp-actions .btn{min-height:53px;font-size:16.8px}
+}
+@media screen and (min-width:761px){
+  .sidebar{width:200px;flex-basis:200px;padding:15px 11px;gap:13px}
+  .brand{gap:8px}
+  .brand .logo{flex-basis:40px}
+  .brand .logo svg{width:40px;height:40px}
+  .brand strong{font-size:15.2px}
+  .nav-item{gap:8px;padding:8.5px;font-size:13.7px}
+  .nav-item .nav-icon{width:19px;height:19px;flex-basis:19px}
+  .nav-item .nav-icon svg{width:19px;height:19px}
+  .logout-btn{padding:9.5px 11.5px;font-size:14.2px}
+  .topbar,.content{padding-inline:17px}
+  /* Công nợ: cột cố định nới nhẹ theo chữ lớn hơn, cột khách sỉ
+     nhận phần còn lại; tiêu đề và "Chưa đặt" vẫn một dòng. */
+  #debtTable .table-wrap table thead th:nth-child(2),
+  #debtTable .table-wrap table tbody td:nth-child(2){width:96px!important}
+  #debtTable .table-wrap table thead th:nth-child(5),
+  #debtTable .table-wrap table tbody td:nth-child(5){width:186px!important}
+  #debtTable .table-wrap table thead th:nth-child(6),
+  #debtTable .table-wrap table tbody td:nth-child(6){width:158px!important}
+  .table-wrap.debt-table th.actions-head,
+  .table-wrap.debt-table td.actions-cell{width:226px!important}
+  .table-wrap.debt-table .actions{grid-template-columns:96px 114px;gap:8px}
+  .table-wrap.debt-table .actions .btn.collect{width:96px}
+  .table-wrap.debt-table .actions .btn.edit{width:114px}
+}
+@media screen and (max-width:760px){
+  body{font-size:15.2px}
+  .sidebar{width:min(294px,88vw);flex-basis:min(294px,88vw);padding:15px 13px}
+  .brand strong{font-size:16.3px}
+  .nav-item{font-size:14.7px;padding:8.5px 11.5px}
+  .logout-btn{font-size:14.7px}
+  .card{padding:16px}
+  .kpi{padding:14px}
+  .kpi .label{font-size:13.1px}
+  .kpi .value{font-size:21px}
+  .alert-row{padding:10.5px 13px;font-size:14.2px}
+  .btn{min-height:46px}
+  .delivery-tab{font-size:15.8px;min-height:55px}
+  .delivery-customer-head{padding:13px}
+  .delivery-items{padding-inline:13px}
+}
+@media screen and (max-width:420px){
+  .card{padding:15px}
+  .kpi{padding:13px}
+  .kpi .value{font-size:18.9px}
+}
