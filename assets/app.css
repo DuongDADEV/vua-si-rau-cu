@@ -2982,7 +2982,7 @@ tr.delivery-dragging.delivery-settling{
 .delivery-select-actions .btn{min-height:44px;white-space:nowrap}
 .delivery-select-actions .btn:disabled{opacity:.45;cursor:default}
 @media screen and (max-width:760px){
-  .delivery-ship-head{gap:8px}
+  .delivery-ship-head{gap:8px;margin-bottom:16px}
   .delivery-ship-title{flex-basis:100%}
   .delivery-select-actions{margin-left:0}
   .delivery-select-actions .btn{min-height:42px}
