@@ -2961,3 +2961,17 @@ tr.delivery-dragging.delivery-settling{
   .table-wrap.delivery-pack-table td,
   .table-wrap.delivery-short-table td{min-width:0;overflow-wrap:anywhere}
 }
+
+/* Gom chuyến gọn: Tích tất cả/Bỏ tích hết nằm cùng hàng ba bước,
+   không chiếm riêng một thanh dài (17/12/2026). */
+.delivery-tabs-row{display:flex;align-items:stretch;gap:10px;margin:0 0 14px}
+.delivery-tabs-row .delivery-tabs{flex:1;min-width:0;margin:0}
+.delivery-select-actions{display:flex;align-items:center;gap:7px;flex:0 0 auto}
+.delivery-select-actions .btn{min-height:44px;white-space:nowrap}
+.delivery-select-actions .btn:disabled{opacity:.45;cursor:default}
+@media screen and (max-width:760px){
+  .delivery-tabs-row{flex-wrap:wrap}
+  .delivery-tabs-row .delivery-tabs{flex:1 1 100%}
+  .delivery-select-actions{margin-left:auto}
+  .delivery-select-actions .btn{min-height:42px}
+}

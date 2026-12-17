@@ -4636,7 +4636,7 @@ function viewDelivery() {
   }).join("");
 
   const shipHTML = `<div class="card delivery-ship-card"><h3>Danh sách đi giao ngày ${dmy(deliveryDate)}</h3>
-      <p class="delivery-order-hint">Mỗi khách là một khối. Tích chọn để gom chuyến, kéo tay cầm ⠿ hoặc bấm ↑ ↓ để sắp thứ tự, giao sớm xếp trước. Thứ tự và trạng thái tự lưu, đồng bộ sang các máy khác. Bấm nút xanh để chuyển Chờ cân → Đã chốt cân → Đang giao → Đã giao.</p>
+      <p class="delivery-order-hint">Tích khách để gom chuyến. Kéo ⠿ để sắp thứ tự giao. Nút xanh chuyển trạng thái giao.</p>
       <div class="delivery-ship-list">${orders}</div>
     </div>`;
 
@@ -4650,16 +4650,16 @@ function viewDelivery() {
       <span class="pill green">Đã gom ${selGroups.length}/${groups.length} khách · ${selRows.length} đơn · ${kg(sum(selRows, kgRealOf))} cân thực</span>
       <button class="btn delivery-print-open" id="deliveryPrintBtn" type="button" ${selRows.length ? "" : "disabled"}>In phiếu giao hàng</button>
     </div>
-    <div class="delivery-select-bar">
-      <span>Chọn khách gom chuyến:</span>
-      <button type="button" class="btn small ghost" id="deliverySelectAll">Tích tất cả</button>
-      <button type="button" class="btn small ghost" id="deliverySelectNone">Bỏ tích hết</button>
-      <span class="delivery-select-note">Phiếu in, hàng soạn và hàng thiếu chỉ tính khách đã tích.</span>
-    </div>
-    <div class="delivery-tabs" role="tablist">
-      ${tabBtn("pack", "1 · Soạn hàng")}
-      ${tabBtn("short", "2 · Hàng thiếu", short.length ? ` <span class="delivery-tab-badge">${short.length}</span>` : "")}
-      ${tabBtn("ship", "3 · Đi giao")}
+    <div class="delivery-tabs-row">
+      <div class="delivery-tabs" role="tablist">
+        ${tabBtn("pack", "1 · Soạn hàng")}
+        ${tabBtn("short", "2 · Hàng thiếu", short.length ? ` <span class="delivery-tab-badge">${short.length}</span>` : "")}
+        ${tabBtn("ship", "3 · Đi giao")}
+      </div>
+      <div class="delivery-select-actions" aria-label="Chọn khách gom chuyến">
+        <button type="button" class="btn small ghost" id="deliverySelectAll" ${groups.length && selGroups.length < groups.length ? "" : "disabled"}>Tích tất cả</button>
+        <button type="button" class="btn small ghost" id="deliverySelectNone" ${selGroups.length ? "" : "disabled"}>Bỏ tích hết</button>
+      </div>
     </div>
     ${rows.length ? (deliveryTab === "short" ? shortHTML : deliveryTab === "ship" ? shipHTML : packHTML)
       : `<div class="card"><p class="empty">Chưa có đơn giao ngày ${dmy(deliveryDate)}. Ghi đơn ở mục Bán sỉ đúng ngày giao, hoặc chọn ngày khác ở trên.</p></div>`}`;
