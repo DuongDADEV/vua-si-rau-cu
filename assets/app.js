@@ -4871,7 +4871,7 @@ function viewDelivery() {
       <div class="delivery-ship-head">
         <div class="delivery-ship-title">
           <h3>Danh sách đi giao ngày ${dmy(deliveryDate)}</h3>
-          <p class="delivery-order-hint">Tích khách để gom chuyến. Kéo ⠿ để sắp thứ tự giao. Nút xanh chuyển trạng thái giao.</p>
+          <p class="delivery-order-hint">Tích khách để gom chuyến. Kéo ⠿ để sắp thứ tự giao. Bấm nút xanh để chuyển Chờ cân → Đã chốt cân → Đang giao → Đã giao.</p>
         </div>
         <div class="delivery-select-actions" aria-label="Chọn khách gom chuyến">
           <button type="button" class="btn small ghost" id="deliverySelectAll" ${groups.length && selGroups.length < groups.length ? "" : "disabled"}>Tích tất cả</button>
