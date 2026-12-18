@@ -4988,7 +4988,7 @@ function viewDelivery() {
     <div class="delivery-forecast-head">
       <div>
         <h3>Dự trù nhập hàng ngày ${dmy(deliveryDate)}</h3>
-        <p class="delivery-order-hint">Kiểm tra tồn thật buổi sáng rồi nhập vào ô <b>Tồn kiểm tra</b>. Số này chỉ để tính dự trù, chưa đổi tồn gốc. Không cộng dự phòng.</p>
+        <p class="delivery-order-hint">Chỉ tính dự trù, không đổi tồn gốc, không cộng dự phòng.</p>
       </div>
       <button class="btn small ghost" id="deliveryClearForecastChecks" type="button" ${forecastCheckedCount ? "" : "hidden"}>Dùng lại tồn hệ thống</button>
     </div>

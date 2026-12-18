@@ -3113,6 +3113,7 @@ tr.delivery-dragging.delivery-settling{
 .delivery-forecast-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:12px}
 .delivery-forecast-head h3{margin:0 0 5px}
 .delivery-forecast-head .delivery-order-hint{margin:0;max-width:760px}
+.delivery-forecast-head .delivery-order-hint{white-space:nowrap;font-size:clamp(9px,2.85vw,14px);letter-spacing:-.1px}
 .forecast-summary{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:0 0 14px}
 .forecast-summary-card{border:1.5px solid #cfe3c2;border-radius:16px;padding:13px 16px;background:#f4faec;min-width:0}
 .forecast-summary-card span{display:block;font-weight:800;color:#31513a;font-size:15px}
