@@ -3127,15 +3127,16 @@ tr.delivery-dragging.delivery-settling{
 .forecast-stock-check input:focus{outline:3px solid rgba(47,158,68,.22);border-color:#2f9e44}
 .forecast-stock-check input.forecast-stock-invalid{border-color:#d64545;outline-color:rgba(214,69,69,.2)}
 .forecast-stock-reset{border:0;background:transparent;color:#1e7a34;font:inherit;font-size:13px;font-weight:750;padding:4px 0 0;cursor:pointer;text-decoration:underline}
+.table-wrap.delivery-forecast-table [data-forecast-stock-diff]{white-space:nowrap;overflow-wrap:normal;word-break:normal;text-align:right;font-size:12px;line-height:1.35}
 .delivery-import-kg{color:#b45309;font-size:17px;white-space:nowrap}
 .table-wrap.delivery-forecast-table{overflow-x:hidden;max-width:100%}
 .table-wrap.delivery-forecast-table table{width:100%;min-width:0!important;table-layout:fixed}
 @media(min-width:761px){
-  .table-wrap.delivery-forecast-table th:nth-child(1),.table-wrap.delivery-forecast-table td:nth-child(1){width:34%!important}
-  .table-wrap.delivery-forecast-table th:nth-child(2),.table-wrap.delivery-forecast-table td:nth-child(2){width:15%!important}
-  .table-wrap.delivery-forecast-table th:nth-child(3),.table-wrap.delivery-forecast-table td:nth-child(3){width:15%!important}
-  .table-wrap.delivery-forecast-table th:nth-child(4),.table-wrap.delivery-forecast-table td:nth-child(4){width:19%!important}
-  .table-wrap.delivery-forecast-table th:nth-child(5),.table-wrap.delivery-forecast-table td:nth-child(5){width:17%!important}
+  .table-wrap.delivery-forecast-table th:nth-child(1),.table-wrap.delivery-forecast-table td:nth-child(1){width:29%!important}
+  .table-wrap.delivery-forecast-table th:nth-child(2),.table-wrap.delivery-forecast-table td:nth-child(2){width:14%!important}
+  .table-wrap.delivery-forecast-table th:nth-child(3),.table-wrap.delivery-forecast-table td:nth-child(3){width:14%!important}
+  .table-wrap.delivery-forecast-table th:nth-child(4),.table-wrap.delivery-forecast-table td:nth-child(4){width:25%!important}
+  .table-wrap.delivery-forecast-table th:nth-child(5),.table-wrap.delivery-forecast-table td:nth-child(5){width:18%!important}
 }
 @media(max-width:760px){
   .delivery-forecast-head{display:block}
@@ -3149,4 +3150,27 @@ tr.delivery-dragging.delivery-settling{
   .table-wrap.delivery-forecast-table table{width:100%;min-width:0!important}
   .forecast-stock-check input{width:112px;min-height:48px;font-size:16px}
   .delivery-forecast-card .delivery-copy-btn{width:100%;justify-content:center}
+  .table-wrap.delivery-forecast-table td.pri-4{display:block}
+  .table-wrap.delivery-forecast-table td.pri-4::before{display:block;margin-bottom:6px}
+  .table-wrap.delivery-forecast-table td.pri-4 .cell-value{text-align:right}
+  .table-wrap.delivery-forecast-table [data-forecast-stock-diff]{font-size:12px}
+}
+@media(min-width:981px) and (max-width:1100px){
+  .table-wrap.delivery-forecast-table th:nth-child(1),.table-wrap.delivery-forecast-table td:nth-child(1){width:24%!important}
+  .table-wrap.delivery-forecast-table th:nth-child(2),.table-wrap.delivery-forecast-table td:nth-child(2){width:12%!important}
+  .table-wrap.delivery-forecast-table th:nth-child(3),.table-wrap.delivery-forecast-table td:nth-child(3){width:12%!important}
+  .table-wrap.delivery-forecast-table th:nth-child(4),.table-wrap.delivery-forecast-table td:nth-child(4){width:34%!important}
+  .table-wrap.delivery-forecast-table th:nth-child(5),.table-wrap.delivery-forecast-table td:nth-child(5){width:18%!important}
+  .table-wrap.delivery-forecast-table th,.table-wrap.delivery-forecast-table td{padding-inline:8px}
+  .table-wrap.delivery-forecast-table [data-forecast-stock-diff]{font-size:11.5px}
+}
+@media(min-width:761px) and (max-width:980px){
+  .table-wrap.delivery-forecast-table table,.table-wrap.delivery-forecast-table tbody{display:block;width:100%;table-layout:auto}
+  .table-wrap.delivery-forecast-table thead{display:none}
+  .table-wrap.delivery-forecast-table tr{display:block;width:100%;box-sizing:border-box;padding:8px 14px 12px;border-bottom:1px solid #e3ecd9}
+  .table-wrap.delivery-forecast-table td:nth-child(n){display:flex;width:100%!important;max-width:none;box-sizing:border-box;align-items:baseline;gap:14px;padding:7px 0;text-align:right}
+  .table-wrap.delivery-forecast-table td::before{content:attr(data-label);flex:0 0 150px;margin-right:auto;text-align:left;color:var(--muted);font-size:13px}
+  .table-wrap.delivery-forecast-table td .cell-value{flex:1 1 auto;min-width:0;text-align:right}
+  .table-wrap.delivery-forecast-table td.pri-4{display:block}
+  .table-wrap.delivery-forecast-table td.pri-4::before{display:block;margin-bottom:6px}
 }
