@@ -3107,3 +3107,26 @@ tr.delivery-dragging.delivery-settling{
 .login-logo{width:132px;height:auto}
 .login-logo .logo-img{width:100%;height:auto;display:block;filter:drop-shadow(0 6px 14px rgba(31,105,48,.25))}
 @media(max-width:760px){.login-logo{width:116px}}
+
+/* Dự trù nhập hàng: bảng 5 cột nằm trong một khung, nút sao chép lớn */
+.delivery-forecast-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:12px}
+.delivery-forecast-head h3{margin:0 0 5px}
+.delivery-forecast-head .delivery-order-hint{margin:0}
+.delivery-forecast-head .pill{font-size:15px;padding:8px 13px;white-space:normal;text-align:center}
+.delivery-import-kg{color:#b45309;font-size:17px;white-space:nowrap}
+.table-wrap.delivery-forecast-table{overflow-x:hidden;max-width:100%}
+.table-wrap.delivery-forecast-table table{width:100%;min-width:0!important;table-layout:fixed}
+@media(min-width:761px){
+  .table-wrap.delivery-forecast-table th:nth-child(1),.table-wrap.delivery-forecast-table td:nth-child(1){width:19%!important}
+  .table-wrap.delivery-forecast-table th:nth-child(2),.table-wrap.delivery-forecast-table td:nth-child(2){width:15%!important}
+  .table-wrap.delivery-forecast-table th:nth-child(3),.table-wrap.delivery-forecast-table td:nth-child(3){width:36%!important}
+  .table-wrap.delivery-forecast-table th:nth-child(4),.table-wrap.delivery-forecast-table td:nth-child(4){width:14%!important}
+  .table-wrap.delivery-forecast-table th:nth-child(5),.table-wrap.delivery-forecast-table td:nth-child(5){width:16%!important}
+}
+@media(max-width:760px){
+  .delivery-forecast-head{display:block}
+  .delivery-forecast-head .pill{display:inline-flex;margin-top:10px}
+  .table-wrap.delivery-forecast-table{overflow:visible}
+  .table-wrap.delivery-forecast-table table{width:100%;min-width:0!important}
+  .delivery-forecast-card .delivery-copy-btn{width:100%;justify-content:center}
+}

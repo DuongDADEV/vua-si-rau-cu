@@ -4123,10 +4123,10 @@ function moveDeliveryCustomer(root, name, delta) {
   applyDeliveryOrder(names);
 }
 
-/* Ba bước buổi sáng: Soạn hàng -> Hàng thiếu -> Đi giao.
-   Tích chọn khách để gom: mặc định chọn tất cả, bỏ tích khách chưa giao
-   chuyến này; phiếu in, hàng soạn và hàng thiếu chỉ tính khách đã chọn. */
-let deliveryTab = "pack";
+/* Ba bước buổi sáng: Dự trù nhập -> Soạn hàng -> Đi giao.
+   Dự trù tính mọi đơn của ngày giao để biết cần nhập bao nhiêu.
+   Tích chọn khách để gom chuyến chỉ áp dụng cho phiếu in và hàng soạn. */
+let deliveryTab = "forecast";
 const deliverySelection = {}; /* { ngày: Set tên khách đã chọn } — vắng mặt = chọn tất cả */
 function deliverySelectedNames(date, groups) {
   const all = groups.map((g) => g.name);
@@ -4194,6 +4194,44 @@ function deliveryPackRows(groups) {
     const available = Math.round((bought - damaged - soldOther) * 10) / 10;
     const need = Math.round(v.need * 10) / 10;
     return { ...v, need, available, shortage: Math.max(0, Math.round((need - available) * 10) / 10) };
+  }).sort((a, b) => b.shortage - a.shortage || a.product.localeCompare(b.product, "vi"));
+}
+/* Dự trù nhập hàng theo từng ngày giao riêng: cộng kg khách đặt của
+   mọi đơn trong ngày (chưa có kg đặt thì lấy kg cân), trừ tồn hiện có.
+   Tồn hiện có = hàng đã nhập tới ngày giao - bán các ngày trước - hao hụt;
+   đơn của chính ngày giao chưa trừ vì đó là nhu cầu đang dự trù.
+   Không cộng dự phòng tự động: khách vãng lai chủ vựa tự nhập thêm. */
+function deliveryForecastRows(groups, date) {
+  const byProduct = new Map();
+  for (const g of groups) for (const r of g.rows) {
+    if (isLump(r)) continue;
+    if (!byProduct.has(r.product)) {
+      byProduct.set(r.product, { product: r.product, orders: 0, ordered: 0, customers: new Map() });
+    }
+    const v = byProduct.get(r.product);
+    const ordered = num(r.kgOrder) > 0 ? num(r.kgOrder) : num(r.kgReal);
+    v.orders++;
+    v.ordered += ordered;
+    v.customers.set(g.name, (v.customers.get(g.name) || 0) + ordered);
+  }
+  return [...byProduct.values()].map((v) => {
+    const bought = sum(DB.purchases.filter((x) => x.product === v.product && !isLump(x) && x.date <= date),
+      (x) => num(x.kgReal));
+    const damaged = sum(DB.spoilage.filter((x) => x.product === v.product), (x) => num(x.damaged));
+    const soldBefore = sum(DB.sales.filter((x) => x.product === v.product && !isLump(x) && x.date < date),
+      (x) => num(x.kgReal));
+    const ordered = Math.round(v.ordered * 10) / 10;
+    const available = Math.round((bought - damaged - soldBefore) * 10) / 10;
+    const shortage = Math.max(0, Math.round((ordered - available) * 10) / 10);
+    return {
+      product: v.product,
+      orders: v.orders,
+      ordered,
+      available,
+      shortage,
+      surplus: Math.max(0, Math.round((available - ordered) * 10) / 10),
+      byCustomer: [...v.customers.entries()].map(([name, qty]) => ({ name, qty: Math.round(qty * 10) / 10 }))
+    };
   }).sort((a, b) => b.shortage - a.shortage || a.product.localeCompare(b.product, "vi"));
 }
 /* Kéo thả bằng Pointer Events: dùng chung chuột máy tính và cảm ứng
@@ -4400,13 +4438,13 @@ function bindDeliveryOrder(root) {
     setDeliveryStatus(b.dataset.deliveryCustomer, b.dataset.deliveryStatusNext)));
   root.querySelectorAll("[data-delivery-print-one]").forEach((b) => b.addEventListener("click", () =>
     openDeliveryPrint(b.dataset.deliveryPrintOne)));
-  const copyBtn = root.querySelector("#deliveryCopyShortage");
+  const copyBtn = root.querySelector("#deliveryCopyForecast");
   if (copyBtn) copyBtn.addEventListener("click", async () => {
     const groups = deliveryGroups(DB.sales.filter((x) => x.date === deliveryDate), deliveryDate);
-    const selected = deliverySelectedNames(deliveryDate, groups);
-    const short = deliveryPackRows(groups.filter((g) => selected.has(g.name))).filter((r) => r.shortage > 0);
-    const text = `Hàng cần mua thêm ngày ${dmy(deliveryDate)}:\n` + short.map((r) => `- ${r.product}: thiếu ${kg(r.shortage)} (cần ${kg(r.need)}, còn ${kg(Math.max(0, r.available))})`).join("\n");
-    try { await navigator.clipboard.writeText(text); toast("Đã sao chép danh sách hàng thiếu, dán vào Zalo là gửi được.", "success"); }
+    const needImport = deliveryForecastRows(groups, deliveryDate).filter((r) => r.shortage > 0);
+    const text = `Dự trù nhập hàng ngày ${dmy(deliveryDate)}:\n` + needImport.map((r) =>
+      `- ${r.product}: cần nhập ${kg(r.shortage)} (khách đặt ${kg(r.ordered)}, tồn ${kg(r.available)})`).join("\n");
+    try { await navigator.clipboard.writeText(text); toast("Đã sao chép danh sách cần nhập, dán gửi nhà cung cấp là được.", "success"); }
     catch (e) { toast("Chưa sao chép được, bạn chụp màn hình danh sách này nhé.", "error"); }
   });
 }
@@ -4816,7 +4854,8 @@ function viewDelivery() {
   const selGroups = groups.filter((g) => selected.has(g.name));
   const selRows = selGroups.flatMap((g) => g.rows);
   const pack = deliveryPackRows(selGroups);
-  const short = pack.filter((r) => r.shortage > 0);
+  const forecast = deliveryForecastRows(groups, deliveryDate);
+  const needImport = forecast.filter((r) => r.shortage > 0);
   const lumpCount = selRows.filter(isLump).length;
 
   const packHTML = pack.length ? `<div class="card"><h3>Hàng cần lấy / soạn theo loại</h3>
@@ -4832,19 +4871,31 @@ function viewDelivery() {
     ${lumpCount ? `<p class="delivery-order-hint" style="margin-top:10px">Có ${lumpCount} hoá đơn tổng trong chuyến này: xem ghi chú ở danh sách đi giao và trên phiếu in, không tính kg soạn.</p>` : ""}
   </div>` : `<div class="card"><p class="empty">Chưa chọn khách nào, hoặc chuyến này chỉ có hoá đơn tổng. Tích chọn khách ở bước Đi giao để xem hàng cần soạn.</p></div>`;
 
-  const shortHTML = `<div class="card"><h3>Hàng thiếu cần mua / chuẩn bị</h3>
-    ${short.length ? `<p class="delivery-order-hint">Các loại dưới đây không đủ trong vựa cho chuyến đã chọn, chuẩn bị trước để không sót khi soạn.</p>
-    ${tableHTML([{ label: "Loại rau củ" }, { label: "Cần soạn", num: true }, { label: "Còn trong vựa", num: true }, { label: "Thiếu", num: true }],
-      short.map((r) => `<tr class="delivery-short-row">${cells([
-        { label: "Loại rau củ", html: `<b>${esc(r.product)}</b>`, wrap: true, pri: 1 },
-        { label: "Cần soạn", num: true, pri: 2, html: kg(r.need) },
-        { label: "Còn trong vựa", num: true, pri: 3, html: kg(Math.max(0, r.available)) },
-        { label: "Thiếu", num: true, pri: 4, html: `<b class="debt">${kg(r.shortage)}</b>` }
-      ])}</tr>`).join(""), "", { noActions: true, className: "delivery-short-table" })}
-    <button class="btn delivery-copy-btn" id="deliveryCopyShortage" type="button">Sao chép danh sách hàng thiếu</button>`
-    : `<p class="delivery-ok">Đủ hàng cho chuyến đã chọn, không thiếu loại nào.</p>`}
-  </div>`;
-
+  const forecastHTML = forecast.length ? `<div class="card delivery-forecast-card">
+    <div class="delivery-forecast-head">
+      <div>
+        <h3>Dự trù nhập hàng ngày ${dmy(deliveryDate)}</h3>
+        <p class="delivery-order-hint">Cộng mọi đơn ngày này, trừ tồn hiện có. Không cộng dự phòng.</p>
+      </div>
+      <span class="pill ${needImport.length ? "orange" : "green"}">${needImport.length
+        ? `Cần nhập ${needImport.length} loại · ${kg(sum(needImport, (r) => r.shortage))}`
+        : "Đủ hàng, không cần nhập thêm"}</span>
+    </div>
+    ${tableHTML([{ label: "Loại rau củ" }, { label: "Tổng khách đặt", num: true }, { label: "Chia theo khách" }, { label: "Tồn hiện có", num: true }, { label: "Cần nhập thêm", num: true }],
+      forecast.map((r) => `<tr class="${r.shortage > 0 ? "delivery-short-row" : ""}">${cells([
+        { label: "Loại rau củ", html: `<b>${esc(r.product)}</b><div class="cell-note">${r.byCustomer.length} khách · ${r.orders} đơn</div>`, wrap: true, pri: 1 },
+        { label: "Tổng khách đặt", num: true, pri: 2, html: `<b>${kg(r.ordered)}</b>` },
+        { label: "Chia theo khách", wrap: true, pri: 3, html: r.byCustomer.map((c) => `<span class="delivery-chip">${esc(c.name)} · ${kg(c.qty)}</span>`).join(" ") },
+        { label: "Tồn hiện có", num: true, pri: 4, html: `${kg(r.available)}${r.available < 0 ? `<div class="cell-note">Tồn đang âm</div>` : ""}` },
+        { label: "Cần nhập thêm", num: true, pri: 5, html: r.shortage > 0
+          ? `<b class="delivery-import-kg">${kg(r.shortage)}</b>`
+          : `<span class="pill green">Đủ hàng</span>${r.surplus > 0 ? `<div class="cell-note">Dư ${kg(r.surplus)}</div>` : ""}` }
+      ])}</tr>`).join(""), "", { noActions: true, className: "delivery-forecast-table" })}
+    ${needImport.length
+      ? `<button class="btn delivery-copy-btn" id="deliveryCopyForecast" type="button">Sao chép danh sách cần nhập</button>`
+      : `<p class="delivery-ok" style="margin-top:14px">Đủ hàng cho ngày ${dmy(deliveryDate)}, không cần nhập thêm.</p>`}
+    ${lumpCount ? `<p class="delivery-order-hint" style="margin-top:10px">Hoá đơn tổng không có kg nên không tính vào dự trù.</p>` : ""}
+  </div>` : `<div class="card"><p class="empty">Chưa có đơn đặt hàng ngày ${dmy(deliveryDate)} để dự trù nhập.</p></div>`;
   const orders = groups.map((g, gi) => {
     const status = deliveryStatusOf(g, deliveryDate);
     const st = DELIVERY_STATUS[status];
@@ -4919,12 +4970,12 @@ function viewDelivery() {
     </div>
     <div class="delivery-tabs-row">
       <div class="delivery-tabs" role="tablist">
-        ${tabBtn("pack", "1 · Soạn hàng")}
-        ${tabBtn("short", "2 · Hàng thiếu", short.length ? ` <span class="delivery-tab-badge">${short.length}</span>` : "")}
+        ${tabBtn("forecast", "1 · Dự trù nhập", needImport.length ? ` <span class="delivery-tab-badge">${needImport.length}</span>` : "")}
+        ${tabBtn("pack", "2 · Soạn hàng")}
         ${tabBtn("ship", "3 · Đi giao")}
       </div>
     </div>
-    ${rows.length ? (deliveryTab === "short" ? shortHTML : deliveryTab === "ship" ? shipHTML : packHTML)
+    ${rows.length ? (deliveryTab === "forecast" ? forecastHTML : deliveryTab === "ship" ? shipHTML : packHTML)
       : `<div class="card"><p class="empty">Chưa có đơn giao ngày ${dmy(deliveryDate)}. Ghi đơn ở mục Bán sỉ đúng ngày giao, hoặc chọn ngày khác ở trên.</p></div>`}`;
 }
 
@@ -5196,7 +5247,7 @@ function viewGuide() {
       <ol class="guide-steps">
         ${step(1, "Buổi sáng — Nhập hàng.", "Hàng về bao nhiêu kg, giá vốn bao nhiêu, đã trả nhà cung cấp bao nhiêu thì ghi vào.")}
         ${step(2, "Trong ngày — Bán sỉ.", "Mỗi đơn giao cho khách ghi một dòng: kg đặt, kg cân thực, giá bán, phí bao bì và phí vận chuyển vựa chịu (tính vào lãi lỗ, không cộng vào tiền khách trả), đã thu.")}
-        ${step(3, "Trước giờ giao — Giao hàng hôm nay.", "Chọn Hôm nay hoặc Ngày mai, tích khách gom chuyến, xem Soạn hàng và Hàng thiếu, sắp thứ tự giao rồi in phiếu cầm đi soạn, tránh sót đơn.")}
+        ${step(3, "Trước giờ giao — Giao hàng hôm nay.", "Chọn Hôm nay hoặc Ngày mai, xem Dự trù nhập để biết cần nhập thêm bao nhiêu, tích khách gom chuyến, xem Soạn hàng, sắp thứ tự giao rồi in phiếu cầm đi soạn, tránh sót đơn.")}
         ${step(4, "Khách trả tiền.", "Sửa đơn bán, cập nhật số tiền đã thu để công nợ giảm đúng.")}
         ${step(5, "Cuối ngày — Tồn & hao hụt, Lãi lỗ.", "Ghi hàng hỏng/héo, nhập chi phí ngày (vận chuyển khác chưa ghi trên đơn, nhân viên thuê theo ngày, bốc xếp và phí chợ; bao bì và vận chuyển trên đơn bán tự cộng vào) rồi xem lãi thật.")}
       </ol>
@@ -5210,7 +5261,7 @@ function viewGuide() {
           ["quotes", "Báo giá tuần", "Mỗi khách một bảng báo giá trọn vẹn theo tuần.", "Tải file Excel lên, nhân bản cho khách khác, sửa giá rồi xuất Excel gửi khách. Khi ghi đơn bán, giá trong bảng đang áp dụng được tự gợi ý."],
           ["purchases", "Nhập hàng", "Ghi mỗi lần nhập: loại rau, nhà cung cấp, kg đặt, kg nhận thực, giá vốn.", "Món lẻ lặt vặt chỉ biết tổng tiền thì chọn Hoá đơn tổng, ghi chi tiết các món vào ghi chú. Hoá đơn tổng không tính vào tồn kho, vẫn tính tiền nhập và lãi lỗ."],
           ["sales", "Bán sỉ", "Ghi mỗi đơn bán cho khách. Tiền tính theo kg cân thực, không theo kg đặt.", "Đơn món lẻ chỉ biết tổng tiền thì chọn Hoá đơn tổng: vẫn tính doanh thu, lãi lỗ, công nợ và hiện ở Giao hàng hôm nay, không tính vào tồn kho."],
-          ["delivery", "Giao hàng hôm nay", "Chọn ngày giao để xem tổng hàng cần soạn theo từng loại rau.", "Ba bước Soạn hàng, Hàng thiếu, Đi giao. Tích chọn khách để gom chuyến; kéo ⠿ hoặc bấm ↑ ↓ sắp thứ tự; bấm nút trạng thái Chờ cân, Đã chốt cân, Đang giao, Đã giao; in phiếu một tờ nhiều khách hoặc in riêng từng khách."],
+          ["delivery", "Giao hàng hôm nay", "Chọn ngày giao để xem tổng hàng cần soạn theo từng loại rau.", "Ba bước Dự trù nhập, Soạn hàng, Đi giao. Dự trù cộng mọi đơn của ngày giao, trừ tồn hiện có để báo số cần nhập thêm và sao chép gửi nhà cung cấp. Tích chọn khách để gom chuyến; kéo ⠿ hoặc bấm ↑ ↓ sắp thứ tự; bấm nút trạng thái Chờ cân, Đã chốt cân, Đang giao, Đã giao; in phiếu một tờ nhiều khách hoặc in riêng từng khách."],
           ["debt", "Công nợ khách", "Xem mỗi khách còn nợ bao nhiêu và số ngày được nợ.", "Sắp đến hạn (còn 3 ngày), đến hạn hôm nay, quá hạn sẽ hiện cảnh báo rõ để nhắc bên mua thanh toán. Đơn nào đặt hạn riêng ngay trên đơn bán thì tính theo hạn riêng đó, để trống thì theo hạn chung của khách."],
           ["stock", "Tồn & hao hụt", "Tồn ước tính = tổng nhập - tổng bán - kg hỏng/héo.", "Bấm “Ghi hao hụt” khi có hàng hỏng, héo để số tồn đúng hơn."],
           ["profit", "Lãi lỗ theo ngày", "Cuối ngày bấm “Thêm chi phí ngày”: vận chuyển khác chưa ghi trên đơn, số nhân viên thuê theo ngày + tiền công, bốc xếp và phí chợ. Bao bì và vận chuyển ghi trên đơn bán tự cộng vào chi phí.", "Lãi ngày = doanh thu - tiền nhập hàng - chi phí ngày."],
@@ -5300,7 +5351,8 @@ const SECTION_INFO = {
       <h3>Cách sử dụng</h3>
       <ol>
         <li>Chọn <b>Ngày giao</b>, hoặc bấm <b>Hôm nay</b> / <b>Ngày mai</b>. Tích chọn khách để gom chuyến, phiếu in và hàng soạn chỉ tính khách đã tích.</li>
-        <li>Bước <b>1 · Soạn hàng</b>: hàng cần lấy theo loại, chia theo từng khách, còn trong vựa bao nhiêu. Bước <b>2 · Hàng thiếu</b>: loại nào thiếu cần mua thêm, bấm Sao chép để dán gửi Zalo.</li>
+        <li>Bước <b>1 · Dự trù nhập</b>: hệ thống cộng các món giống nhau từ mọi đơn của ngày giao, trừ tồn hiện có rồi báo số cần nhập thêm. Ví dụ khách A đặt 20 kg, khách B đặt 15 kg, tồn 5 kg thì cần nhập 30 kg. Bấm Sao chép danh sách cần nhập để gửi nhà cung cấp. Không cộng dự phòng tự động.</li>
+        <li>Bước <b>2 · Soạn hàng</b>: hàng cần lấy theo loại, chia theo từng khách, còn trong vựa bao nhiêu.</li>
         <li>Bước <b>3 · Đi giao</b>: từng đơn giao kèm trạng thái. Bấm nút xanh để chuyển Chờ cân, Đã chốt cân, Đang giao, Đã giao. Có số điện thoại của khách thì bấm Gọi hoặc Zalo ngay tại dòng; thêm số ở Công nợ khách, sửa thông tin khách.</li>
         <li><b>Sắp thứ tự giao:</b> kéo tay cầm ⠿ ở cột Thứ tự giao (máy tính và điện thoại đều kéo được) hoặc bấm nút ↑ ↓, khách giao sớm xếp trước. Ngay trong xem trước in phiếu cũng kéo ⠿ trên từng khối khách để đổi thứ tự. Thứ tự tự lưu và đồng bộ sang các máy khác theo từng ngày giao.</li>
         <li><b>In phiếu giao hàng:</b> bấm nút In phiếu giao hàng để mở màn hình xem trước giấy ngang A4, bên trái chọn số cột, hiện tiền, còn nợ, số điện thoại địa chỉ, ô tích soạn, ô ký nhận, ghi chú nổi bật; phiếu bên phải đổi ngay theo lựa chọn, tự thu vừa khung để nhìn tổng quan nhiều khách, bấm Phóng to để xem chi tiết. Lựa chọn tự nhớ cho lần in sau. Bấm In phiếu, hoặc Lưu PDF rồi chọn “Lưu dưới dạng PDF” trong hộp in.</li>
