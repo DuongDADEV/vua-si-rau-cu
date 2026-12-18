@@ -3108,25 +3108,45 @@ tr.delivery-dragging.delivery-settling{
 .login-logo .logo-img{width:100%;height:auto;display:block;filter:drop-shadow(0 6px 14px rgba(31,105,48,.25))}
 @media(max-width:760px){.login-logo{width:116px}}
 
-/* Dự trù nhập hàng: bảng 5 cột nằm trong một khung, nút sao chép lớn */
+/* Dự trù nhập hàng: hai con số tách riêng, tồn hệ thống để đối chiếu,
+   ô tồn kiểm tra sáng nay tính lại ngay, bảng nằm trong một khung. */
 .delivery-forecast-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:12px}
 .delivery-forecast-head h3{margin:0 0 5px}
-.delivery-forecast-head .delivery-order-hint{margin:0}
-.delivery-forecast-head .pill{font-size:15px;padding:8px 13px;white-space:normal;text-align:center}
+.delivery-forecast-head .delivery-order-hint{margin:0;max-width:760px}
+.forecast-summary{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:0 0 14px}
+.forecast-summary-card{border:1.5px solid #cfe3c2;border-radius:16px;padding:13px 16px;background:#f4faec;min-width:0}
+.forecast-summary-card span{display:block;font-weight:800;color:#31513a;font-size:15px}
+.forecast-summary-card b{display:block;font-size:30px;line-height:1.15;color:#14532d;white-space:nowrap}
+.forecast-summary-card small{display:block;color:#5b6f5e;font-weight:650;margin-top:2px}
+.forecast-need-card{background:#fff4e5;border-color:#f2c48d}
+.forecast-need-card b{color:#b45309}
+.forecast-ordered-kg{color:#14532d;font-size:17px;white-space:nowrap}
+.forecast-customers{margin-top:5px}
+.forecast-stock-check{display:inline-flex;align-items:center;gap:6px;justify-content:flex-end}
+.forecast-stock-check input{width:96px;min-height:44px;border:1.5px solid #7fb069;border-radius:11px;padding:8px 10px;font:inherit;font-weight:800;text-align:right;color:#17301f;background:#fff}
+.forecast-stock-check input:focus{outline:3px solid rgba(47,158,68,.22);border-color:#2f9e44}
+.forecast-stock-check input.forecast-stock-invalid{border-color:#d64545;outline-color:rgba(214,69,69,.2)}
+.forecast-stock-reset{border:0;background:transparent;color:#1e7a34;font:inherit;font-size:13px;font-weight:750;padding:4px 0 0;cursor:pointer;text-decoration:underline}
 .delivery-import-kg{color:#b45309;font-size:17px;white-space:nowrap}
 .table-wrap.delivery-forecast-table{overflow-x:hidden;max-width:100%}
 .table-wrap.delivery-forecast-table table{width:100%;min-width:0!important;table-layout:fixed}
 @media(min-width:761px){
-  .table-wrap.delivery-forecast-table th:nth-child(1),.table-wrap.delivery-forecast-table td:nth-child(1){width:19%!important}
+  .table-wrap.delivery-forecast-table th:nth-child(1),.table-wrap.delivery-forecast-table td:nth-child(1){width:34%!important}
   .table-wrap.delivery-forecast-table th:nth-child(2),.table-wrap.delivery-forecast-table td:nth-child(2){width:15%!important}
-  .table-wrap.delivery-forecast-table th:nth-child(3),.table-wrap.delivery-forecast-table td:nth-child(3){width:36%!important}
-  .table-wrap.delivery-forecast-table th:nth-child(4),.table-wrap.delivery-forecast-table td:nth-child(4){width:14%!important}
-  .table-wrap.delivery-forecast-table th:nth-child(5),.table-wrap.delivery-forecast-table td:nth-child(5){width:16%!important}
+  .table-wrap.delivery-forecast-table th:nth-child(3),.table-wrap.delivery-forecast-table td:nth-child(3){width:15%!important}
+  .table-wrap.delivery-forecast-table th:nth-child(4),.table-wrap.delivery-forecast-table td:nth-child(4){width:19%!important}
+  .table-wrap.delivery-forecast-table th:nth-child(5),.table-wrap.delivery-forecast-table td:nth-child(5){width:17%!important}
 }
 @media(max-width:760px){
   .delivery-forecast-head{display:block}
-  .delivery-forecast-head .pill{display:inline-flex;margin-top:10px}
+  .delivery-forecast-head .btn{margin-top:10px}
+  .forecast-summary{gap:8px}
+  .forecast-summary-card{padding:11px 12px;border-radius:14px}
+  .forecast-summary-card span{font-size:14px}
+  .forecast-summary-card b{font-size:24px}
+  .forecast-summary-card small{font-size:13px}
   .table-wrap.delivery-forecast-table{overflow:visible}
   .table-wrap.delivery-forecast-table table{width:100%;min-width:0!important}
+  .forecast-stock-check input{width:112px;min-height:48px;font-size:16px}
   .delivery-forecast-card .delivery-copy-btn{width:100%;justify-content:center}
 }
