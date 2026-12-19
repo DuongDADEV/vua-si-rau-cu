@@ -3652,7 +3652,17 @@ const MSG_UNIT_WORDS = ["kg", "ki", "ky", "g", "gam", "gram", "lang", "yen", "ta
 const MSG_ALIASES = {
   "bap cai": "bap su", "cai bap": "bap su", "ba ro": "ba ro lot sach",
   "ca rot": "ca rot da lat", "hanh la": "hanh la", "rau cai": "cai",
-  "bap non": "bap baby", "bap bao": "bap bao", "ot": "ot chuong"
+  "bap non": "bap baby", "bap bao": "bap bao", "ot": "ot chuong",
+  "ria xanh": "xa lach ria xanh", "ca ria xanh": "xa lach ria xanh",
+  "xa lach ria": "xa lach ria xanh", "su tim": "bap cai tim",
+  "su trang": "bap cai trang", "sim do": "ot xiem do", "sim xanh": "ot xiem xanh",
+  "xiem do": "ot xiem do", "xiem xanh": "ot xiem xanh",
+  "dau cove": "dau co ve", "dau co ve": "dau co ve", "he": "he",
+  "khoai tay cu lon": "khoai tay", "ca rot cu lon": "ca rot da lat",
+  "dua leo baby": "dua leo baby", "nam kim cham": "nam kim cham",
+  "ot da lat 3 mau": "ot chuong", "ot da lat": "ot chuong",
+  "xa lach bup": "xa lach bup", "xa lach carol": "xa lach carol",
+  "rau thom": "rau thom", "cai mam": "cai mam", "bun nho": "bun nho"
 };
 function msgNorm(s) { return normGroupKey(String(s ?? "").replace(/[.,;:!?]+$/g, "")); }
 function msgQtyValue(raw) {
@@ -3723,7 +3733,21 @@ function msgMatchScore(query, candidate) {
   const hit = qt.filter((t) => ct.includes(t)).length;
   const overlap = hit / Math.max(qt.length, ct.length);
   const contain = c.includes(q) || q.includes(c) ? 0.85 : 0;
-  return Math.max(overlap, contain);
+  /* OCR hay sai một ký tự (ria/ri a, xiem/sim): cho điểm gần đúng theo
+     từng từ để vẫn gợi ý được, nhưng điểm thấp hơn khớp rõ nên dòng
+     sẽ bị đánh dấu kiểm tra thay vì tự chốt. */
+  const edit1 = (a, b) => {
+    if (Math.abs(a.length - b.length) > 1) return false;
+    let i = 0, j = 0, diff = 0;
+    while (i < a.length && j < b.length) {
+      if (a[i] === b[j]) { i++; j++; }
+      else { diff++; if (diff > 1) return false; if (a.length > b.length) i++; else if (b.length > a.length) j++; else { i++; j++; } }
+    }
+    return diff + (a.length - i) + (b.length - j) <= 1;
+  };
+  const fuzzyHit = qt.filter((t) => ct.some((u) => t === u || (t.length >= 3 && edit1(t, u)))).length;
+  const fuzzy = fuzzyHit ? (fuzzyHit / Math.max(qt.length, ct.length)) * 0.82 : 0;
+  return Math.max(overlap, contain, fuzzy);
 }
 function orderCandidates(customer) {
   const map = new Map();
@@ -3754,8 +3778,10 @@ function matchOrderRow(row, customer) {
     product: clear ? top.name : row.name,
     price,
     priceSource: row.priceHint ? "giá trong tin nhắn" : (top ? top.source : ""),
-    status: clear ? "ok" : "check",
+    status: clear && !(row.ocrWarnings || []).length ? "ok" : "check",
     suggestions: scored.slice(0, 3).map((c) => c.name),
+    ocrWarnings: row.ocrWarnings || [],
+    reviewed: !!row.reviewed,
     confirmedNew: false
   };
 }
@@ -3783,11 +3809,12 @@ function ensureMsgOrderModal() {
 function closeMsgOrder() {
   const wrap = $("#msgOrderWrap");
   if (wrap) wrap.hidden = true;
+  if (msgOrderState) for (const img of msgOrderState.images || []) URL.revokeObjectURL(img.url);
   msgOrderState = null;
 }
 function openMsgOrder() {
   const last = localStorage.getItem("vua-si-last-customer") || "";
-  msgOrderState = { step: 1, customer: last, text: "", rows: [], date: todayISO(), creditDays: "", note: "" };
+  msgOrderState = { step: 1, customer: last, text: "", rows: [], date: todayISO(), creditDays: "", note: "", images: [], ocrBusy: false };
   ensureMsgOrderModal().hidden = false;
   renderMsgOrder();
 }
@@ -3797,7 +3824,7 @@ function renderMsgOrder() {
   const body = $("#msgOrderBody");
   if (st.step === 1) {
     body.innerHTML = `
-      <p class="msg-order-intro">Sao chép tin nhắn khách gửi trên Zalo rồi dán vào ô dưới. Web tự tách từng món và lấy giá, bác kiểm tra lại rồi mới lưu.</p>
+      <p class="msg-order-intro">Dán tin nhắn Zalo hoặc tải ảnh bảng đặt hàng, ảnh ghi chú. Web chỉ lấy dòng có số lượng, đối chiếu danh mục và báo giá, dòng chưa chắc sẽ tô vàng để kiểm tra. Chưa bấm Lưu đơn thì chưa ghi vào hệ thống.</p>
       <div class="form-grid">
         <div class="field full"><label for="msgCustomer">Khách sỉ đặt hàng</label>
           ${comboboxHTML("msgCustomer", st.customer, customerOptions(), { placeholder: "Chọn hoặc gõ tên khách", label: "Khách sỉ" })}</div>
@@ -3806,10 +3833,16 @@ function renderMsgOrder() {
           <span class="field-hint">Mỗi món một dòng hoặc cách nhau bằng dấu phẩy đều được. Không dấu, viết tắt vẫn đọc được.</span></div>
       </div>
       <div class="msg-order-tools">
-        <label class="btn ghost small msg-photo-btn">Tải ảnh chụp tin nhắn
-          <input type="file" id="msgPhoto" accept="image/*" hidden></label>
+        <label class="btn ghost small msg-photo-btn">Tải ảnh đặt hàng
+          <input type="file" id="msgPhoto" accept="image/*" multiple hidden></label>
+        <span class="field-hint">Ảnh bảng in sẵn, chữ viết tay hoặc ghi chú điện thoại; tải được nhiều ảnh.</span>
         <span id="msgOcrStatus" class="field-hint" role="status"></span>
       </div>
+      ${st.images.length ? `<div class="msg-photo-list">${st.images.map((img, i) => `
+        <figure class="msg-photo-thumb"><img src="${img.url}" alt="Ảnh đặt hàng ${i + 1}">
+          <figcaption>Ảnh ${i + 1}</figcaption>
+          <button type="button" class="msg-photo-remove" data-i="${i}" aria-label="Bỏ ảnh ${i + 1}">✕</button>
+        </figure>`).join("")}</div>` : ""}
       <p class="form-error" id="msgOrderError" role="alert"></p>
       <div class="modal-actions">
         <button type="button" class="btn ghost" id="msgCancel">Huỷ</button>
@@ -3817,42 +3850,59 @@ function renderMsgOrder() {
       </div>`;
     body.querySelectorAll(".combobox").forEach((box) => bindCombobox(box));
     $("#msgCancel").addEventListener("click", closeMsgOrder);
-    $("#msgRead").addEventListener("click", () => {
+    $("#msgRead").addEventListener("click", async () => {
+      if (st.ocrBusy) return;
       st.customer = $("#msgCustomer").value.trim();
       st.text = $("#msgText").value;
       if (!st.customer) { $("#msgOrderError").textContent = "Vui lòng chọn khách sỉ đặt hàng."; $("#msgCustomer").focus(); return; }
       const parsed = parseOrderMessage(st.text);
-      if (!parsed.length) { $("#msgOrderError").textContent = "Chưa đọc được món nào. Hãy dán tin nhắn có tên rau và số lượng, ví dụ: cải xanh 20kg."; $("#msgText").focus(); return; }
+      if (!parsed.length && !st.images.length) { $("#msgOrderError").textContent = "Chưa đọc được món nào. Hãy dán tin nhắn có tên rau và số lượng, ví dụ: cải xanh 20kg, hoặc tải ảnh đặt hàng."; $("#msgText").focus(); return; }
       localStorage.setItem("vua-si-last-customer", st.customer);
-      st.rows = parsed.map((r) => matchOrderRow(r, st.customer));
+      let rows = parsed.map((r) => matchOrderRow(r, st.customer));
+      if (st.images.length) {
+        const status = $("#msgOcrStatus"), btn = $("#msgRead");
+        st.ocrBusy = true; btn.disabled = true; btn.textContent = "Đang đọc ảnh…";
+        try {
+          const photoRows = await ocrOrderImages(st.images, st.customer, (msg) => { status.textContent = msg; });
+          rows = rows.concat(photoRows);
+          if (!photoRows.length) rows.push({ raw: "", name: "", product: "", qty: 0, unit: "kg", price: 0, note: "", priceSource: "", status: "check", suggestions: [], confirmedNew: false, qtyMissing: true,
+            ocrWarnings: ["Chưa đọc chắc dòng nào trong ảnh. Đối chiếu ảnh gốc và thêm tay các dòng có số lượng."], reviewed: false });
+        } catch (e) {
+          $("#msgOrderError").textContent = "Chưa đọc được ảnh (" + e.message + "). Ảnh vẫn giữ ở đây; kiểm tra mạng rồi bấm Đọc đơn lại, hoặc dán chữ vào ô trên.";
+          st.ocrBusy = false; btn.disabled = false; btn.textContent = "Đọc đơn";
+          return;
+        }
+        st.ocrBusy = false;
+      }
+      st.rows = rows;
       st.step = 2;
       renderMsgOrder();
     });
-    $("#msgPhoto").addEventListener("change", async (ev) => {
-      const file = ev.target.files && ev.target.files[0];
-      if (!file) return;
-      const status = $("#msgOcrStatus");
-      try {
-        status.textContent = "Đang đọc chữ trong ảnh, chờ một chút…";
-        const text = await ocrOrderImage(file, (pct) => { status.textContent = `Đang đọc chữ trong ảnh… ${pct}%`; });
-        if (!text.trim()) throw new Error("Không đọc được chữ trong ảnh này.");
-        const ta = $("#msgText");
-        ta.value = (ta.value.trim() ? ta.value.trim() + "\n" : "") + text.trim();
-        status.textContent = "Đã đọc xong, kiểm tra lại chữ rồi bấm Đọc đơn.";
-      } catch (e) {
-        status.textContent = "Chưa đọc được ảnh (" + e.message + "). Bác sao chép chữ trong tin nhắn dán vào ô trên giúp cháu nhé.";
-      }
+    body.querySelectorAll(".msg-photo-remove").forEach((b) => b.addEventListener("click", () => {
+      st.customer = $("#msgCustomer").value.trim(); st.text = $("#msgText").value;
+      const [gone] = st.images.splice(Number(b.dataset.i), 1);
+      if (gone) URL.revokeObjectURL(gone.url);
+      renderMsgOrder();
+    }));
+    $("#msgPhoto").addEventListener("change", (ev) => {
+      st.customer = $("#msgCustomer").value.trim(); st.text = $("#msgText").value;
+      for (const file of ev.target.files || []) st.images.push({ file, url: URL.createObjectURL(file), name: file.name });
       ev.target.value = "";
+      renderMsgOrder();
     });
     const ta = $("#msgText");
     if (st.customer) ta.focus(); else $("#msgCustomer").focus();
     return;
   }
   const total = sum(st.rows, (r) => num(r.qty) * num(r.price));
-  const needCheck = st.rows.filter((r) => r.status === "check" && !r.confirmedNew).length;
+  const needCheck = st.rows.filter((r) => (r.status === "check" && !r.confirmedNew) || ((r.ocrWarnings || []).length && !r.reviewed)).length;
   body.innerHTML = `
     <p class="msg-order-intro">Đơn của <b>${esc(st.customer)}</b> — kiểm tra từng món, sửa số lượng hoặc giá nếu chưa đúng, rồi bấm <b>Lưu đơn</b>.</p>
-    ${needCheck ? `<p class="msg-order-warn">⚠ Có ${needCheck} món chưa chắc đúng tên, dòng màu vàng. Bấm tên đúng gợi ý bên dưới dòng đó, hoặc bấm “Mặt hàng mới” nếu là món chưa có.</p>` : ""}
+    ${needCheck ? `<p class="msg-order-warn">⚠ Có ${needCheck} dòng màu vàng cần đối chiếu với ảnh gốc. Chọn tên đúng, sửa số lượng nếu cần, rồi bấm “Đã kiểm tra” ở dòng đó. Chưa kiểm tra hết thì chưa lưu được.</p>` : ""}
+    ${st.images.length ? `<div class="msg-review-layout"><aside class="msg-review-photos">
+      <b>Ảnh gốc để đối chiếu</b>
+      ${st.images.map((img, i) => `<figure><img src="${img.url}" alt="Ảnh đặt hàng gốc ${i + 1}"><figcaption>Ảnh ${i + 1} · bấm ảnh để phóng to</figcaption></figure>`).join("")}
+    </aside><div class="msg-review-rows">` : ""}
     <div class="msg-draft-head">
       <div class="field"><label for="msgDate">Ngày giao</label>${dateInputHTML("msgDate", st.date)}</div>
       <div class="field"><label for="msgCredit">Số ngày được nợ (đơn này)</label>
@@ -3861,7 +3911,7 @@ function renderMsgOrder() {
     </div>
     <div class="msg-draft-list">
       ${st.rows.map((r, i) => `
-      <div class="msg-draft-row${r.status === "check" && !r.confirmedNew ? " need-check" : ""}" data-row="${i}">
+      <div class="msg-draft-row${(r.status === "check" && !r.confirmedNew) || ((r.ocrWarnings || []).length && !r.reviewed) ? " need-check" : ""}" data-row="${i}">
         <div class="msg-draft-main">
           <span class="combobox msg-product-box"><input type="text" class="msg-product" data-i="${i}" value="${esc(r.product)}" autocomplete="off" aria-label="Tên mặt hàng">
             <button type="button" class="combobox-btn" aria-label="Hiện danh sách mặt hàng">▾</button>
@@ -3874,6 +3924,9 @@ function renderMsgOrder() {
           <label>Giá (đ)<input type="number" class="msg-price" data-i="${i}" min="0" step="500" value="${esc(r.price)}"></label>
           <div class="msg-line-total"><span>Thành tiền</span><b>${money(num(r.qty) * num(r.price))}</b></div>
         </div>
+        ${r.raw ? `<div class="cell-note msg-raw">Đọc từ ảnh${r.sourceImage ? " " + r.sourceImage : ""}: ${esc(r.raw)}</div>` : ""}
+        ${(r.ocrWarnings || []).map((w) => `<div class="cell-note msg-warn-text">⚠ ${esc(w)}</div>`).join("")}
+        ${(r.ocrWarnings || []).length && !r.reviewed ? `<button type="button" class="btn small ghost msg-reviewed" data-i="${i}">Đã kiểm tra dòng này</button>` : ""}
         ${r.note ? `<div class="cell-note">Ghi chú trong tin: ${esc(r.note)}</div>` : ""}
         ${r.qtyMissing ? `<div class="cell-note msg-warn-text">Tin nhắn chưa rõ số lượng, đang để 1 — kiểm tra lại.</div>` : ""}
         ${r.priceSource ? `<div class="cell-note">Giá lấy từ ${esc(r.priceSource)}</div>` : ""}
@@ -3885,7 +3938,8 @@ function renderMsgOrder() {
         ${r.confirmedNew ? `<div class="cell-note">Mặt hàng mới, sẽ thêm vào Danh mục &amp; Giá khi lưu.</div>` : ""}
       </div>`).join("")}
     </div>
-    <button type="button" class="btn ghost small" id="msgAddRow">+ Thêm món</button>
+    <button type="button" class="btn ghost small" id="msgAddRow">+ Thêm món${st.images.length ? " còn sót" : ""}</button>
+    ${st.images.length ? `</div></div>` : ""}
     <div class="msg-draft-total">Tổng tiền đơn: <b>${money(total)}</b> · ${st.rows.length} món</div>
     <p class="form-error" id="msgOrderError" role="alert"></p>
     <div class="modal-actions">
@@ -3918,9 +3972,21 @@ function renderMsgOrder() {
     r.product = r.name; r.confirmedNew = true; r.status = "ok";
     renderMsgOrder();
   }));
+  body.querySelectorAll(".msg-reviewed").forEach((b) => b.addEventListener("click", () => {
+    syncNums();
+    const r = st.rows[Number(b.dataset.i)];
+    if (!String(r.product || "").trim() || !(num(r.qty) > 0)) { $("#msgOrderError").textContent = "Dòng này cần có tên mặt hàng và số lượng lớn hơn 0 trước khi đánh dấu đã kiểm tra."; return; }
+    r.reviewed = true; r.qtyMissing = false;
+    if (r.status === "check" && !r.confirmedNew && r.suggestions.length && !r.suggestions.includes(r.product)) {
+      /* Người dùng giữ tên tự gõ sau khi đối chiếu: coi như mặt hàng mới. */
+      r.confirmedNew = true; r.status = "ok";
+    }
+    renderMsgOrder();
+  }));
+  body.querySelectorAll(".msg-review-photos img").forEach((img) => img.addEventListener("click", () => img.classList.toggle("zoomed")));
   $("#msgAddRow").addEventListener("click", () => {
     syncNums();
-    st.rows.push({ raw: "", name: "", product: "", qty: 1, unit: "kg", price: 0, note: "", priceSource: "", status: "check", suggestions: [], confirmedNew: false, qtyMissing: false });
+    st.rows.push({ raw: "", name: "", product: "", qty: 1, unit: "kg", price: 0, note: "", priceSource: "", status: "check", suggestions: [], confirmedNew: false, qtyMissing: false, ocrWarnings: [], reviewed: true });
     renderMsgOrder();
   });
   $("#msgBack").addEventListener("click", () => { syncNums(); st.step = 1; renderMsgOrder(); });
@@ -3954,8 +4020,8 @@ function saveMsgOrder() {
   const err = $("#msgOrderError");
   const rows = st.rows.filter((r) => String(r.product || "").trim());
   if (!rows.length) { err.textContent = "Đơn chưa có món nào để lưu."; return; }
-  const unchecked = rows.filter((r) => r.status === "check" && !r.confirmedNew);
-  if (unchecked.length) { err.textContent = "Còn món màu vàng chưa chọn tên đúng. Bấm tên gợi ý hoặc “Mặt hàng mới” ở từng dòng đó trước khi lưu."; return; }
+  const unchecked = st.rows.filter((r) => (r.status === "check" && !r.confirmedNew) || ((r.ocrWarnings || []).length && !r.reviewed));
+  if (unchecked.length) { err.textContent = "Còn dòng màu vàng chưa kiểm tra. Đối chiếu ảnh gốc, chọn tên đúng hoặc sửa số lượng, rồi bấm “Đã kiểm tra dòng này” trước khi lưu."; return; }
   const bad = rows.find((r) => !(num(r.qty) > 0));
   if (bad) { err.textContent = `Món “${bad.product}” chưa có số lượng lớn hơn 0.`; return; }
   const ops = [];
@@ -3973,16 +4039,24 @@ function saveMsgOrder() {
     kgOrder: num(r.qty), kgReal: num(r.qty), price: num(r.price),
     packFee: 0, shipFee: 0, paid: 0,
     creditDays: st.creditDays === "" ? "" : Math.max(0, Math.round(num(st.creditDays))),
-    note: [r.unit && msgNorm(r.unit) !== "kg" ? `${r.qty} ${r.unit}` : "", r.note || "", "Đơn từ tin nhắn"].filter(Boolean).join(" · ")
+    note: [r.unit && msgNorm(r.unit) !== "kg" ? `${r.qty} ${r.unit}` : "", r.note || "", r.sourceImage ? "Đơn từ ảnh đặt hàng" : "Đơn từ tin nhắn"].filter(Boolean).join(" · ")
   }));
   ops.push({ type: "bulkAdd", collection: "sales", records });
   const total = sum(records, saleTotal);
   closeMsgOrder();
   saveBulk(ops, `Đã lưu đơn ${records.length} món cho ${st.customer}, tổng ${money(total)}.`);
 }
-/* Đọc chữ trong ảnh chụp tin nhắn ngay trong trình duyệt (thư viện miễn phí,
-   tải khi cần như bộ đọc Excel). Ảnh mờ/chữ nhỏ có thể đọc sai nên chữ
-   đọc được luôn đưa vào ô dán để người dùng kiểm tra trước khi đọc đơn. */
+/* Đọc ảnh đặt hàng ngay trong trình duyệt (thư viện miễn phí, tải khi cần).
+   Khách hay gửi bảng danh mục in sẵn ghi số viết tay, hoặc ảnh ghi chú
+   điện thoại nền đen. Đọc một lượt rất dễ sót/nhầm số viết tay nên:
+   - tiền xử lý nhiều bản (màu, tương phản, đen trắng, đảo màu nền đen),
+     ảnh hai trang cắt trái/phải, ảnh dài cắt trên/dưới;
+   - đọc hai kiểu bố cục (bảng và chữ rời) rồi ghép từ theo toạ độ;
+   - chỉ lấy dòng có số lượng ở cột gọi hàng, bỏ cột tồn cuối ngày;
+   - quét mực viết tay trong ô số lượng: có nét mà chưa đọc ra số thì
+     vẫn đưa dòng lên tô vàng để người dùng nhập tay, không bỏ sót lặng;
+   - mọi dòng chưa chắc đều cảnh báo, người dùng đối chiếu ảnh gốc,
+     sửa và bấm Đã kiểm tra rồi mới lưu được. Không tự lưu đơn. */
 let tesseractPromise = null;
 function loadTesseract() {
   if (window.Tesseract) return Promise.resolve(window.Tesseract);
@@ -3997,14 +4071,289 @@ function loadTesseract() {
   }
   return tesseractPromise;
 }
-async function ocrOrderImage(file, onProgress) {
-  const Tesseract = await loadTesseract();
-  const result = await Tesseract.recognize(file, "vie+eng", {
-    logger: (m) => { if (m.status === "recognizing text" && onProgress) onProgress(Math.round(m.progress * 100)); }
+function ocrLoadImage(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => resolve({ img, url });
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("ảnh không mở được")); };
+    img.src = url;
   });
-  return (result && result.data && result.data.text) || "";
 }
-
+function ocrCanvas(img, crop, mode) {
+  const sw = crop.w, sh = crop.h;
+  const scale = Math.min(3, Math.max(1.6, 2200 / Math.max(sw, sh)));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(sw * scale); canvas.height = Math.round(sh * scale);
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(img, crop.x, crop.y, sw, sh, 0, 0, canvas.width, canvas.height);
+  if (mode === "color") return canvas;
+  if (mode === "lines") {
+    /* Xoá đường kẻ bảng dài: OCR tên hàng in sẵn tốt hơn hẳn khi không
+       còn khung bảng, số viết tay vẫn giữ vì nét ngắn. */
+    const data0 = ctx.getImageData(0, 0, canvas.width, canvas.height), px0 = data0.data;
+    const gray0 = new Uint8Array(canvas.width * canvas.height);
+    let sum0 = 0;
+    for (let i = 0, j = 0; i < px0.length; i += 4, j++) { gray0[j] = 0.299 * px0[i] + 0.587 * px0[i + 1] + 0.114 * px0[i + 2]; sum0 += gray0[j]; }
+    const dark0 = sum0 / gray0.length < 112;
+    const ink0 = (x, y) => dark0 ? gray0[y * canvas.width + x] > 150 : gray0[y * canvas.width + x] < 165;
+    const erase = new Uint8Array(gray0.length);
+    for (let y = 0; y < canvas.height; y++) {
+      let run = 0;
+      for (let x = 0; x < canvas.width; x++) {
+        run = ink0(x, y) ? run + 1 : 0;
+        if (run > canvas.width * 0.18) for (let xx = x - run + 1; xx <= x; xx++) erase[y * canvas.width + xx] = 1;
+      }
+    }
+    for (let x = 0; x < canvas.width; x++) {
+      let run = 0;
+      for (let y = 0; y < canvas.height; y++) {
+        run = ink0(x, y) ? run + 1 : 0;
+        if (run > canvas.height * 0.10) for (let yy = y - run + 1; yy <= y; yy++) erase[yy * canvas.width + x] = 1;
+      }
+    }
+    for (let i = 0, j = 0; i < px0.length; i += 4, j++) {
+      const g = erase[j] ? 255 : (dark0 ? 255 - gray0[j] : gray0[j]);
+      px0[i] = px0[i + 1] = px0[i + 2] = g; px0[i + 3] = 255;
+    }
+    ctx.putImageData(data0, 0, 0);
+    return canvas;
+  }
+  const data = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  const px = data.data;
+  let sum = 0;
+  for (let i = 0; i < px.length; i += 16) sum += 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2];
+  const darkBg = sum / (px.length / 16) < 112;
+  for (let i = 0; i < px.length; i += 4) {
+    let g = 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2];
+    if (darkBg) g = 255 - g;
+    if (mode === "threshold") g = g > 168 ? 255 : 0;
+    else g = Math.max(0, Math.min(255, (g - 128) * 1.55 + 128));
+    px[i] = px[i + 1] = px[i + 2] = g; px[i + 3] = 255;
+  }
+  ctx.putImageData(data, 0, 0);
+  return canvas;
+}
+function ocrCrops(w, h) {
+  /* Ảnh hai trang phải đọc từng trang riêng: gộp cả ảnh sẽ trộn hai
+     trang cùng hàng, số thứ tự trang phải thành số lượng trang trái. */
+  if (w / h > 1.12) {
+    const half = Math.round(w * 0.54);
+    return [{ x: 0, y: 0, w: half, h, label: "trang trái" },
+            { x: w - half, y: 0, w: half, h, label: "trang phải" }];
+  }
+  if (h / w > 1.65) {
+    const half = Math.round(h * 0.55);
+    return [{ x: 0, y: 0, w, h: half, label: "nửa trên" },
+            { x: 0, y: h - half, w, h: half, label: "nửa dưới" }];
+  }
+  return [{ x: 0, y: 0, w, h, label: "toàn ảnh" }];
+}
+function ocrQtyToken(raw) {
+  let t = String(raw || "").trim().toLowerCase().normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").replace(/\s+/g, "")
+    .replace(/[()[\]{}:;]+$/g, "").replace(/^[()[\]{}:;]+/g, "");
+  if (!t) return null;
+  /* Chữ viết tay hay bị đọc thành chữ cái: 1 -> l/I/|, 0 -> O. Chỉ sửa
+     khi cả token trông như số để không biến tên rau thành số lượng. */
+  if (!/^(\d+(?:[.,]\d+)?(?:\/\d+)?)(kg|ki|ky|g|gam|gram|lang|bo|qua|trai|hop|bi|thung|goi|cu|cay)?$/.test(t) &&
+      /^[0-9loi|.,/]+(kg|ky|g|gam|gram|lang|bo|qua|trai|hop|bi|thung|goi|cu|cay)?$/.test(t))
+    t = t.replace(/l|i|\|/g, "1").replace(/o/g, "0");
+  const m = t.match(/^(\d+(?:[.,]\d+)?(?:\/\d+)?)(kg|ki|ky|g|gam|gram|lang|bo|qua|trai|hop|bi|thung|goi|cu|cay)?$/);
+  if (!m) return null;
+  let qty = msgQtyValue(m[1]);
+  if (!(qty > 0)) return null;
+  const u = m[2] || "";
+  const warnings = [];
+  let unit = "kg";
+  if (["g", "gam", "gram"].includes(u)) qty /= 1000;
+  else if (u === "lang") qty /= 10;
+  else if (u && !["kg", "ki", "ky"].includes(u))
+    unit = { bo: "bó", qua: "quả", trai: "trái", hop: "hộp", bi: "bì", thung: "thùng", goi: "gói", cu: "củ", cay: "cây" }[u] || u;
+  else if (!u && Number.isInteger(qty) && qty >= 50 && qty <= 2000) {
+    /* Bảng ghi chú hay ghi 100, 200, 300, 500 nghĩa là gram. Hiểu thành
+       kg sẽ sai gấp nghìn lần nên đổi sang kg và bắt kiểm tra. */
+    warnings.push(`Số ${qty} không ghi đơn vị, đang hiểu là ${qty}g = ${String(qty / 1000).replace(".", ",")}kg. Kiểm tra lại.`);
+    qty /= 1000;
+  }
+  return { qty: Math.round(qty * 1000) / 1000, unit, raw: String(raw).trim(), warnings };
+}
+function ocrMergeWords(all) {
+  const merged = [];
+  for (const w of all) {
+    const cx = (w.x0 + w.x1) / 2, cy = (w.y0 + w.y1) / 2;
+    const hit = merged.find((m) => {
+      const mx = (m.x0 + m.x1) / 2, my = (m.y0 + m.y1) / 2;
+      return Math.abs(cx - mx) < Math.max(w.x1 - w.x0, m.x1 - m.x0) * 0.65 &&
+             Math.abs(cy - my) < Math.max(w.y1 - w.y0, m.y1 - m.y0) * 0.8;
+    });
+    if (!hit) { merged.push({ ...w, alternatives: [w.text], votes: 1 }); continue; }
+    hit.votes = (hit.votes || 1) + 1;
+    if (!hit.alternatives.includes(w.text)) hit.alternatives.push(w.text);
+    if (w.confidence > hit.confidence) Object.assign(hit, w, { alternatives: hit.alternatives, votes: hit.votes });
+  }
+  /* Từ rác chỉ xuất hiện một lượt và độ tin thấp là nguồn dòng sai;
+     giữ từ được nhiều lượt đồng ý, từ tin cậy cao, hoặc token số lượng. */
+  return merged.filter((w) => (w.votes || 1) >= 2 || w.confidence >= 56 ||
+    (ocrQtyToken(w.text) && w.confidence >= 32));
+}
+function ocrInkRatio(gray, W, H, darkBg, x0, x1, y0, y1) {
+  const xa = Math.max(0, Math.floor(x0 * W)), xb = Math.min(W - 1, Math.ceil(x1 * W));
+  const ya = Math.max(0, Math.floor(y0 * H)), yb = Math.min(H - 1, Math.ceil(y1 * H));
+  if (xb <= xa || yb <= ya) return 0;
+  const ink = (x, y) => darkBg ? gray[y * W + x] > 150 : gray[y * W + x] < 150;
+  /* Bỏ đường kẻ bảng: hàng/cột gần như toàn mực là đường kẻ, không phải chữ. */
+  const badRow = new Set(), badCol = new Set();
+  for (let y = ya; y <= yb; y++) { let n = 0; for (let x = xa; x <= xb; x += 2) if (ink(x, y)) n++; if (n > (xb - xa) / 2 * 0.82) badRow.add(y); }
+  for (let x = xa; x <= xb; x++) { let n = 0; for (let y = ya; y <= yb; y += 2) if (ink(x, y)) n++; if (n > (yb - ya) / 2 * 0.82) badCol.add(x); }
+  let n = 0, total = 0;
+  for (let y = ya; y <= yb; y++) {
+    if (badRow.has(y)) continue;
+    for (let x = xa; x <= xb; x++) {
+      if (badCol.has(x)) continue;
+      total++; if (ink(x, y)) n++;
+    }
+  }
+  return total ? n / total : 0;
+}
+function ocrRowsFromWords(words, grayInfo, customer, sourceImage, qtyHint) {
+  const clean = words.filter((w) => w.text.trim() && w.confidence > 18);
+  const norm = (w) => msgNorm(w.text);
+  /* Xác định cột: có tiêu đề Tồn cuối ngày / Gọi hàng thì chỉ lấy số ở
+     cột gọi hàng; số ở cột tồn tuyệt đối không thành đơn. */
+  let qtyLeft = 0.5, headerY = -1;
+  const goi = clean.find((w) => norm(w) === "goi");
+  const ton = clean.find((w) => norm(w) === "ton");
+  if (goi) { qtyLeft = Math.max(0.42, goi.x0 - 0.035); headerY = goi.y1; }
+  if (goi && ton && ton.x0 < goi.x0) qtyLeft = (ton.x1 + goi.x0) / 2;
+  if (qtyHint) qtyLeft = Math.max(qtyLeft, qtyHint);
+  const body = clean.filter((w) => w.y0 > headerY - 0.01 &&
+    !["ngay", "stt", "ten", "hang", "ton", "cuoi", "goi", "ghi", "chu"].includes(norm(w)) &&
+    !/^\d{1,2}:\d{2}$/.test(w.text.trim()));
+  const heights = body.map((w) => w.y1 - w.y0).sort((a, b) => a - b);
+  const medH = heights.length ? heights[Math.floor(heights.length / 2)] : 0.02;
+  const lines = [];
+  for (const w of body.slice().sort((a, b) => (a.y0 + a.y1) - (b.y0 + b.y1) || a.x0 - b.x0)) {
+    const cy = (w.y0 + w.y1) / 2;
+    let line = lines.find((l) => Math.abs(l.cy - cy) < Math.max(medH * 0.72, 0.011));
+    if (!line) { line = { cy, words: [] }; lines.push(line); }
+    line.words.push(w);
+    line.cy = line.words.reduce((s, x) => s + (x.y0 + x.y1) / 2, 0) / line.words.length;
+  }
+  const sortedLines = lines.sort((a, b) => a.cy - b.cy);
+  const lineInk = sortedLines.map((line) => {
+    if (!grayInfo) return 0;
+    const y0 = Math.min(...line.words.map((w) => w.y0)) - medH * 0.25;
+    const y1 = Math.max(...line.words.map((w) => w.y1)) + medH * 0.25;
+    return ocrInkRatio(grayInfo.gray, grayInfo.W, grayInfo.H, grayInfo.darkBg, qtyLeft + 0.01, 0.995, y0, y1);
+  });
+  const inkSorted = lineInk.slice().sort((a, b) => a - b);
+  const inkMedian = inkSorted.length ? inkSorted[Math.floor(inkSorted.length / 2)] : 0;
+  const rows = [];
+  for (let lineIdx = 0; lineIdx < sortedLines.length; lineIdx++) {
+    const line = sortedLines[lineIdx];
+    const ws = line.words.slice().sort((a, b) => a.x0 - b.x0);
+    const qtyWords = ws.filter((w) => (w.x0 + w.x1) / 2 >= qtyLeft && ocrQtyToken(w.text) &&
+      !/^[|!\/]+$/.test(w.text.trim()) &&
+      !(/^[lI]$/.test(w.text.trim()) && w.confidence < 45 && (w.votes || 1) < 2));
+    const qtyX = qtyWords.length ? Math.min(...qtyWords.map((w) => w.x0)) : qtyLeft;
+    const nameWords = ws.filter((w) => w.x1 <= qtyX + 0.01 && !qtyWords.includes(w) &&
+      !((w.x0 + w.x1) / 2 >= qtyLeft - 0.18 && ocrQtyToken(w.text)));
+    let name = nameWords.map((w) => w.text).join(" ")
+      .replace(/^\s*\d{1,3}\s+/, "")
+      .replace(/\s+(kg|hop|hộp|bi|bì|bo|bó)(?=\s|$)/gi, " ")
+      .replace(/[|_]+/g, " ").replace(/\s+/g, " ").trim();
+    const printedUnit = (nameWords.map((w) => msgNorm(w.text)).filter((t) => ["hop", "bi", "bo"].includes(t)).pop() || "");
+    const y0 = Math.min(...ws.map((w) => w.y0)) - medH * 0.25;
+    const y1 = Math.max(...ws.map((w) => w.y1)) + medH * 0.25;
+    const ink = lineInk[lineIdx] || 0;
+    if (!qtyWords.length && ink < (sortedLines.length >= 8 ? Math.max(0.02, inkMedian * 1.45) : 0.012)) continue; /* dòng trống: không hiện */
+    if (!name && !qtyWords.length) continue;
+    if (line.cy < 0.10 && !matchOrderRow({ raw: ws.map((w) => w.text).join(" "), name, qty: 1, unit: "kg", note: "", priceHint: 0 }, customer).suggestions.length) continue;
+    const warnings = [];
+    let qty = 0, unit = printedUnit ? { hop: "hộp", bi: "bì", bo: "bó" }[printedUnit] : "kg", qtyMissing = false;
+    if (qtyWords.length) {
+      const chosen = qtyWords.slice().sort((a, b) => b.x0 - a.x0 || b.confidence - a.confidence)[0];
+      const parsed = ocrQtyToken(chosen.text);
+      qty = parsed.qty; unit = parsed.unit === "kg" && printedUnit ? unit : parsed.unit;
+      const unitWord = ws.find((w) => w.x0 > chosen.x0 && ["bo", "qua", "hop", "bi", "thung", "goi"].includes(msgNorm(w.text)));
+      if (unitWord && parsed.unit === "kg") unit = { bo: "bó", qua: "quả", hop: "hộp", bi: "bì", thung: "thùng", goi: "gói" }[msgNorm(unitWord.text)];
+      warnings.push(...parsed.warnings);
+      if (qtyWords.length > 1) warnings.push("Dòng này có hơn một số ở cột số lượng, đang lấy số bên phải nhất. Đối chiếu ảnh gốc.");
+      const altQtys = [...new Set((chosen.alternatives || []).map((t) => ocrQtyToken(t)).filter(Boolean).map((q) => q.qty))];
+      if (altQtys.length > 1) warnings.push(`Số viết tay đọc chưa chắc (${altQtys.map((q) => String(q).replace(".", ",")).join(" hay ")}). Kiểm tra lại.`);
+      if (chosen.confidence < 68) warnings.push("Số lượng viết tay đọc chưa chắc. Đối chiếu ảnh gốc.");
+      if (unit === "kg" && qty > 10) warnings.push("Số lượng lớn bất thường, có thể đã đọc nhầm cột hoặc nét kẻ. Đối chiếu ảnh gốc.");
+    } else {
+      qtyMissing = true;
+      warnings.push("Có nét ghi ở cột số lượng nhưng chưa đọc ra số. Nhập số lượng tay sau khi đối chiếu ảnh gốc.");
+    }
+    const nameConf = nameWords.length ? Math.min(...nameWords.map((w) => w.confidence)) : 0;
+    if (name && nameConf < 62) warnings.push("Tên mặt hàng đọc chưa chắc. Kiểm tra gợi ý bên dưới.");
+    if (!name) warnings.push("Có số lượng nhưng chưa đọc được tên mặt hàng. Nhập tên tay.");
+    const raw = ws.map((w) => w.text).join(" ");
+    const matched = matchOrderRow({ raw, name: name || "", qty, unit, note: "", priceHint: 0, qtyMissing, ocrWarnings: warnings }, customer);
+    if (line.cy > 0.88 && matched.score < 0.62) continue; /* chữ ký/ghi chú cuối trang */
+    matched.sourceImage = sourceImage;
+    matched.ocrY = line.cy;
+    if (matched.status === "check" && matched.suggestions.length && name &&
+        msgNorm(matched.suggestions[0]) !== msgNorm(matched.product))
+      matched.ocrWarnings = [...warnings, `Có phải “${matched.suggestions[0]}” không?`];
+    rows.push(matched);
+  }
+  /* Ảnh hai trang cắt chồng mép: bỏ dòng trùng tên + số + vị trí gần nhau. */
+  const dedup = [];
+  for (const r of rows) {
+    const dup = dedup.find((d) => msgNorm(d.product) === msgNorm(r.product) && num(d.qty) === num(r.qty) &&
+      d.unit === r.unit && Math.abs((d.ocrY || 0) - (r.ocrY || 0)) < 0.035);
+    if (!dup) dedup.push(r);
+  }
+  return dedup;
+}
+async function ocrOrderImages(images, customer, onProgress) {
+  const Tesseract = await loadTesseract();
+  const worker = await Tesseract.createWorker("vie+eng", 1, {
+    logger: (m) => { if (m.status === "recognizing text" && onProgress) onProgress(`Đang đọc ảnh… ${Math.round(m.progress * 100)}%`); }
+  });
+  const allRows = [];
+  try {
+    for (let idx = 0; idx < images.length; idx++) {
+      const { img, url } = await ocrLoadImage(images[idx].file);
+      try {
+        const W = img.naturalWidth, H = img.naturalHeight;
+        const crops = ocrCrops(W, H);
+        for (const crop of crops) {
+          const words = [];
+          const passes = [["color", "11"], ["contrast", "11"], ["lines", "11"], ["lines", "6"]];
+          for (let pass = 0; pass < passes.length; pass++) {
+            const [mode, psm] = passes[pass];
+            if (onProgress) onProgress(`Đang đọc ảnh ${idx + 1}/${images.length} (${crop.label}, lượt ${pass + 1}/${passes.length})…`);
+            await worker.setParameters({ tessedit_pageseg_mode: psm, preserve_interword_spaces: "1" });
+            const canvas = ocrCanvas(img, crop, mode);
+            const { data } = await worker.recognize(canvas);
+            for (const w of data.words || []) {
+              words.push({ text: w.text, confidence: w.confidence,
+                x0: w.bbox.x0 / canvas.width, x1: w.bbox.x1 / canvas.width,
+                y0: w.bbox.y0 / canvas.height, y1: w.bbox.y1 / canvas.height });
+            }
+          }
+          const gw = Math.min(1200, crop.w), gh = Math.round(crop.h * gw / crop.w);
+          const gCanvas = document.createElement("canvas"); gCanvas.width = gw; gCanvas.height = gh;
+          const gCtx = gCanvas.getContext("2d", { willReadFrequently: true });
+          gCtx.drawImage(img, crop.x, crop.y, crop.w, crop.h, 0, 0, gw, gh);
+          const px = gCtx.getImageData(0, 0, gw, gh).data;
+          const gray = new Uint8Array(gw * gh);
+          let sum = 0;
+          for (let i = 0, j = 0; i < px.length; i += 4, j++) { gray[j] = 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2]; sum += gray[j]; }
+          const grayInfo = { gray, W: gw, H: gh, darkBg: sum / gray.length < 112 };
+          allRows.push(...ocrRowsFromWords(ocrMergeWords(words), grayInfo, customer, idx + 1, crops.length > 1 && W / H > 1.12 ? (crop.label === "trang phải" ? 0.68 : 0.62) : 0));
+        }
+      } finally { URL.revokeObjectURL(url); }
+    }
+  } finally { await worker.terminate(); }
+  return allRows;
+}
 /* Bán sỉ: bảng phẳng, mỗi món một dòng như bố cục cũ. */
 function viewSales() {
   const rows = DB.sales.filter(matchSearch).slice()
@@ -5557,7 +5906,7 @@ const SECTION_INFO = {
       <p>Ghi đơn bán cho khách sỉ mỗi ngày. Tiền hàng tính theo <b>kg cân thực</b>, không tính theo kg đặt.</p>
       <h3>Cách sử dụng</h3>
       <ol>
-        <li>Khách nhắn tin đặt hàng qua Zalo: bấm <b>Dán tin nhắn đặt hàng</b>, chọn khách, dán tin nhắn (hoặc tải ảnh chụp tin nhắn), web tự tách từng món và lấy giá theo bảng báo giá của khách. Kiểm tra đơn nháp, sửa nếu cần, rồi bấm <b>Lưu đơn</b>.</li>
+        <li>Khách nhắn tin đặt hàng qua Zalo: bấm <b>Dán tin nhắn đặt hàng</b>, chọn khách, dán tin nhắn hoặc tải ảnh bảng đặt hàng, ảnh ghi chú. Web chỉ lấy dòng có số lượng, không lấy cột tồn cuối ngày, đối chiếu danh mục và báo giá của khách; dòng chưa chắc tô vàng kèm gợi ý. Đối chiếu ảnh gốc cạnh đơn nháp, thêm tay dòng sót, bấm Đã kiểm tra từng dòng vàng rồi mới bấm <b>Lưu đơn</b>.</li>
         <li>Nhập tay từng đơn: bấm <b>Thêm đơn bán</b>, chọn khách và loại rau củ, giá đã chốt trong bảng báo giá sẽ tự gợi ý.</li>
         <li>Nhập kg đặt và <b>kg cân thực</b> khi giao, web tự tính tổng phải thu.</li>
         <li>Nhập số tiền đã thu; phần chưa thu thành công nợ của khách.</li>

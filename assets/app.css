@@ -3175,3 +3175,25 @@ tr.delivery-dragging.delivery-settling{
   .table-wrap.delivery-forecast-table td.pri-4{display:block}
   .table-wrap.delivery-forecast-table td.pri-4::before{display:block;margin-bottom:6px}
 }
+
+/* Đọc ảnh đặt hàng: ảnh gốc cạnh đơn nháp để đối chiếu từng dòng */
+.msg-order-modal{max-width:1180px;width:min(1180px,96vw)}
+.msg-photo-list{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+.msg-photo-thumb{position:relative;margin:0;width:132px}
+.msg-photo-thumb img{width:132px;height:104px;object-fit:cover;border:1px solid #cdbb9a;border-radius:12px;display:block;background:#fff}
+.msg-photo-thumb figcaption{font-size:12.5px;font-weight:700;color:#6e4708;margin-top:4px;text-align:center}
+.msg-photo-remove{position:absolute;top:6px;right:6px;width:28px;height:28px;border:0;border-radius:999px;background:rgba(23,48,31,.82);color:#fff;cursor:pointer}
+.msg-review-layout{display:grid;grid-template-columns:minmax(280px,400px) minmax(0,1fr);gap:16px;align-items:start}
+.msg-review-photos{position:sticky;top:0;max-height:72vh;overflow:auto;border:1px solid #d9e9cd;border-radius:16px;padding:12px;background:#fbfef7}
+.msg-review-photos figure{margin:10px 0 0}
+.msg-review-photos img{width:100%;display:block;border-radius:10px;border:1px solid #d9e9cd;cursor:zoom-in;background:#fff}
+.msg-review-photos img.zoomed{width:220%;max-width:none;cursor:zoom-out}
+.msg-review-photos figcaption{font-size:12.5px;color:#6e4708;margin-top:4px}
+.msg-review-rows{min-width:0}
+.msg-raw{font-style:italic}
+.msg-reviewed{margin-top:8px}
+@media(max-width:760px){
+  .msg-review-layout{grid-template-columns:1fr}
+  .msg-review-photos{position:static;max-height:46vh}
+  .msg-photo-thumb{width:104px}.msg-photo-thumb img{width:104px;height:84px}
+}
