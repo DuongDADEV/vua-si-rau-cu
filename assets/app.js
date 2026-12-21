@@ -3732,7 +3732,7 @@ function msgMatchScore(query, candidate) {
   if (qt.slice(0, ct.length).join(" ") === c) return 0.9;
   const hit = qt.filter((t) => ct.includes(t)).length;
   const overlap = hit / Math.max(qt.length, ct.length);
-  const contain = c.includes(q) || q.includes(c) ? 0.85 : 0;
+  const contain = (" " + c + " ").includes(" " + q + " ") || (" " + q + " ").includes(" " + c + " ") ? 0.85 : 0;
   /* OCR hay sai một ký tự (ria/ri a, xiem/sim): cho điểm gần đúng theo
      từng từ để vẫn gợi ý được, nhưng điểm thấp hơn khớp rõ nên dòng
      sẽ bị đánh dấu kiểm tra thay vì tự chốt. */
@@ -3745,7 +3745,7 @@ function msgMatchScore(query, candidate) {
     }
     return diff + (a.length - i) + (b.length - j) <= 1;
   };
-  const fuzzyHit = qt.filter((t) => ct.some((u) => t === u || (t.length >= 3 && edit1(t, u)))).length;
+  const fuzzyHit = qt.filter((t) => ct.some((u) => t === u || (t.length >= 2 && edit1(t, u)))).length;
   const fuzzy = fuzzyHit ? (fuzzyHit / Math.max(qt.length, ct.length)) * 0.82 : 0;
   return Math.max(overlap, contain, fuzzy);
 }
@@ -3769,7 +3769,8 @@ function matchOrderRow(row, customer) {
   const scored = orderCandidates(customer)
     .map((c) => ({ ...c, score: msgMatchScore(row.name, c.name) }))
     .filter((c) => c.score >= 0.45)
-    .sort((a, b) => b.score - a.score);
+    .sort((a, b) => (b.score + (msgNorm(b.name).split(" ").length === msgNorm(row.name).split(" ").length ? 0.05 : 0)) -
+      (a.score + (msgNorm(a.name).split(" ").length === msgNorm(row.name).split(" ").length ? 0.05 : 0)));
   const top = scored[0], second = scored[1];
   /* Không tự đổi tên ngắn thành biến thể dài hơn: "Đậu cove" không tự
      thành "Đậu cove trắng", "Cà chua bi" không tự rút thành "Cà chua".
@@ -3777,9 +3778,28 @@ function matchOrderRow(row, customer) {
      hoặc gần đúng mà số từ bằng nhau và cách biệt rõ với ứng viên thứ hai.
      Còn lại giữ nguyên tên đọc được và đưa ứng viên thành gợi ý kiểm tra. */
   const sameWords = top && msgNorm(row.name).split(" ").length === msgNorm(top.name).split(" ").length;
-  const clear = !!(top && (top.score >= 0.97 ||
+  /* Tên đọc sai một ký tự (Xò lách, Rau ngổ) mà mọi từ còn lại khớp đúng
+     và ứng viên cách biệt rõ: lấy tên chuẩn trong danh mục nhưng tô vàng
+     để người dùng xác nhận, không chốt xanh và không đổi biến thể. */
+  const edit1w = (a, b) => {
+    if (Math.abs(a.length - b.length) > 1) return false;
+    let i = 0, j = 0, diff = 0;
+    while (i < a.length && j < b.length) {
+      if (a[i] === b[j]) { i++; j++; }
+      else { diff++; if (diff > 1) return false; if (a.length > b.length) i++; else if (b.length > a.length) j++; else { i++; j++; } }
+    }
+    return diff + (a.length - i) + (b.length - j) <= 1;
+  };
+  const qt2 = msgNorm(row.name).split(" "), ct2 = top ? msgNorm(top.name).split(" ") : [];
+  const typoFix = !!(top && sameWords && top.score >= 0.8 && top.score < 0.97 &&
+    (!second || top.score - second.score >= 0.08 || msgNorm(second.name).split(" ").length !== qt2.length) &&
+    qt2.every((t, i) => t === ct2[i] || edit1w(t, ct2[i])) &&
+    qt2.some((t, i) => t === ct2[i] && t.length >= 3));
+  const clear = !!(top && (top.score >= 0.97 || typoFix ||
     (sameWords && top.score >= 0.85 && (!second || top.score - second.score >= 0.08))));
   const price = row.priceHint || (clear ? top.price : 0);
+  const typoWarning = typoFix && row.ocrWarnings !== undefined
+    ? [`Tên đọc là “${row.name}”, đang hiểu là “${top.name}” theo danh mục. Đối chiếu ảnh gốc.`] : [];
   return {
     ...row,
     product: clear ? top.name : row.name,
@@ -3788,7 +3808,7 @@ function matchOrderRow(row, customer) {
     status: clear && !(row.ocrWarnings || []).length ? "ok" : "check",
     matchScore: top ? top.score : 0,
     suggestions: scored.slice(0, 3).map((c) => c.name),
-    ocrWarnings: row.ocrWarnings || [],
+    ocrWarnings: [...(row.ocrWarnings || []), ...typoWarning],
     reviewed: !!row.reviewed,
     confirmedNew: false
   };
@@ -4509,8 +4529,11 @@ function ocrQtyTextCandidates(text, weight, context) {
 function ocrCleanName(text) {
   let s = String(text || "").replace(/[|_[\]{}<>]+/g, " ").replace(/\s+/g, " ").trim();
   s = s.replace(/^[^a-zA-ZÀ-ỹ]+/, "").trim();
-  s = s.replace(/^\d{1,3}\s+/, "").replace(/\s+(kg|hộp|hop|bì|bi|bó|bo)$/i, "").trim();
-  const words = s.split(" ").filter(Boolean);
+  s = s.replace(/^\d{1,3}[.)]?\s+/, "").replace(/\s+(kg|hộp|hop|bì|bi|bó|bo)$/i, "").trim();
+  /* Loại dấu hiệu lạ, biểu tượng giao diện và số thứ tự lẫn vào tên:
+     token không có chữ cái, hoặc một chữ cái kèm dấu gạch (Q—, O—). */
+  const words = s.split(" ").filter((w) => /[a-zA-ZÀ-ỹ]/.test(w) &&
+    !/^[a-zA-ZÀ-ỹ][-–—=~]+$/.test(w) && !/^\d{1,3}[.)]?$/.test(w));
   const dedup = [];
   for (const w of words) if (!dedup.length || msgNorm(dedup[dedup.length - 1]) !== msgNorm(w)) dedup.push(w);
   return dedup.join(" ");
@@ -4545,6 +4568,20 @@ async function ocrTableRows(passes, grayInfo, customer, sourceImage, img, crop, 
     nameRight = Math.max(0.3, unitCx - 0.055);
   } else {
     qtyLeft = 0.66; nameRight = 0.66;
+  }
+  if (!goi && darkBg) {
+    /* Ảnh ghi chú: cột số lượng bắt đầu ở vạch dọc ngay trái các token số
+       (500, 1kg, 1quả, 1bó). Lấy vạch đó làm mép trái để không cắt mất
+       chữ số đầu khi đọc lại ô số lượng. */
+    const qtyToks = allWords.filter((w) => w.confidence > 40 && w.x0 > 0.45 && w.y0 > 0.08 && ocrQtyToken(w.text));
+    if (qtyToks.length >= 3) {
+      const qxs = qtyToks.map((w) => w.x0).sort((a, b) => a - b);
+      const qx = qxs[Math.floor(qxs.length * 0.25)];
+      const bounds = vLines.map((x) => x / W).filter((x) => x > 0.45 && x < qx - 0.005).sort((a, b) => b - a);
+      if (bounds.length) qtyLeft = Math.min(qtyLeft, bounds[0] + 0.004);
+      else qtyLeft = Math.min(qtyLeft, Math.max(0.4, qx - 0.02));
+      nameRight = Math.min(nameRight, qtyLeft);
+    }
   }
   const qtyRightLine = vLines.map((x) => x / W).filter((x) => x > qtyLeft + 0.07).sort((a, b) => a - b)[0];
   const qtyRight = Math.min(0.985, qtyRightLine || 0.985);
@@ -4628,7 +4665,7 @@ async function ocrTableRows(passes, grayInfo, customer, sourceImage, img, crop, 
       const cur = qtyVotes.get(key) || { ...cand, weight: 0, sources: new Set(), sourceWeights: {}, warnings: [] };
       /* Mỗi nguồn chỉ tính một lần theo trọng số cao nhất của nguồn đó:
          bốn lượt Tesseract cùng đọc sai một số không thành bốn phiếu. */
-      if (source === "digit" && darkBg) cand = { ...cand, weight: cand.weight * 0.35 };
+      if (source === "digit" && darkBg) cand = { ...cand, weight: cand.weight * 0.15 };
       if (cand.unit && cand.unit !== "kg") cand = { ...cand, weight: cand.weight * 1.3 };
       if (cand.weight > (cur.sourceWeights[source] || 0)) {
         cur.weight += cand.weight - (cur.sourceWeights[source] || 0);
@@ -4710,11 +4747,11 @@ async function ocrTableRows(passes, grayInfo, customer, sourceImage, img, crop, 
       }
     }
     /* Tên chưa khớp đúng danh mục: đọc riêng ô tên bằng mô hình Latin */
-    if (img && crop && !darkBg && nameScore(bestName) < 0.97) {
+    if (img && crop && nameScore(bestName) < 0.97) {
       try {
         const nx = crop.x + 0.055 * crop.w;
         const ny = crop.y + Math.max(0, y0 - 0.002) * crop.h, nh = (y1 - y0) * crop.h * 1.08;
-        for (const [mode, right] of [["color", nameRight], ["color", Math.min(nameRight, 0.36)], ["contrast", nameRight]]) {
+        for (const [mode, right] of darkBg ? [["contrast", nameRight], ["contrast", Math.min(nameRight, 0.44)]] : [["color", nameRight], ["color", Math.min(nameRight, 0.36)], ["contrast", nameRight]]) {
           const nw = (right - 0.055) * crop.w;
           const r = await ocrPaddleRecognize(ocrCanvas(img, { x: nx, y: ny, w: nw, h: nh }, mode));
           const name = ocrCleanName(r.text);
@@ -4761,7 +4798,7 @@ async function ocrTableRows(passes, grayInfo, customer, sourceImage, img, crop, 
       warnings.push(...topQty.warnings);
       const agree = topQty.sources.size >= 2;
       const margin = topQty.weight - (secondQty ? secondQty.weight : 0);
-      const typed = darkBg && topQty.sources.has("tesseract") && topQty.weight >= 1.15;
+      const typed = darkBg && ((topQty.sources.has("tesseract") && (topQty.weight >= 1.15 || topQty.sources.has("paddle") || topQty.unit !== "kg")) || (topQty.sources.has("paddle") && topQty.unit !== "kg"));
       if (!typed && !(agree && margin >= 0.55 && topQty.weight >= 1.9)) {
         const alts = ranked.slice(0, 3).map((r) => String(r.qty).replace(".", ",") + (r.unit !== "kg" ? " " + r.unit : ""));
         warnings.push(`Số lượng viết tay đọc chưa chắc${alts.length > 1 ? " (" + alts.join(" hay ") + ")" : ""}. Đối chiếu ảnh gốc.`);
@@ -4779,6 +4816,7 @@ async function ocrTableRows(passes, grayInfo, customer, sourceImage, img, crop, 
       qtyMissing, ocrWarnings: warnings }, customer);
     matched.sourceImage = sourceImage;
     matched.ocrY = (y0 + y1) / 2;
+    if (crop) { matched.ocrAbsX = crop.x; matched.ocrAbsY = crop.y + matched.ocrY * crop.h; matched.ocrImgH = crop.h; }
     if (matched.status === "check" && matched.suggestions.length && bestName &&
         msgNorm(matched.suggestions[0]) !== msgNorm(matched.product) &&
         !warnings.some((w) => w.includes(matched.suggestions[0])))
@@ -4787,7 +4825,8 @@ async function ocrTableRows(passes, grayInfo, customer, sourceImage, img, crop, 
        và nằm ngoài vùng bảng thì bỏ, không thành món thừa. */
     if (!bestName && matched.matchScore < 0.45) continue;
     if (/^(ghi chu|00|\d{1,2}:\d{2}|ten han|ten hang|ton cuoi|goi hang)/.test(msgNorm(bestName))) continue;
-    if (nameScore(bestName) < 0.3 && (bestNameConf < 55 || bestName.replace(/[^a-zA-ZÀ-ỹ]/g, "").length < 3)) continue;
+    if (nameScore(bestName) < 0.45 && (bestNameConf < 55 || bestName.replace(/[^a-zA-ZÀ-ỹ]/g, "").length < 5 ||
+        bestName.split(" ").every((w) => w.replace(/[^a-zA-ZÀ-ỹ]/g, "").length <= 2))) continue;
     if (darkBg && nameScore(bestName) < 0.3 && compsRow.every((c) => c.x0 > W * 0.85)) continue;
     rows.push(matched);
   }
@@ -4869,9 +4908,14 @@ function ocrRowsFromWords(words, grayInfo, customer, sourceImage, qtyHint) {
     const nameConf = nameWords.length ? Math.min(...nameWords.map((w) => w.confidence)) : 0;
     if (name && nameConf < 62) warnings.push("Tên mặt hàng đọc chưa chắc. Kiểm tra gợi ý bên dưới.");
     if (!name) warnings.push("Có số lượng nhưng chưa đọc được tên mặt hàng. Nhập tên tay.");
+    name = ocrCleanName(name);
     const raw = ws.map((w) => w.text).join(" ");
     const matched = matchOrderRow({ raw, name: name || "", qty, unit, note: "", priceHint: 0, qtyMissing, ocrWarnings: warnings }, customer);
-    if (line.cy > 0.88 && matched.score < 0.62) continue; /* chữ ký/ghi chú cuối trang */
+    /* Dòng rác từ biểu tượng/dấu lạ (Q— O—): tên không khớp danh mục,
+       ít chữ cái hoặc toàn từ một-hai chữ cái thì bỏ hẳn. */
+    if (matched.matchScore < 0.45 && (name.replace(/[^a-zA-ZÀ-ỹ]/g, "").length < 5 ||
+        name.split(" ").filter(Boolean).every((w) => w.replace(/[^a-zA-ZÀ-ỹ]/g, "").length <= 2))) continue;
+    if (line.cy > 0.86 && matched.matchScore < 0.62) continue; /* biểu tượng ghi chú/chữ ký cuối ảnh */
     matched.sourceImage = sourceImage;
     matched.ocrY = line.cy;
     if (matched.status === "check" && matched.suggestions.length && name &&
@@ -4929,8 +4973,18 @@ async function ocrOrderImages(images, customer, onProgress) {
           for (let i = 0, j = 0; i < px.length; i += 4, j++) { gray[j] = 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2]; sum += gray[j]; }
           const grayInfo = { gray, W: gw, H: gh, darkBg: sum / gray.length < 112 };
           const tableRows = await ocrTableRows(passWords, grayInfo, customer, idx + 1, img, crop, onProgress);
-          if (tableRows && tableRows.length) allRows.push(...tableRows);
-          else allRows.push(...ocrRowsFromWords(ocrMergeWords(words), grayInfo, customer, idx + 1, crops.length > 1 && W / H > 1.12 ? (crop.label === "trang phải" ? 0.68 : 0.62) : 0));
+          const cropRows = tableRows && tableRows.length ? tableRows
+            : ocrRowsFromWords(ocrMergeWords(words), grayInfo, customer, idx + 1, crops.length > 1 && W / H > 1.12 ? (crop.label === "trang phải" ? 0.68 : 0.62) : 0);
+          for (const r of cropRows) {
+            if (r.ocrAbsY === undefined) { r.ocrAbsX = crop.x; r.ocrAbsY = crop.y + (r.ocrY || 0) * crop.h; r.ocrImgH = H; }
+            /* Hai nửa ảnh chồng mép: cùng món, cùng số, cùng vị trí thật
+               thì chỉ giữ một dòng. */
+            const dup = allRows.find((d) => d.sourceImage === r.sourceImage &&
+              msgNorm(d.product) === msgNorm(r.product) && num(d.qty) === num(r.qty) && d.unit === r.unit &&
+              Math.abs((d.ocrAbsX || 0) - (r.ocrAbsX || 0)) < W * 0.05 &&
+              Math.abs((d.ocrAbsY || 0) - (r.ocrAbsY || 0)) < H * 0.03);
+            if (!dup) allRows.push(r);
+          }
         }
       } finally { URL.revokeObjectURL(url); }
     }
@@ -6489,7 +6543,7 @@ const SECTION_INFO = {
       <p>Ghi đơn bán cho khách sỉ mỗi ngày. Tiền hàng tính theo <b>kg cân thực</b>, không tính theo kg đặt.</p>
       <h3>Cách sử dụng</h3>
       <ol>
-        <li>Khách nhắn tin đặt hàng qua Zalo: bấm <b>Dán tin nhắn đặt hàng</b>, chọn khách, dán tin nhắn hoặc tải ảnh bảng đặt hàng, ảnh ghi chú. Web chỉ lấy dòng có ghi số lượng ở cột gọi hàng, không lấy cột tồn cuối ngày và không hiện mặt hàng để trống; tên hàng đối chiếu danh mục, báo giá nhưng không tự đổi sang biến thể khác (ví dụ Đậu cove không tự thành Đậu cove trắng). Số viết tay đọc chưa chắc sẽ tô vàng kèm các khả năng để chọn, không chốt xanh số đoán. Đối chiếu ảnh gốc cạnh đơn nháp, thêm tay dòng sót, bấm Đã kiểm tra từng dòng vàng rồi mới bấm <b>Lưu đơn</b>.</li>
+        <li>Khách nhắn tin đặt hàng qua Zalo: bấm <b>Dán tin nhắn đặt hàng</b>, chọn khách, dán tin nhắn hoặc tải ảnh bảng đặt hàng, ảnh ghi chú. Web chỉ lấy dòng có ghi số lượng ở cột gọi hàng, không lấy cột tồn cuối ngày và không hiện mặt hàng để trống; tên hàng đối chiếu danh mục, báo giá để sửa dấu/sai một ký tự (Xò lách thành Xà lách, kèm cảnh báo kiểm tra) nhưng không tự đổi sang biến thể khác (ví dụ Đậu cove không tự thành Đậu cove trắng); đơn vị kg, bó, quả, bì, hộp, thùng, gói đọc kèm số lượng, dấu lạ, số thứ tự và biểu tượng ghi chú bị loại bỏ. Số viết tay đọc chưa chắc sẽ tô vàng kèm các khả năng để chọn, không chốt xanh số đoán. Đối chiếu ảnh gốc cạnh đơn nháp, thêm tay dòng sót, bấm Đã kiểm tra từng dòng vàng rồi mới bấm <b>Lưu đơn</b>.</li>
         <li>Nhập tay từng đơn: bấm <b>Thêm đơn bán</b>, chọn khách và loại rau củ, giá đã chốt trong bảng báo giá sẽ tự gợi ý.</li>
         <li>Nhập kg đặt và <b>kg cân thực</b> khi giao, web tự tính tổng phải thu.</li>
         <li>Nhập số tiền đã thu; phần chưa thu thành công nợ của khách.</li>
