@@ -4468,8 +4468,13 @@ function ocrQtyTextCandidates(text, weight, context) {
   if (!raw) return out;
   let t = raw.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").replace(/\s+/g, "");
   let unit = "";
-  const um = t.match(/(kg|ky|ki|gam|gram|bo|qua|trai|hop|bi|thung|goi|g)$/);
-  if (um) { unit = um[1]; t = t.slice(0, -um[1].length); }
+  /* Chữ kg viết tay hay bị đọc thành by/bg/bq (k thành b, g thành y/q):
+     đuôi chữ như vậy là kg, không phải bó. Ngược lại bo/be/ba sau số
+     thường là bó bị đọc sai dấu. */
+  const kgLike = /(?:kg|ky|ki|by|bg|bq|kq|ay|ag|ly|lg)$/.test(t) && /[0-9ail|]/.test(t.slice(0, -2));
+  const bunchLike = /(?:bo|be|ba)$/.test(t) && /[0-9ail|]/.test(t.slice(0, -2));
+  const um = t.match(/(kg|ky|ki|by|bg|bq|kq|ay|ag|ly|lg|gam|gram|bo|be|ba|qua|trai|hop|bi|thung|goi|g)$/);
+  if (um) { unit = kgLike ? "kg" : bunchLike ? "bo" : um[1]; t = t.slice(0, -um[1].length); }
   /* Chữ số viết tay hay bị đọc thành chữ cái gần hình dạng */
   const mapped = t.replace(/[@oec]/g, "0").replace(/s/g, "5").replace(/[ail|!\/]/g, "1")
     .replace(/z/g, "2").replace(/[gq]/g, "9").replace(/b/g, "6");
@@ -4479,8 +4484,8 @@ function ocrQtyTextCandidates(text, weight, context) {
       if (!(qty > 0) || qty > 5000) return;
       let q = qty, u = "kg"; const warnings = [];
       if (["g", "gam", "gram"].includes(unit)) q /= 1000;
-      else if (unit && !["kg", "ky", "ki"].includes(unit))
-        u = { bo: "bó", qua: "quả", trai: "trái", hop: "hộp", bi: "bì", thung: "thùng", goi: "gói" }[unit] || unit;
+      else if (unit && !["kg", "ky", "ki", "by", "bg", "bq", "kq", "ay", "ag", "ly", "lg"].includes(unit))
+        u = { bo: "bó", be: "bó", ba: "bó", qua: "quả", trai: "trái", hop: "hộp", bi: "bì", thung: "thùng", goi: "gói" }[unit] || unit;
       else if (!unit && !(context && context.printedUnit && context.printedUnit !== "kg") && Number.isInteger(q) && q >= 50 && q <= 2000) {
         warnings.push(`Số ${q} không ghi đơn vị, đang hiểu là ${q}g = ${String(q / 1000).replace(".", ",")}kg. Kiểm tra lại.`);
         q /= 1000;
@@ -4496,10 +4501,24 @@ function ocrQtyTextCandidates(text, weight, context) {
          không chốt 15kg hay 12kg. Cụm một nét mà OCR đọc 203 (dính số
          dòng dưới) thì ưu tiên chữ số đầu. */
       const wide = context && context.widthRatio > 2.3 && context.digitComps === 1 && !context.descender && !/[ykg]/.test(t.replace(/^[^a-z]*/, "").slice(1));
-      if (/^16[0o]?$/.test(seq) && comps >= 1) {
-        /* "1 bó" viết tay rất hay bị đọc thành 16 / 160 */
-        out.push({ qty: 1, unit: "bó", weight: weight * 1.35, raw, warnings: [], note: "1 bó bị đọc thành 16" });
-        add(n, weight * 0.35);
+      if (!unit && /^[1-9]00$/.test(seq) && !(context && context.printedUnit && context.printedUnit !== "kg")) {
+        /* Số trần 100/200/300/500 ở cột gọi hàng là gram. Phải xét trước
+           quy tắc "dính số dòng dưới", nếu không 100 thành 1kg. */
+        add(n, weight * 1.25, "số gram trần");
+        if (seq === "300") add(0.1, weight * 0.72, "1 bị đọc thành 3");
+        add(Number(seq[0]), weight * 0.28, "có thể chỉ là chữ số đầu");
+      } else if (/^16[0o]?$/.test(seq) && comps >= 1) {
+        /* "1 bó" và "1kg" viết tay đều có thể bị đọc thành 16 / 160.
+           Ưu tiên theo đơn vị danh mục và mặt hàng thường bán theo bó,
+           nhưng luôn cảnh báo vì hai cách hiểu rất giống nhau. */
+        const bunchLikely = !!(context && (context.catalogUnit === "bó" || context.bunchLikely));
+        const kgLikely = !!(context && context.catalogUnit === "kg" && !context.bunchLikely);
+        const warn = "Đơn vị viết tay chưa chắc là kg hay bó. Đối chiếu ảnh gốc.";
+        if (context && context.printedUnit && context.printedUnit !== "kg")
+          out.push({ qty: 1, unit: context.printedUnit, weight: weight * 1.2, raw, warnings: [warn], note: "đơn vị in sẵn" });
+        out.push({ qty: 1, unit: "bó", weight: weight * (bunchLikely ? 1.35 : kgLikely ? 0.72 : 1.05), raw, warnings: [warn], note: "1 bó bị đọc thành 16" });
+        out.push({ qty: 1, unit: "kg", weight: weight * (kgLikely ? 1.25 : bunchLikely ? 0.62 : 0.9), raw, warnings: [warn], note: "1kg bị đọc thành 16" });
+        add(n, weight * 0.2);
       } else if (wide && /^[1235]$/.test(seq)) {
         /* Cụm nét rộng mà OCR chỉ đọc một chữ số: thường là 100/200/500 */
         add(seq === "3" ? 0.1 : Number(seq) / 10, weight * 1.3, "có thể là số gram");
@@ -4507,6 +4526,10 @@ function ocrQtyTextCandidates(text, weight, context) {
       } else if (context && context.widthRatio > 1.9 && /^(41|11|71)$/.test(seq)) {
         add(1, weight * 1.2, "1kg bị đọc dính");
         add(n, weight * 0.4);
+      } else if (seq === "4" && ["kg", "ky", "ki", "by", "bg", "bq", "kq", "ay", "ag", "ly", "lg"].includes(unit)) {
+        /* "1kg" viết dính hay bị đọc thành 4ly: nét 1 và k nhập thành 4 */
+        add(1, weight * 1.08, "1kg bị đọc thành 4ly");
+        add(4, weight * 0.55);
       } else if (comps >= 2 && /^\d[235]$/.test(seq)) {
         add(Number(seq[0]) + Number(seq[1]) / 10, weight * 1.18, "dấu phẩy bị mờ");
         if (seq[0] === "1") add(Number(seq[1]) / 10, weight * 1.05, "0 bị đọc thành 1");
@@ -4523,7 +4546,7 @@ function ocrQtyTextCandidates(text, weight, context) {
       } else if (/^[1-9]\d00$/.test(seq)) {
         add(Number(seq[1]) / 10, weight * 1.1, "số gram bị đọc dính");
         add(n, weight * 0.25);
-      } else add(n, comps >= 2 && seq.length === 1 ? weight * 0.45 : weight);
+      } else add(n, comps >= 2 && seq.length === 1 && !unit ? weight * 0.45 : weight);
       /* Dấu phẩy thập phân hay bị đọc thành 1 hoặc mất hẳn: 015/105 = 0,5; 03 = 0,3; 15 = 1,5 */
       if (/^0\d$/.test(seq)) add(Number(seq[1]) / 10, weight * 0.92, "dấu phẩy bị mờ");
       if (/^01[235]$/.test(seq)) add(Number(seq[2]) / 10, weight * 0.95, "dấu phẩy bị đọc thành 1");
@@ -4538,10 +4561,15 @@ function ocrCleanName(text) {
   let s = String(text || "").replace(/[|_[\]{}<>]+/g, " ").replace(/\s+/g, " ").trim();
   s = s.replace(/^[^a-zA-ZÀ-ỹ]+/, "").trim();
   s = s.replace(/^\d{1,3}[.)]?\s+/, "").replace(/\s+(kg|hộp|hop|bì|bi|bó|bo)$/i, "").trim();
+  /* Số thứ tự bị cắt một phần có thể thành tiền tố chữ+số như L3, L26
+     dính trước tên hàng; bỏ mọi token đầu có chứa chữ số. */
+  while (/^[^\s]*\d[^\s]*\s+/.test(s) && s.split(" ").length > 1)
+    s = s.replace(/^[^\s]*\d[^\s]*\s+/, "").trim();
   /* Loại dấu hiệu lạ, biểu tượng giao diện và số thứ tự lẫn vào tên:
      token không có chữ cái, hoặc một chữ cái kèm dấu gạch (Q—, O—). */
-  const words = s.split(" ").filter((w) => /[a-zA-ZÀ-ỹ]/.test(w) &&
-    !/^[a-zA-ZÀ-ỹ][-–—=~]+$/.test(w) && !/^\d{1,3}[.)]?$/.test(w));
+  const words = s.split(" ").filter((w) => (w === "3" || /[a-zA-ZÀ-ỹ]/.test(w)) &&
+    !/^[a-zA-ZÀ-ỹ][-–—=~]+$/.test(w) && !/^\d{1,3}[.)]?$/.test(w) &&
+    (!/\d/.test(w) || w === "3"));
   const dedup = [];
   for (const w of words) if (!dedup.length || msgNorm(dedup[dedup.length - 1]) !== msgNorm(w)) dedup.push(w);
   return dedup.join(" ");
@@ -4674,7 +4702,7 @@ async function ocrTableRows(passes, grayInfo, customer, sourceImage, img, crop, 
       /* Mỗi nguồn chỉ tính một lần theo trọng số cao nhất của nguồn đó:
          bốn lượt Tesseract cùng đọc sai một số không thành bốn phiếu. */
       if (source === "digit" && darkBg) cand = { ...cand, weight: cand.weight * 0.15 };
-      if (cand.unit && cand.unit !== "kg") cand = { ...cand, weight: cand.weight * 1.3 };
+      if (cand.unit && cand.unit !== "kg") cand = { ...cand, weight: cand.weight * 1.1 };
       if (cand.weight > (cur.sourceWeights[source] || 0)) {
         cur.weight += cand.weight - (cur.sourceWeights[source] || 0);
         cur.sourceWeights[source] = cand.weight;
@@ -4696,7 +4724,10 @@ async function ocrTableRows(passes, grayInfo, customer, sourceImage, img, crop, 
     }
     /* Cụm nét quá nhỏ, không thành chữ số: là bóng/kẻ sót, không hiện dòng */
     if (!digitComps.length && !darkBg) continue;
+    const exactCandidate = candidates.find((c) => msgNorm(c.name) === msgNorm(bestName));
+    const bunchLikely = /^(cai ngot|cai xanh|rau muong|rau ngot|mong toi|cai thao|rau thom|hung dui|ngo ri|ngo tay|ngo gai|la giang|rau ram|thi la|can tay|he|hanh la|dau hanh)$/.test(msgNorm(bestName));
     const qtyContext = { digitComps: digitComps.length, printedUnit,
+      catalogUnit: exactCandidate ? exactCandidate.unit : "", bunchLikely,
       widthRatio: compsRow.length ? (Math.max(...compsRow.map((c) => c.x1)) - Math.min(...compsRow.map((c) => c.x0))) / rowH : 0,
       descender: compsRow.some((c) => c.y1 > hLines[ri + 1] + rowH * 0.12) };
     for (let pi = 0; pi < passes.length; pi++) {
@@ -4786,10 +4817,6 @@ async function ocrTableRows(passes, grayInfo, customer, sourceImage, img, crop, 
           const canvas = ocrCanvas(img, { x: sx, y: sy, w: sw, h: sh }, mode);
           const r = await ocrPaddleRecognize(canvas);
           for (const cand of ocrQtyTextCandidates(r.text, 0.75 + r.score, qtyContext)) vote(cand, "paddle");
-          const unitInText = msgNorm(r.text);
-          if (/\bbo\b/.test(unitInText) && !printedUnit) {
-            for (const cur of qtyVotes.values()) if (cur.unit === "kg" && cur.qty <= 20) cur.unit = "bó";
-          }
         }
       } catch (e) { /* mô hình phụ không tải được: vẫn còn các nguồn khác, dòng sẽ tô vàng */ }
     }
@@ -4803,7 +4830,9 @@ async function ocrTableRows(passes, grayInfo, customer, sourceImage, img, crop, 
     let qty = 0, unit = printedUnit || "kg", qtyMissing = false;
     if (topQty) {
       qty = topQty.qty; unit = printedUnit && topQty.unit === "kg" ? printedUnit : topQty.unit;
-      warnings.push(...topQty.warnings);
+      const explicitUnit = topQty.sources.size >= 2 &&
+        ((unit === "bó" && /bo|bó/i.test(topQty.raw)) || (unit === "kg" && /kg|ky|by|bg/i.test(topQty.raw)));
+      warnings.push(...topQty.warnings.filter((w) => !explicitUnit || !w.includes("chưa chắc là kg hay bó")));
       const agree = topQty.sources.size >= 2;
       const margin = topQty.weight - (secondQty ? secondQty.weight : 0);
       const typed = darkBg && ((topQty.sources.has("tesseract") && (topQty.weight >= 1.15 || topQty.sources.has("paddle") || topQty.unit !== "kg")) || (topQty.sources.has("paddle") && topQty.unit !== "kg"));
@@ -4836,6 +4865,10 @@ async function ocrTableRows(passes, grayInfo, customer, sourceImage, img, crop, 
     if (nameScore(bestName) < 0.45 && (bestNameConf < 55 || bestName.replace(/[^a-zA-ZÀ-ỹ]/g, "").length < 5 ||
         bestName.split(" ").every((w) => w.replace(/[^a-zA-ZÀ-ỹ]/g, "").length <= 2))) continue;
     if (darkBg && nameScore(bestName) < 0.3 && compsRow.every((c) => c.x0 > W * 0.85)) continue;
+    /* Thanh trạng thái / biểu tượng ghi chú ở đầu ảnh: tên rác một token
+       dài không khớp danh mục thì bỏ, không thành món thừa. */
+    if (nameScore(bestName) < 0.45 && !bestName.includes(" ") && bestName.length > 9) continue;
+    if (darkBg && y0 < 0.08 && nameScore(bestName) < 0.6) continue;
     rows.push(matched);
   }
   return rows.length ? rows : null;
@@ -6551,7 +6584,7 @@ const SECTION_INFO = {
       <p>Ghi đơn bán cho khách sỉ mỗi ngày. Tiền hàng tính theo <b>kg cân thực</b>, không tính theo kg đặt.</p>
       <h3>Cách sử dụng</h3>
       <ol>
-        <li>Khách nhắn tin đặt hàng qua Zalo: bấm <b>Dán tin nhắn đặt hàng</b>, chọn khách, dán tin nhắn hoặc tải ảnh bảng đặt hàng, ảnh ghi chú. Web chỉ lấy dòng có ghi số lượng ở cột gọi hàng, không lấy cột tồn cuối ngày và không hiện mặt hàng để trống; tên hàng đọc rõ thì giữ nguyên (Rau ngót không tự thành Rau ngổ), tên gần giống trong danh mục chỉ là gợi ý; chỉ sửa dấu/sai một ký tự khi tên đọc chưa phải tên rau chuẩn (Xò lách thành Xà lách, kèm cảnh báo kiểm tra) và không tự đổi sang biến thể khác (ví dụ Đậu cove không tự thành Đậu cove trắng); đơn vị kg, bó, quả, bì, hộp, thùng, gói đọc kèm số lượng, dấu lạ, số thứ tự và biểu tượng ghi chú bị loại bỏ. Số viết tay đọc chưa chắc sẽ tô vàng kèm các khả năng để chọn, không chốt xanh số đoán. Đối chiếu ảnh gốc cạnh đơn nháp, thêm tay dòng sót, bấm Đã kiểm tra từng dòng vàng rồi mới bấm <b>Lưu đơn</b>.</li>
+        <li>Khách nhắn tin đặt hàng qua Zalo: bấm <b>Dán tin nhắn đặt hàng</b>, chọn khách, dán tin nhắn hoặc tải ảnh bảng đặt hàng, ảnh ghi chú. Web chỉ lấy dòng có ghi số lượng ở cột gọi hàng, không lấy cột tồn cuối ngày và không hiện mặt hàng để trống; tên hàng đọc rõ thì giữ nguyên (Rau ngót không tự thành Rau ngổ), tên gần giống trong danh mục chỉ là gợi ý; chỉ sửa dấu/sai một ký tự khi tên đọc chưa phải tên rau chuẩn (Xò lách thành Xà lách, kèm cảnh báo kiểm tra) và không tự đổi sang biến thể khác (ví dụ Đậu cove không tự thành Đậu cove trắng); đơn vị kg, bó, quả, bì, hộp, thùng, gói đọc kèm số lượng, dấu lạ, số thứ tự và biểu tượng ghi chú bị loại bỏ; số trần 100, 200, 300, 500 ở cột gọi hàng được hiểu là gram và tô vàng kiểm tra, chữ 1kg viết tay bị đọc thành 1by vẫn hiểu là kg, còn trường hợp chưa chắc kg hay bó sẽ cảnh báo. Số viết tay đọc chưa chắc sẽ tô vàng kèm các khả năng để chọn, không chốt xanh số đoán. Đối chiếu ảnh gốc cạnh đơn nháp, thêm tay dòng sót, bấm Đã kiểm tra từng dòng vàng rồi mới bấm <b>Lưu đơn</b>.</li>
         <li>Nhập tay từng đơn: bấm <b>Thêm đơn bán</b>, chọn khách và loại rau củ, giá đã chốt trong bảng báo giá sẽ tự gợi ý.</li>
         <li>Nhập kg đặt và <b>kg cân thực</b> khi giao, web tự tính tổng phải thu.</li>
         <li>Nhập số tiền đã thu; phần chưa thu thành công nợ của khách.</li>
