@@ -3765,6 +3765,10 @@ function orderCandidates(customer) {
   }
   return [...map.values()];
 }
+/* Tên rau củ chuẩn thường gặp: OCR đọc rõ một tên trong danh sách này thì
+   giữ nguyên tên đó, không tự đổi sang tên gần giống trong danh mục
+   (Rau ngót không thành Rau ngổ). Tên gần giống chỉ hiện thành gợi ý. */
+const OCR_KNOWN_NAMES = new Set(("bun nho|ca chua|ca chua bi|ca rot|ca rot cu lon|cai mam|dau cove|dua leo|dua leo baby|gung|hanh la|hanh tay|hanh tim|he|hung dui|khoai tay|khoai tay cu lon|mang tay|nam kim cham|ngo ri|ngo tay|ngo gai|ot chuong|ot sung|ot xiem do|ot xiem xanh|rau thom|su tim|su trang|tieu xanh|toi lot|xa lach|xa lach bup|xa lach carol|xa lach ria xanh|dau mieng|bac ha|chanh|su su|gia|sim do|sim xanh|dau hanh|cai ngot|cai xanh|mong toi|rau muong|rau muong bao|cai thao|la giang|rau mau|thi la|can tay|ngo|e trang|khoai tim|sa cay|sa xay|bap chuoi|bap coi|thom|kho qua|bap su|xoai xanh|rau ram|rau ngot|cai muoi dua|ca phao muoi|mam nem|mam tom|bap cai|bap baby|ca tim|bi do|bi xanh|muop|dau que|dau bap|khoai lang|khoai mon|cu cai trang|cu den|nam rom|nam bao ngu|ot da lat 3 mau").split("|"));
 function matchOrderRow(row, customer) {
   const scored = orderCandidates(customer)
     .map((c) => ({ ...c, score: msgMatchScore(row.name, c.name) }))
@@ -3791,21 +3795,25 @@ function matchOrderRow(row, customer) {
     return diff + (a.length - i) + (b.length - j) <= 1;
   };
   const qt2 = msgNorm(row.name).split(" "), ct2 = top ? msgNorm(top.name).split(" ") : [];
-  const typoFix = !!(top && sameWords && top.score >= 0.8 && top.score < 0.97 &&
+  const exactKnown = row.ocrWarnings !== undefined && OCR_KNOWN_NAMES.has(msgNorm(row.name)) &&
+    (!top || msgNorm(top.name) !== msgNorm(row.name));
+  const typoFix = !exactKnown && !!(top && sameWords && top.score >= 0.8 && top.score < 0.97 &&
     (!second || top.score - second.score >= 0.08 || msgNorm(second.name).split(" ").length !== qt2.length) &&
     qt2.every((t, i) => t === ct2[i] || edit1w(t, ct2[i])) &&
     qt2.some((t, i) => t === ct2[i] && t.length >= 3));
-  const clear = !!(top && (top.score >= 0.97 || typoFix ||
+  const clear = !exactKnown && !!(top && (top.score >= 0.97 || typoFix ||
     (sameWords && top.score >= 0.85 && (!second || top.score - second.score >= 0.08))));
   const price = row.priceHint || (clear ? top.price : 0);
-  const typoWarning = typoFix && row.ocrWarnings !== undefined
-    ? [`Tên đọc là “${row.name}”, đang hiểu là “${top.name}” theo danh mục. Đối chiếu ảnh gốc.`] : [];
+  const typoWarning = exactKnown && top && top.score >= 0.45
+    ? [`Tên đọc rõ là “${row.name}” nên giữ nguyên. “${top.name}” trong danh mục chỉ là gợi ý gần giống, chỉ chọn nếu đúng món.`]
+    : (typoFix && row.ocrWarnings !== undefined
+      ? [`Tên đọc là “${row.name}”, đang hiểu là “${top.name}” theo danh mục. Đối chiếu ảnh gốc.`] : []);
   return {
     ...row,
     product: clear ? top.name : row.name,
     price,
     priceSource: row.priceHint ? "giá trong tin nhắn" : (clear ? top.source : ""),
-    status: clear && !(row.ocrWarnings || []).length ? "ok" : "check",
+    status: clear && !(row.ocrWarnings || []).length && !typoWarning.length ? "ok" : "check",
     matchScore: top ? top.score : 0,
     suggestions: scored.slice(0, 3).map((c) => c.name),
     ocrWarnings: [...(row.ocrWarnings || []), ...typoWarning],
@@ -6543,7 +6551,7 @@ const SECTION_INFO = {
       <p>Ghi đơn bán cho khách sỉ mỗi ngày. Tiền hàng tính theo <b>kg cân thực</b>, không tính theo kg đặt.</p>
       <h3>Cách sử dụng</h3>
       <ol>
-        <li>Khách nhắn tin đặt hàng qua Zalo: bấm <b>Dán tin nhắn đặt hàng</b>, chọn khách, dán tin nhắn hoặc tải ảnh bảng đặt hàng, ảnh ghi chú. Web chỉ lấy dòng có ghi số lượng ở cột gọi hàng, không lấy cột tồn cuối ngày và không hiện mặt hàng để trống; tên hàng đối chiếu danh mục, báo giá để sửa dấu/sai một ký tự (Xò lách thành Xà lách, kèm cảnh báo kiểm tra) nhưng không tự đổi sang biến thể khác (ví dụ Đậu cove không tự thành Đậu cove trắng); đơn vị kg, bó, quả, bì, hộp, thùng, gói đọc kèm số lượng, dấu lạ, số thứ tự và biểu tượng ghi chú bị loại bỏ. Số viết tay đọc chưa chắc sẽ tô vàng kèm các khả năng để chọn, không chốt xanh số đoán. Đối chiếu ảnh gốc cạnh đơn nháp, thêm tay dòng sót, bấm Đã kiểm tra từng dòng vàng rồi mới bấm <b>Lưu đơn</b>.</li>
+        <li>Khách nhắn tin đặt hàng qua Zalo: bấm <b>Dán tin nhắn đặt hàng</b>, chọn khách, dán tin nhắn hoặc tải ảnh bảng đặt hàng, ảnh ghi chú. Web chỉ lấy dòng có ghi số lượng ở cột gọi hàng, không lấy cột tồn cuối ngày và không hiện mặt hàng để trống; tên hàng đọc rõ thì giữ nguyên (Rau ngót không tự thành Rau ngổ), tên gần giống trong danh mục chỉ là gợi ý; chỉ sửa dấu/sai một ký tự khi tên đọc chưa phải tên rau chuẩn (Xò lách thành Xà lách, kèm cảnh báo kiểm tra) và không tự đổi sang biến thể khác (ví dụ Đậu cove không tự thành Đậu cove trắng); đơn vị kg, bó, quả, bì, hộp, thùng, gói đọc kèm số lượng, dấu lạ, số thứ tự và biểu tượng ghi chú bị loại bỏ. Số viết tay đọc chưa chắc sẽ tô vàng kèm các khả năng để chọn, không chốt xanh số đoán. Đối chiếu ảnh gốc cạnh đơn nháp, thêm tay dòng sót, bấm Đã kiểm tra từng dòng vàng rồi mới bấm <b>Lưu đơn</b>.</li>
         <li>Nhập tay từng đơn: bấm <b>Thêm đơn bán</b>, chọn khách và loại rau củ, giá đã chốt trong bảng báo giá sẽ tự gợi ý.</li>
         <li>Nhập kg đặt và <b>kg cân thực</b> khi giao, web tự tính tổng phải thu.</li>
         <li>Nhập số tiền đã thu; phần chưa thu thành công nợ của khách.</li>
