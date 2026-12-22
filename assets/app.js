@@ -528,7 +528,15 @@ function allCustomers() {
     ...DB.quotes.map((q) => q.customer), ...(DB.quoteBooks || []).map((b) => b.customer)]);
   return names.map((name) => {
     const master = DB.customers.find((c) => c.name === name);
-    const creditDays = master && master.creditDays !== undefined ? master.creditDays : "";
+    /* Hạn nợ một nguồn duy nhất là hồ sơ khách. Dữ liệu cũ có thể chỉ ghi
+       hạn trên đơn bán (nhập ở Bán sỉ) mà hồ sơ còn trống: khôi phục hiển
+       thị từ đơn bán gần nhất có ghi hạn, không tự bịa cho khách chưa đặt. */
+    let creditDays = master && master.creditDays !== undefined ? master.creditDays : "";
+    if (!hasCreditDays(creditDays)) {
+      const fromSale = DB.sales.filter((x) => x.customer === name && hasCreditDays(x.creditDays))
+        .sort((a, b) => String(a.date).localeCompare(String(b.date)) || String(a.id).localeCompare(String(b.id))).slice(-1)[0];
+      if (fromSale) creditDays = Math.max(0, Math.round(Number(fromSale.creditDays)));
+    }
     return { id: master ? master.id : "", name, limit: master ? num(master.limit) : 0,
       creditDays, note: master ? master.note : "", ...customerDebt(name, creditDays) };
   });
@@ -1217,8 +1225,8 @@ const SCHEMAS = {
       { key: "packFee", label: "Phí bao bì (vựa chịu) (đ)", type: "number", min: 0, mode: "normal", hint: "Tính vào lãi lỗ, không trừ vào tiền khách trả" },
       { key: "shipFee", label: "Phí vận chuyển (vựa chịu) (đ)", type: "number", min: 0, mode: "normal", hint: "Tính vào lãi lỗ, không cộng vào tiền khách trả" },
       { key: "paid", label: "Khách đã trả (đ)", type: "number", min: 0 },
-      { key: "creditDays", label: "Số ngày được nợ (đơn này)", type: "number", min: 0, step: "1", allowEmpty: true,
-        placeholder: "Ví dụ: 20", hint: "Để trống thì theo hạn chung của khách ở mục Công nợ" },
+      { key: "creditDays", label: "Số ngày được nợ", type: "number", min: 0, step: "1", allowEmpty: true,
+        placeholder: "Ví dụ: 20", hint: "Nhập tại đây sẽ lưu làm hạn nợ của khách ở mục Công nợ; để trống thì giữ hạn đã đặt" },
       { key: "note", label: "Ghi chú", type: "text", full: true,
         placeholder: "Ví dụ: tiêu xanh 2 lạng, ngò tây 1 lạng, bí đỏ nụ 1 hộp" }
     ],
@@ -1532,6 +1540,19 @@ function readForm(collection) {
 }
 function closeForm() { $("#modalWrap").hidden = true; editing = null; }
 
+/* Đồng bộ hạn nợ về hồ sơ khách (nguồn duy nhất): nhập hạn ở đơn bán
+   thì hồ sơ khách ở Công nợ nhận cùng số ngày, tạo hồ sơ nếu chưa có. */
+function syncCustomerCreditDays(name, days) {
+  if (!name || !hasCreditDays(days)) return;
+  if (typeof canSeeDebtUI === "function" && !canSeeDebtUI()) return;
+  const value = Math.max(0, Math.round(Number(days)));
+  const master = DB.customers.find((c) => normName(c.name) === normName(name));
+  if (!master) {
+    saveRecord("customers", { id: uid(), name, phone: "", address: "", limit: 0, creditDays: value, note: "" }, true);
+  } else if (!hasCreditDays(master.creditDays) || Math.round(Number(master.creditDays)) !== value) {
+    saveRecord("customers", { ...master, creditDays: value }, false);
+  }
+}
 async function submitForm(ev) {
   ev.preventDefault();
   if (!editing) return;
@@ -1588,6 +1609,7 @@ async function submitForm(ev) {
   /* Hiện ngay trên giao diện và đóng form; lưu lên máy chủ chạy nền,
      lỗi sẽ hoàn tác và hiện nút Thử lại (xem enqueueOp). */
   saveRecord(collection, record, !id);
+  if (collection === "sales") syncCustomerCreditDays(record.customer, record.creditDays);
   closeForm();
 }
 /* Hộp xác nhận xoá tự vẽ trong app (không dùng confirm() của trình duyệt,
@@ -2428,8 +2450,8 @@ function cells(values) {
     return `<td data-label="${esc(MOBILE_LABELS[v.label] || v.label)}" class="${classes}"${style}><span class="cell-value">${html}</span></td>`;
   }).join("");
 }
-function rowMenuBtn(collection, id) {
-  return `<button type="button" class="btn small ghost row-menu-btn" data-row-menu data-menu-collection="${esc(collection)}" data-menu-id="${esc(id)}" aria-haspopup="menu" aria-expanded="false" aria-label="Thêm tác vụ" title="Thêm tác vụ">⋮</button>`;
+function rowMenuBtn(collection, id, extra = "") {
+  return `<button type="button" class="btn small ghost row-menu-btn" data-row-menu data-menu-collection="${esc(collection)}" data-menu-id="${esc(id)}" ${extra} aria-haspopup="menu" aria-expanded="false" aria-label="Thêm tác vụ" title="Thêm tác vụ">⋮</button>`;
 }
 function rowActions(collection, id) {
   return `<td class="actions-cell"><div class="actions">${rowMenuBtn(collection, id)}</div></td>`;
@@ -2454,6 +2476,7 @@ function openRowMenu(btn, collection, id) {
   menu.setAttribute("role", "menu");
   const canDelete = !currentUser || currentUser.role !== "staff";
   menu.innerHTML = `
+    ${btn.dataset.debtUnset ? `<button type="button" role="menuitem" data-row-debt-days>Đặt hạn nợ</button>` : ""}
     <button type="button" role="menuitem" data-row-edit>Sửa</button>
     ${canDelete ? `<button type="button" role="menuitem" class="danger" data-row-delete>Xoá</button>` : ""}`;
   document.body.appendChild(menu);
@@ -2472,6 +2495,11 @@ function openRowMenu(btn, collection, id) {
     if (record && collection === "customers") openCustomerEditForm(record.name);
     else if (record) openForm(collection, record);
     else toast("Không tìm thấy thông tin này, dữ liệu có thể đã thay đổi. Hãy tải lại trang.");
+  });
+  const debtDaysBtn = menu.querySelector("[data-row-debt-days]");
+  if (debtDaysBtn) debtDaysBtn.addEventListener("click", () => {
+    closeRowMenu();
+    openDebtDaysForm(btn.dataset.debtName || "");
   });
   const deleteBtn = menu.querySelector("[data-row-delete]");
   if (deleteBtn) deleteBtn.addEventListener("click", () => {
@@ -4081,6 +4109,7 @@ function saveMsgOrder() {
   const total = sum(records, saleTotal);
   closeMsgOrder();
   saveBulk(ops, `Đã lưu đơn ${records.length} món cho ${st.customer}, tổng ${money(total)}.`);
+  syncCustomerCreditDays(st.customer, st.creditDays);
 }
 /* Đọc ảnh đặt hàng ngay trong trình duyệt (thư viện miễn phí, tải khi cần).
    Khách hay gửi bảng danh mục in sẵn ghi số viết tay, hoặc ảnh ghi chú
@@ -6324,16 +6353,20 @@ function viewDebt() {
     const st = c.status || { key: "paid", label: "Đã trả đủ", level: "green" };
     const warn = `<span class="debt-status"><span class="pill debt-status-pill ${st.key} ${st.level}">${esc(st.label)}</span>${st.note ? `<span class="cell-note debt-status-note ${st.key} ${st.level}">${esc(st.note)}</span>` : ""}</span>`;
     const collectBtn = c.debt > 0 ? `<button type="button" class="btn small collect" data-collect="${esc(c.name)}">Thu tiền</button>` : "";
-    /* Chưa đặt hạn: nút Đặt hạn nợ rõ việc cần làm, kèm ba chấm Sửa/Xoá
-       nếu khách đã có hồ sơ. Đã đặt hạn (kể cả 0 ngày = trả ngay): chỉ
-       ba chấm để gọn. Khách chưa có hồ sơ chỉ có nút Đặt hạn nợ. */
-    const debtAction = hasCreditDays(c.creditDays)
-      ? (c.id ? rowMenuBtn("customers", c.id) : "")
-      : `<button type="button" class="btn small edit" data-debt-days="${esc(c.name)}">Đặt hạn nợ</button>${c.id ? rowMenuBtn("customers", c.id) : ""}`;
+    /* Thao tác gọn: còn nợ thì Thu tiền, kèm ba chấm. Chưa đặt hạn thì
+       chữ "Chưa đặt" ở cột Hạn nợ bấm được + mục Đặt hạn nợ trong ba chấm,
+       không thêm nút riêng. Không quyền sửa công nợ thì không ba chấm. */
+    const canEditDebt = typeof canSeeDebtUI !== "function" || canSeeDebtUI();
+    const unset = !hasCreditDays(c.creditDays);
+    /* Đã trả đủ thì không cần gợi ý đặt hạn nữa: chỉ còn nợ mới nhắc đặt. */
+    const suggestSetDays = unset && c.debt > 0;
+    const debtAction = (canEditDebt && c.id)
+      ? rowMenuBtn("customers", c.id, suggestSetDays ? `data-debt-unset="1" data-debt-name="${esc(c.name)}"` : "")
+      : "";
     const actions = `<td class="actions-cell"><div class="actions">${collectBtn}${debtAction}</div></td>`;
     return `<tr>${cells([
       { label: "Khách sỉ", html: `<b>${esc(c.name)}</b>`, wrap: true, pri: 1 },
-      { label: "Hạn nợ", num: true, html: c.creditDays === "" || c.creditDays === undefined ? "Chưa đặt" : (num(c.creditDays) === 0 ? "Trả ngay" : `${num(c.creditDays)} ngày`), pri: 5 },
+      { label: "Hạn nợ", num: true, html: unset ? (canEditDebt && suggestSetDays ? `<button type="button" class="debt-days-link" data-debt-days="${esc(c.name)}" title="Bấm để đặt hạn nợ">Chưa đặt</button>` : "Chưa đặt") : (num(c.creditDays) === 0 ? "Trả ngay" : `${num(c.creditDays)} ngày`), pri: 5 },
       { label: "Tổng / đã thu", num: true, html: `${money(c.total)}<div class="cell-note">đã thu ${money(c.paid)}</div>` },
       { label: "Còn nợ", num: true, pri: 2, html: c.debt > 0 ? `<span class="debt${st.key === "overdue" || st.key === "due" ? " over" : ""}">${money(c.debt)}</span>` : `<span class="pill green">Không còn nợ</span>` },
       { label: "Đến hạn / nợ cũ nhất", html: c.debt > 0 && c.dueDate ? `<b class="debt-due-date">${dmy(c.dueDate)}</b><div class="cell-note debt-age-note"><span class="nowrap">nợ từ ${c.oldest ? dmy(c.oldest) : "—"}</span> · <span class="nowrap">${c.age} ngày</span></div>` : (c.debt > 0 && c.oldest ? `<b class="debt-due-date">${dmy(c.oldest)}</b><div class="cell-note debt-age-note"><span class="nowrap">nợ cũ nhất</span> · <span class="nowrap">${c.age} ngày</span></div>` : "—"), pri: 4 },
