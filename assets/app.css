@@ -3200,3 +3200,30 @@ tr.delivery-dragging.delivery-settling{
 
 .debt-days-link{font:inherit;font-weight:700;color:#b45309;background:#fef3c7;border:1px dashed #f59e0b;border-radius:999px;padding:2px 10px;cursor:pointer;white-space:nowrap}
 .debt-days-link:hover{background:#fde68a}
+
+/* Công nợ: cân đối cột Thao tác (22/12/2026)
+   Nút Đặt hạn nợ riêng đã bỏ nên ô lưới thứ hai thu từ 112px về
+   đúng bề rộng ba chấm 44px; Thu tiền và ba chấm sát nhau 8px.
+   Phần bề rộng thừa chia lại cho Hạn nợ/Tổng/Còn nợ/Đến hạn/
+   Trạng thái, Khách sỉ nhận phần còn lại. */
+@media(min-width:761px){
+  #debtTable .table-wrap table thead th:nth-child(2),
+  #debtTable .table-wrap table tbody td:nth-child(2){width:92px!important}
+  #debtTable .table-wrap table thead th:nth-child(3),
+  #debtTable .table-wrap table tbody td:nth-child(3){width:136px!important}
+  #debtTable .table-wrap table thead th:nth-child(4),
+  #debtTable .table-wrap table tbody td:nth-child(4){width:122px!important}
+  #debtTable .table-wrap table thead th:nth-child(5),
+  #debtTable .table-wrap table tbody td:nth-child(5){width:186px!important;padding-inline:12px}
+  #debtTable .table-wrap table thead th:nth-child(6),
+  #debtTable .table-wrap table tbody td:nth-child(6){width:166px!important;padding-inline:12px}
+  .table-wrap.debt-table th.actions-head,
+  .table-wrap.debt-table td.actions-cell{width:164px!important;padding-inline:8px}
+  .table-wrap.debt-table .actions{
+    display:grid;grid-template-columns:96px 44px;gap:8px;
+    justify-content:end;align-items:center;
+  }
+  .table-wrap.debt-table .actions .btn.collect{width:96px;justify-self:end;white-space:nowrap}
+  .table-wrap.debt-table .actions .row-menu-btn{width:44px;justify-self:end}
+  .table-wrap.debt-table .actions .row-menu-btn:only-child{grid-column:2}
+}
