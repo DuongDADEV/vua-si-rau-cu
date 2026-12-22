@@ -3888,7 +3888,7 @@ function renderMsgOrder() {
   const body = $("#msgOrderBody");
   if (st.step === 1) {
     body.innerHTML = `
-      <p class="msg-order-intro">Dán tin nhắn Zalo hoặc tải ảnh bảng đặt hàng, ảnh ghi chú. Web chỉ lấy dòng có số lượng, đối chiếu danh mục và báo giá, dòng chưa chắc sẽ tô vàng để kiểm tra. Chưa bấm Lưu đơn thì chưa ghi vào hệ thống.</p>
+      <p class="msg-order-intro">Dán tin nhắn Zalo hoặc tải ảnh bảng đặt hàng, ảnh ghi chú. Web chỉ lấy dòng có số lượng, đối chiếu danh mục và báo giá, dòng chưa chắc sẽ tô vàng để kiểm tra. Ảnh tải lên được gửi tới Google Gemini để đọc thành đơn nháp. Chưa bấm Lưu đơn thì chưa ghi vào hệ thống.</p>
       <div class="form-grid">
         <div class="field full"><label for="msgCustomer">Khách sỉ đặt hàng</label>
           ${comboboxHTML("msgCustomer", st.customer, customerOptions(), { placeholder: "Chọn hoặc gõ tên khách", label: "Khách sỉ" })}</div>
@@ -3927,7 +3927,7 @@ function renderMsgOrder() {
         const status = $("#msgOcrStatus"), btn = $("#msgRead");
         st.ocrBusy = true; btn.disabled = true; btn.textContent = "Đang đọc ảnh…";
         try {
-          const photoRows = await ocrOrderImages(st.images, st.customer, (msg) => { status.textContent = msg; });
+          const photoRows = await readOrderImagesSmart(st.images, st.customer, (msg) => { status.textContent = msg; });
           rows = rows.concat(photoRows);
           if (!photoRows.length) rows.push({ raw: "", name: "", product: "", qty: 0, unit: "kg", price: 0, note: "", priceSource: "", status: "check", suggestions: [], confirmedNew: false, qtyMissing: true,
             ocrWarnings: ["Chưa đọc chắc dòng nào trong ảnh. Đối chiếu ảnh gốc và thêm tay các dòng có số lượng."], reviewed: false });
@@ -5077,6 +5077,93 @@ function ocrRowsFromWords(words, grayInfo, customer, sourceImage, qtyHint) {
   }
   return dedup;
 }
+
+/* Đọc ảnh bằng AI (Google Gemini qua máy chủ): ảnh nén nhỏ rồi gửi máy chủ,
+   AI trả dòng nháp kèm độ chắc chắn; dòng không chắc, tên không khớp danh
+   mục, hoặc số lượng × đơn giá lệch thành tiền đều tô vàng để rà soát,
+   không tự lưu. AI chưa bật/hết hạn mức/lỗi thì tự quay về OCR trong
+   trình duyệt và báo nhẹ. Bản demo không có máy chủ nên giữ OCR. */
+function aiImageDataUrl(file) {
+  return ocrLoadImage(file).then(({ img, url }) => {
+    try {
+      const maxDim = 1600;
+      const scale = Math.min(1, maxDim / Math.max(img.naturalWidth, img.naturalHeight));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+      canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      return canvas.toDataURL("image/jpeg", 0.82);
+    } finally { URL.revokeObjectURL(url); }
+  });
+}
+function aiRowsToDraft(ai, customer, sourceImage) {
+  const rows = [];
+  let sumAmount = 0, hasAmount = false;
+  for (const r of ai.rows || []) {
+    const warnings = [];
+    const qty = num(r.qty);
+    let price = r.priceThousand !== null && r.priceThousand !== undefined ? Math.round(num(r.priceThousand) * 1000) : 0;
+    const amount = r.amountThousand !== null && r.amountThousand !== undefined ? Math.round(num(r.amountThousand) * 1000) : null;
+    if (amount !== null) { sumAmount += amount; hasAmount = true; }
+    if (!price && amount !== null && qty > 0) {
+      price = Math.round(amount / qty);
+      warnings.push("Phiếu không ghi đơn giá, giá đang suy từ thành tiền — kiểm tra lại.");
+    }
+    if (price > 0 && amount !== null && qty > 0 && Math.abs(qty * price - amount) > Math.max(1000, amount * 0.02))
+      warnings.push(`Số lượng × đơn giá = ${money(qty * price)} nhưng thành tiền trên phiếu là ${money(amount)} — đối chiếu ảnh gốc.`);
+    if (r.confidence && r.confidence !== "cao")
+      warnings.push(r.note ? `AI chưa chắc dòng này: ${r.note}` : "AI chưa chắc dòng này — đối chiếu ảnh gốc.");
+    else if (r.note) warnings.push(r.note);
+    if (!r.unit) warnings.push("Chưa rõ đơn vị trên phiếu, đang để kg — kiểm tra lại.");
+    const matched = matchOrderRow({ raw: `${r.name} ${qty || ""}${r.unit || ""}`.trim(), name: r.name,
+      qty: qty > 0 ? qty : 1, unit: (r.unit || "kg").toLowerCase(), note: "", priceHint: price,
+      qtyMissing: !(qty > 0), ocrWarnings: warnings }, customer);
+    if (matched.status === "check" && r.suggestion && !matched.suggestions.includes(r.suggestion))
+      matched.suggestions = [r.suggestion, ...matched.suggestions].slice(0, 3);
+    if (matched.status === "check" && matched.suggestions.length &&
+        msgNorm(matched.suggestions[0]) !== msgNorm(matched.product) &&
+        !matched.ocrWarnings.some((w) => w.includes("Có phải")))
+      matched.ocrWarnings = [...matched.ocrWarnings, `Tên trên phiếu là “${r.name}”, có phải “${matched.suggestions[0]}” trong danh mục không?`];
+    matched.sourceImage = sourceImage;
+    rows.push(matched);
+  }
+  const total = ai.totalThousand !== null && ai.totalThousand !== undefined ? Math.round(num(ai.totalThousand) * 1000) : null;
+  if (rows.length && total !== null && hasAmount && Math.abs(sumAmount - total) > Math.max(1000, total * 0.02))
+    rows[rows.length - 1].ocrWarnings = [...rows[rows.length - 1].ocrWarnings,
+      `Tổng các dòng là ${money(sumAmount)} nhưng tổng ghi trên phiếu là ${money(total)} — kiểm tra lại trước khi lưu.`];
+  if (rows.length && ai.generalNote)
+    rows[rows.length - 1].ocrWarnings = [...rows[rows.length - 1].ocrWarnings, `Lưu ý từ ảnh: ${ai.generalNote}`];
+  return rows;
+}
+async function readOrderImagesSmart(images, customer, onProgress) {
+  const canUseAi = typeof apiFetch === "function" && !(typeof DEMO !== "undefined" && DEMO);
+  if (!canUseAi) return ocrOrderImages(images, customer, onProgress);
+  const allRows = [], ocrImages = [];
+  let aiNotice = "";
+  for (let idx = 0; idx < images.length; idx++) {
+    try {
+      if (onProgress) onProgress(`Đang gửi ảnh ${idx + 1}/${images.length} cho AI đọc…`);
+      const image = await aiImageDataUrl(images[idx].file);
+      const ai = await apiFetch("/api/ai/read-order", { method: "POST", body: { image, customer } });
+      const rows = aiRowsToDraft(ai, customer, idx + 1);
+      if (!rows.length) throw new Error("AI chưa đọc ra dòng nào");
+      allRows.push(...rows);
+    } catch (e) {
+      ocrImages.push(images[idx]);
+      aiNotice = e && e.code === "ai_quota" ? "Đã hết lượt đọc ảnh bằng AI hôm nay, đang đọc bằng bộ đọc ảnh trong máy…"
+        : e && e.code === "ai_not_configured" ? "Đang đọc ảnh bằng bộ đọc trong máy…"
+        : "AI chưa đọc được ảnh này, đang đọc bằng bộ đọc ảnh trong máy…";
+    }
+  }
+  if (ocrImages.length) {
+    if (onProgress && aiNotice) onProgress(aiNotice);
+    allRows.push(...await ocrOrderImages(ocrImages, customer, onProgress));
+  }
+  return allRows;
+}
+
 async function ocrOrderImages(images, customer, onProgress) {
   const Tesseract = await loadTesseract();
   const worker = await Tesseract.createWorker("vie+eng", 1, {
