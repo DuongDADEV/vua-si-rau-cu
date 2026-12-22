@@ -6324,11 +6324,12 @@ function viewDebt() {
     const st = c.status || { key: "paid", label: "Đã trả đủ", level: "green" };
     const warn = `<span class="debt-status"><span class="pill debt-status-pill ${st.key} ${st.level}">${esc(st.label)}</span>${st.note ? `<span class="cell-note debt-status-note ${st.key} ${st.level}">${esc(st.note)}</span>` : ""}</span>`;
     const collectBtn = c.debt > 0 ? `<button type="button" class="btn small collect" data-collect="${esc(c.name)}">Thu tiền</button>` : "";
-    /* Chưa đặt hạn: nút Đặt hạn nợ rõ việc cần làm. Đã đặt hạn (kể cả
-       0 ngày = trả ngay): bỏ nút đó, chỉ ba chấm Sửa/Xoá để gọn. */
+    /* Chưa đặt hạn: nút Đặt hạn nợ rõ việc cần làm, kèm ba chấm Sửa/Xoá
+       nếu khách đã có hồ sơ. Đã đặt hạn (kể cả 0 ngày = trả ngay): chỉ
+       ba chấm để gọn. Khách chưa có hồ sơ chỉ có nút Đặt hạn nợ. */
     const debtAction = hasCreditDays(c.creditDays)
       ? (c.id ? rowMenuBtn("customers", c.id) : "")
-      : `<button type="button" class="btn small edit" data-debt-days="${esc(c.name)}">Đặt hạn nợ</button>`;
+      : `<button type="button" class="btn small edit" data-debt-days="${esc(c.name)}">Đặt hạn nợ</button>${c.id ? rowMenuBtn("customers", c.id) : ""}`;
     const actions = `<td class="actions-cell"><div class="actions">${collectBtn}${debtAction}</div></td>`;
     return `<tr>${cells([
       { label: "Khách sỉ", html: `<b>${esc(c.name)}</b>`, wrap: true, pri: 1 },
