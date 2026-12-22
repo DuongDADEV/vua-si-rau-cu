@@ -5126,6 +5126,7 @@ function aiRowsToDraft(ai, customer, sourceImage) {
         msgNorm(matched.suggestions[0]) !== msgNorm(matched.product) &&
         !matched.ocrWarnings.some((w) => w.includes("Có phải")))
       matched.ocrWarnings = [...matched.ocrWarnings, `Tên trên phiếu là “${r.name}”, có phải “${matched.suggestions[0]}” trong danh mục không?`];
+    if (price > 0) matched.priceSource = "giá trên phiếu";
     matched.sourceImage = sourceImage;
     rows.push(matched);
   }
