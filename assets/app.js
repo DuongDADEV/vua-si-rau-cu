@@ -6354,7 +6354,7 @@ function viewDebt() {
     const warn = `<span class="debt-status"><span class="pill debt-status-pill ${st.key} ${st.level}">${esc(st.label)}</span>${st.note ? `<span class="cell-note debt-status-note ${st.key} ${st.level}">${esc(st.note)}</span>` : ""}</span>`;
     const collectBtn = c.debt > 0 ? `<button type="button" class="btn small collect" data-collect="${esc(c.name)}">Thu tiền</button>` : "";
     /* Thao tác gọn: còn nợ thì Thu tiền, kèm ba chấm. Chưa đặt hạn thì
-       chữ "Chưa đặt" ở cột Hạn nợ bấm được + mục Đặt hạn nợ trong ba chấm,
+       chữ "Đặt hạn ngay" ở cột Hạn nợ bấm được + mục Đặt hạn nợ trong ba chấm,
        không thêm nút riêng. Không quyền sửa công nợ thì không ba chấm. */
     const canEditDebt = typeof canSeeDebtUI !== "function" || canSeeDebtUI();
     const unset = !hasCreditDays(c.creditDays);
@@ -6366,7 +6366,7 @@ function viewDebt() {
     const actions = `<td class="actions-cell"><div class="actions">${collectBtn}${debtAction}</div></td>`;
     return `<tr>${cells([
       { label: "Khách sỉ", html: `<b>${esc(c.name)}</b>`, wrap: true, pri: 1 },
-      { label: "Hạn nợ", num: true, html: unset ? (canEditDebt && suggestSetDays ? `<button type="button" class="debt-days-link" data-debt-days="${esc(c.name)}" title="Bấm để đặt hạn nợ">Chưa đặt</button>` : "Chưa đặt") : (num(c.creditDays) === 0 ? "Trả ngay" : `${num(c.creditDays)} ngày`), pri: 5 },
+      { label: "Hạn nợ", num: true, html: unset ? (canEditDebt && suggestSetDays ? `<button type="button" class="debt-days-link" data-debt-days="${esc(c.name)}" title="Bấm để đặt hạn nợ">Đặt hạn ngay</button>` : "Chưa đặt") : (num(c.creditDays) === 0 ? "Trả ngay" : `${num(c.creditDays)} ngày`), pri: 5 },
       { label: "Tổng / đã thu", num: true, html: `${money(c.total)}<div class="cell-note">đã thu ${money(c.paid)}</div>` },
       { label: "Còn nợ", num: true, pri: 2, html: c.debt > 0 ? `<span class="debt${st.key === "overdue" || st.key === "due" ? " over" : ""}">${money(c.debt)}</span>` : `<span class="pill green">Không còn nợ</span>` },
       { label: "Đến hạn / nợ cũ nhất", html: c.debt > 0 && c.dueDate ? `<b class="debt-due-date">${dmy(c.dueDate)}</b><div class="cell-note debt-age-note"><span class="nowrap">nợ từ ${c.oldest ? dmy(c.oldest) : "—"}</span> · <span class="nowrap">${c.age} ngày</span></div>` : (c.debt > 0 && c.oldest ? `<b class="debt-due-date">${dmy(c.oldest)}</b><div class="cell-note debt-age-note"><span class="nowrap">nợ cũ nhất</span> · <span class="nowrap">${c.age} ngày</span></div>` : "—"), pri: 4 },
