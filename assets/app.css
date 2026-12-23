@@ -3295,7 +3295,8 @@ tr.delivery-dragging.delivery-settling{
 @media(max-width:760px){.sub-banner{margin:10px 12px 0}}
 
 /* Trí nhớ AI của vựa (Danh mục & Giá) */
-.ai-memory-card{margin-top:14px}
+.ai-memory-card{margin-top:14px;min-width:0}
+#aiMemoryBody .cell-note{white-space:normal;overflow-wrap:anywhere}
 .ai-memory-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .ai-memory-head h3{margin:0}
 .ai-memory-title{display:flex;align-items:center;gap:10px;min-width:0}
