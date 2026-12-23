@@ -52,6 +52,123 @@ function sectionIcon(key, cls = "nav-icon") {
 /* ---------- Tiện ích ---------- */
 const $ = (s) => document.querySelector(s);
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+/* --- Tìm kiếm debounce + hộp thoại dùng chung (bẫy Tab, Esc, trả focus) ---
+   Gõ tìm kiếm: cập nhật từ khoá ngay (tải nền vẽ lại không mất chữ) nhưng
+   chỉ vẽ lại toàn trang sau khi ngừng gõ 250ms; giữ focus + vị trí con trỏ.
+   Hộp thoại: mọi .modal-wrap và #tourWrap đều được bẫy Tab vòng trong hộp,
+   Esc đóng hộp trên cùng (qua đúng nút Huỷ/Đóng của hộp đó, giữ nguyên
+   logic đóng riêng), đóng xong trả focus về nút đã mở hộp. */
+const SEARCH_DEBOUNCE_MS = 250;
+function debounceSearch(apply) {
+  let timer = null;
+  const run = () => { timer = null; apply(); };
+  const debounced = () => { clearTimeout(timer); timer = setTimeout(run, SEARCH_DEBOUNCE_MS); };
+  debounced.flush = () => { if (timer) { clearTimeout(timer); run(); } };
+  return debounced;
+}
+const MODAL_CLOSE_SELECTORS = {
+  modalWrap: "#modalCancel",
+  accountModalWrap: "#acctClose",
+  infoModalWrap: "#infoModalOk",
+  deleteWrap: "#deleteCancel",
+  appConfirmWrap: "#appConfirmCancel",
+  collectWrap: "#collectCancel",
+  quoteModalWrap: "#quoteModalCancel",
+  msgOrderWrap: "#msgOrderClose",
+  deliveryPrintWrap: "#deliveryPrintCancel",
+  tourWrap: "#tourSkip"
+};
+const modalOpeners = new WeakMap();
+const focusHistory = [];
+document.addEventListener("focusin", (e) => {
+  if (focusHistory[focusHistory.length - 1] !== e.target) {
+    focusHistory.push(e.target);
+    if (focusHistory.length > 8) focusHistory.shift();
+  }
+});
+function modalFocusable(wrap) {
+  return [...wrap.querySelectorAll('a[href],button:not([disabled]),input:not([disabled]):not([type="hidden"]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])')]
+    .filter((el) => !el.hidden && el.getClientRects().length && getComputedStyle(el).visibility !== "hidden");
+}
+function visibleModals() {
+  return [...document.querySelectorAll(".modal-wrap,#tourWrap")]
+    .filter((w) => !w.hidden && w.getClientRects().length);
+}
+function noteModalOpened(wrap) {
+  if (!modalOpeners.has(wrap)) {
+    const opener = [...focusHistory].reverse().find((el) => el && el.isConnected && !wrap.contains(el));
+    if (opener) modalOpeners.set(wrap, opener);
+  }
+  if (!wrap.contains(document.activeElement)) {
+    const focusables = modalFocusable(wrap);
+    const preferred = wrap.id === "tourWrap" ? wrap.querySelector("#tourNext")
+      : focusables.find((el) => /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))
+        || focusables.find((el) => !el.classList.contains("icon-btn"))
+        || focusables[0];
+    if (preferred) preferred.focus({ preventScroll: true });
+  }
+}
+function noteModalClosed(wrap) {
+  const opener = modalOpeners.get(wrap);
+  modalOpeners.delete(wrap);
+  if (!opener || !opener.isConnected || typeof opener.focus !== "function") return;
+  const active = document.activeElement;
+  /* Chỉ trả focus khi focus đang ở trong hộp vừa đóng hoặc đã rơi về body;
+     nơi khác đã chủ động nhận focus (vd hộp khác mở tiếp) thì không giành. */
+  if (!active || active === document.body || wrap.contains(active) || !active.isConnected) {
+    opener.focus({ preventScroll: true });
+  }
+}
+function modalWrapsIn(node) {
+  if (!node || node.nodeType !== 1) return [];
+  const wraps = node.matches && node.matches(".modal-wrap,#tourWrap") ? [node] : [];
+  if (node.querySelectorAll) wraps.push(...node.querySelectorAll(".modal-wrap,#tourWrap"));
+  return wraps;
+}
+const modalObserver = new MutationObserver((records) => {
+  for (const record of records) {
+    if (record.type === "attributes") {
+      const wrap = record.target;
+      if (wrap.matches && wrap.matches(".modal-wrap,#tourWrap")) {
+        if (wrap.hidden) noteModalClosed(wrap); else noteModalOpened(wrap);
+      }
+    } else {
+      record.addedNodes.forEach((node) => modalWrapsIn(node).forEach((w) => { if (!w.hidden) noteModalOpened(w); }));
+      record.removedNodes.forEach((node) => modalWrapsIn(node).forEach(noteModalClosed));
+    }
+  }
+});
+if (document.body) {
+  modalObserver.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden"] });
+}
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape" && e.key !== "Tab") return;
+  const wraps = visibleModals();
+  if (!wraps.length) return;
+  const wrap = wraps[wraps.length - 1];
+  if (e.key === "Escape") {
+    /* Danh sách xổ xuống / lịch con đang mở trong hộp thì Esc đóng nó trước. */
+    if (document.querySelector(".pick-menu:not([hidden]),.combobox-menu:not([hidden]),#dateCalendar:not([hidden])")) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const selector = MODAL_CLOSE_SELECTORS[wrap.id];
+    const closeBtn = selector ? wrap.querySelector(selector) : null;
+    if (closeBtn) closeBtn.click(); else wrap.hidden = true;
+    return;
+  }
+  const focusables = modalFocusable(wrap);
+  if (!focusables.length) { e.preventDefault(); return; }
+  const first = focusables[0];
+  const last = focusables[focusables.length - 1];
+  const active = document.activeElement;
+  if (e.shiftKey && (active === first || !wrap.contains(active))) {
+    e.preventDefault(); last.focus();
+  } else if (!e.shiftKey && (active === last || !wrap.contains(active))) {
+    e.preventDefault(); first.focus();
+  }
+}, true);
+
 const num = (v) => {
   if (typeof v === "number") return isFinite(v) ? v : 0;
   let s = String(v ?? "").trim().replace(/\s/g, "");
@@ -1279,7 +1396,7 @@ const SCHEMAS = {
     fields: [
       { key: "name", label: "Loại rau củ", type: "text", required: true },
       { key: "unit", label: "Đơn vị", type: "text", def: "kg" },
-      { key: "importPrice", label: "Giá ĐN (đ/kg)", type: "number", min: 0 },
+      { key: "importPrice", label: "Giá đề nghị (đ/kg)", type: "number", min: 0 },
       { key: "price", label: "Đơn giá (đ/kg)", type: "number", min: 0 },
       { key: "note", label: "Ghi chú", type: "text", full: true }
     ]
@@ -1315,10 +1432,10 @@ const SCHEMAS = {
   quoteItems: {
     title: "mặt hàng báo giá",
     fields: [
-      { key: "code", label: "Mã HH", type: "text" },
+      { key: "code", label: "Mã hàng", type: "text" },
       { key: "name", label: "Tên hàng", type: "text", required: true, list: productOptions },
       { key: "group", label: "Nhóm hàng", type: "combobox", list: quoteGroupOptions, placeholder: "Chọn nhóm có sẵn hoặc gõ nhóm mới" },
-      { key: "unit", label: "ĐVT", type: "text", def: "Kg" },
+      { key: "unit", label: "Đơn vị", type: "text", def: "Kg" },
       { key: "price", label: "Đơn giá (đ)", type: "number", min: 0, required: true },
       { key: "internalPrice", label: "Giá đề nghị (đ)", type: "number", min: 0 },
       { key: "internalStatus", label: "Giá chốt", type: "text", placeholder: "Số tiền hoặc ok" },
@@ -2245,7 +2362,7 @@ function combinedTip(r, profitLabel) {
   return `${r.label}\nDoanh thu: ${money(r.revenue)}\n${r.profit < 0 ? "Lỗ" : (profitLabel || "Lãi")}: ${money(r.profit)}${margin}${orders}${note}`;
 }
 function revenueProfitChart(rows, opts = {}) {
-  if (!rows.length) return `<p class="empty">Chưa có dữ liệu.</p>`;
+  if (!rows.length) return `<p class="empty">${esc(opts.emptyText || "Chưa có số liệu doanh thu/lãi để vẽ biểu đồ. Ghi đơn bán đầu tiên ở mục Bán sỉ.")}</p>`;
   const wide = opts.wide && window.innerWidth > 760;
   const narrow = narrowChart();
   const W = wide ? 980 : narrow ? 400 : 560, H = wide ? 310 : narrow ? 300 : 286;
@@ -2316,7 +2433,7 @@ function wrapLabel(label, maxChars = 15) {
 /* Biểu đồ ngang 1 dãy: rau bán chạy, doanh thu theo khách, hao hụt.
    Số hiện thẳng ở cuối cột; hover chỉ để xem thêm chi tiết. */
 function hBarChart(rows, opts = {}) {
-  if (!rows.length) return `<p class="empty">Chưa có dữ liệu.</p>`;
+  if (!rows.length) return `<p class="empty">${esc(opts.emptyText || "Chưa có số liệu để vẽ biểu đồ này.")}</p>`;
   if (narrowChart()) return hBarChartNarrow(rows, opts);
   const W = 560, padL = 136, padR = opts.valuePad || 92, padT = 10, padB = 32;
   const rowH = 40;
@@ -2411,7 +2528,7 @@ function debtPairChart(customers) {
   const rows = customers.filter((c) => c.debt > 0)
     .map((c) => ({ ...c, risk: debtRisk(c) }))
     .sort((a, b) => (b.risk.level === "red") - (a.risk.level === "red") || (b.risk.level === "amber") - (a.risk.level === "amber") || b.age - a.age || b.debt - a.debt);
-  if (!rows.length) return `<p class="empty">Chưa có khách còn nợ.</p>`;
+  if (!rows.length) return `<p class="empty">Chưa có khách còn nợ. Khi ghi đơn bán chưa thu đủ, khách sẽ hiện ở đây để theo dõi thu tiền.</p>`;
   if (narrowChart()) return debtChartNarrow(rows);
   const W = 560, rowH = 46, padL = 132, plotR = 352, padT = 10, padB = 32;
   const H = padT + rows.length * rowH + padB;
@@ -2439,8 +2556,8 @@ function debtPairChart(customers) {
     ]);
 }
 /* Lãi từng ngày: cột dọc xanh/đỏ quanh trục 0, số hiện ở đầu cột */
-function profitColumnChart(rows) {
-  if (!rows.length) return `<p class="empty">Chưa có dữ liệu.</p>`;
+function profitColumnChart(rows, opts = {}) {
+  if (!rows.length) return `<p class="empty">${esc(opts.emptyText || "Chưa có số liệu lãi lỗ để vẽ biểu đồ. Ghi đơn bán/nhập hoặc nhập chi phí ngày trước.")}</p>`;
   const narrow = narrowChart();
   const W = narrow ? 400 : 560, H = narrow ? 280 : 266, padL = narrow ? 52 : 66, padR = narrow ? 14 : 18, padT = 30, padB = 42;
   const plotW = W - padL - padR, plotH = H - padT - padB;
@@ -2606,12 +2723,12 @@ function monthlyChartCard(months) {
     noCost: r.noCost,
     note: [r.partial ? `Tháng chưa hết, số liệu đến ${dmy(r.lastDate)}` : "", r.noCost ? "Chưa ghi tiền nhập/chi phí tháng này nên lãi chưa đúng" : ""].filter(Boolean).join("\n")
   }));
-  return `<div class="card monthly-full"><h3>Doanh thu theo tháng</h3>${revenueProfitChart(rows, { ariaLabel: "Biểu đồ doanh thu và lãi theo tháng", profitLabel: "Lãi tháng", wide: true })}${monthlySummaryHTML(months)}</div>`;
+  return `<div class="card monthly-full"><h3>Doanh thu theo tháng</h3>${revenueProfitChart(rows, { emptyText: "Chưa có số liệu doanh thu/lãi theo tháng. Ghi đơn bán/nhập trong tháng để tổng hợp hiện ở đây.", ariaLabel: "Biểu đồ doanh thu và lãi theo tháng", profitLabel: "Lãi tháng", wide: true })}${monthlySummaryHTML(months)}</div>`;
 }
 
 
 function tableHTML(headers, rowsHTML, totalHTML, opts = {}) {
-  if (!rowsHTML) return `<p class="empty">Chưa có dữ liệu. Bấm nút Thêm để nhập dòng đầu tiên.</p>`;
+  if (!rowsHTML) return `<p class="empty">${esc(opts.emptyText || "Chưa có dữ liệu. Bấm nút Thêm để nhập dòng đầu tiên.")}</p>`;
   /* Bảng không có thao tác (vd Hàng cần soạn) không chừa cột cuối trống.
      Chế độ chọn nhiều để xoá thêm cột ô tích ở đầu mỗi hàng. */
   const wrapClass = ["table-wrap", opts.className || ""].filter(Boolean).join(" ");
@@ -2628,7 +2745,9 @@ const MOBILE_LABELS = {
   "Kg nhận / đặt": "Kg nhận",
   "Kg cân / đặt": "Kg cân",
   "Cần nhập sau trừ tồn": "Cần nhập",
-  "Tồn kiểm tra sáng nay": "Tồn kiểm tra"
+  "Tồn kiểm tra sáng nay": "Tồn kiểm tra",
+  "Còn nợ nhà cung cấp": "Còn nợ NCC",
+  "Bao bì / vận chuyển": "Bao bì / VC"
 };
 function cells(values) {
   return values.map((v) => {
@@ -2735,16 +2854,23 @@ function bindSearch() {
   const box = $("#searchBox");
   if (!box) return;
   const apply = () => {
-    searchText = box.value;
-    const pos = box.selectionStart;
+    const current = $("#searchBox");
+    if (!current) return;
+    searchText = current.value;
+    const wasFocused = document.activeElement === current;
+    const pos = current.selectionStart;
     /* renderPreserving giữ vị trí cuộn; render() mặc định không chạy lại
        hiệu ứng hiện hình nên gõ từng chữ không còn nháy màn hình. */
     renderPreserving();
+    if (!wasFocused) return;
     const again = $("#searchBox");
     if (again) { again.focus({ preventScroll: true }); try { again.setSelectionRange(pos, pos); } catch (e) { /* bỏ qua */ } }
   };
-  box.addEventListener("input", (ev) => { if (!ev.isComposing) apply(); });
-  box.addEventListener("compositionend", apply);
+  /* Từ khoá cập nhật ngay, vẽ lại sau 250ms ngừng gõ (Enter: lọc ngay). */
+  const debouncedApply = debounceSearch(apply);
+  box.addEventListener("input", (ev) => { if (!ev.isComposing) { searchText = box.value; debouncedApply(); } });
+  box.addEventListener("compositionend", () => { searchText = box.value; debouncedApply(); });
+  box.addEventListener("keydown", (ev) => { if (ev.key === "Enter") debouncedApply.flush(); });
 }
 const matchSearch = (obj) => !searchText || JSON.stringify(obj).toLowerCase().includes(searchText.toLowerCase());
 
@@ -2812,10 +2938,10 @@ function viewDashboard() {
   </div>
   ${(warns.length || negativeStock.length) ? `<div class="card" style="margin-top:14px"><h3>Cần chú ý ngay</h3><div class="alert-list">${warns.map((w) => `<div class="alert-row ${w.level}"><span class="alert-icon">⚠</span><span class="alert-text"><b>${esc(w.customer)}:</b> còn nợ ${money(w.debt)}&nbsp;&nbsp;<span class="alert-reason">${esc(w.shortReasons.join(" · "))}</span></span></div>`).join("")}${negativeStock.map((r) => `<div class="alert-row red"><span class="alert-icon">⚠</span><span class="alert-text"><b>${esc(r.product)}:</b> tồn âm ${kg(r.stock)}&nbsp;&nbsp;<span class="alert-reason">Bán nhiều hơn nhập</span></span></div>`).join("")}</div></div>` : ""}
   <div class="grid two" style="margin-top:14px">
-    <div class="card chart-card"><h3>Doanh thu &amp; lãi theo ngày</h3><p class="chart-sub">14 ngày gần nhất</p>${revenueProfitChart(dailyRows)}</div>
-    <div class="card chart-card"><h3>Loại rau bán chạy</h3><p class="chart-sub">${esc(periodShort)} · kg cân thực</p>${hBarChart(topProducts, { color: "#35c759", ariaLabel: "Biểu đồ loại rau bán chạy theo kg cân thực", unit: "kg", fmtTick: (v) => String(Math.round(v)), tip: (r) => `${r.label} — ${periodLabel}\nĐã bán: ${kg(r.value)} (${r.share} tổng kg)\nDoanh thu loại này: ${money(r.revenue)}\nTồn hiện tại: ${kg(r.stock)}${r.stock < 0 ? " ⚠ tồn âm, kiểm tra phiếu nhập" : ""}` })}</div>
+    <div class="card chart-card"><h3>Doanh thu &amp; lãi theo ngày</h3><p class="chart-sub">14 ngày gần nhất</p>${revenueProfitChart(dailyRows, { emptyText: "Chưa có doanh thu/lãi 14 ngày gần nhất. Ghi đơn bán ở mục Bán sỉ để biểu đồ hiện số." })}</div>
+    <div class="card chart-card"><h3>Loại rau bán chạy</h3><p class="chart-sub">${esc(periodShort)} · kg cân thực</p>${hBarChart(topProducts, { emptyText: "Chưa có loại rau nào bán trong kỳ này. Ghi đơn bán ở mục Bán sỉ để xem rau bán chạy.", color: "#35c759", ariaLabel: "Biểu đồ loại rau bán chạy theo kg cân thực", unit: "kg", fmtTick: (v) => String(Math.round(v)), tip: (r) => `${r.label} — ${periodLabel}\nĐã bán: ${kg(r.value)} (${r.share} tổng kg)\nDoanh thu loại này: ${money(r.revenue)}\nTồn hiện tại: ${kg(r.stock)}${r.stock < 0 ? " ⚠ tồn âm, kiểm tra phiếu nhập" : ""}` })}</div>
     <div class="card chart-card"><h3>Còn nợ theo khách</h3>${debtPairChart(customers)}</div>
-    <div class="card chart-card"><h3>Doanh thu theo khách</h3><p class="chart-sub">${esc(periodShort)}</p>${hBarChart(revenueByCustomer, { color: "#f2b705", ariaLabel: "Biểu đồ doanh thu theo khách", tip: (r) => `${r.label} — ${periodLabel}\nDoanh thu: ${money(r.value)} (${r.share} tổng tháng)\nSố đơn: ${r.orders}\nCòn nợ hiện tại: ${money(Math.max(0, r.debt))}${r.risk ? ` ⚠ ${r.riskLabel}` : ""}` })}</div>
+    <div class="card chart-card"><h3>Doanh thu theo khách</h3><p class="chart-sub">${esc(periodShort)}</p>${hBarChart(revenueByCustomer, { emptyText: "Chưa có doanh thu theo khách trong kỳ này. Ghi đơn bán ở mục Bán sỉ để xem khách mua nhiều nhất.", color: "#f2b705", ariaLabel: "Biểu đồ doanh thu theo khách", tip: (r) => `${r.label} — ${periodLabel}\nDoanh thu: ${money(r.value)} (${r.share} tổng tháng)\nSố đơn: ${r.orders}\nCòn nợ hiện tại: ${money(Math.max(0, r.debt))}${r.risk ? ` ⚠ ${r.riskLabel}` : ""}` })}</div>
   </div>
   <div style="margin-top:14px">${monthlyChartCard(monthlyFigures())}</div>
   <div class="card today-full" style="margin-top:14px"><h3>Việc hôm nay</h3>
@@ -3223,7 +3349,7 @@ async function exportQuoteBook(book) {
 
 
 /* --- Excel cho Danh mục & Giá: xuất nhanh, tải lên nhập hàng loạt, file mẫu --- */
-const CATALOG_HEADERS = ["Loại rau củ", "Đơn vị", "Giá ĐN (đ/kg)", "Đơn giá (đ/kg)", "Ghi chú"];
+const CATALOG_HEADERS = ["Loại rau củ", "Đơn vị", "Giá đề nghị (đ/kg)", "Đơn giá (đ/kg)", "Ghi chú"];
 async function buildCatalogWorkbook(rows, isTemplate) {
   const ExcelJS = await loadExcelJS();
   const wb = new ExcelJS.Workbook();
@@ -3376,7 +3502,7 @@ function openImportCatalog() {
         <td class="num"><b>${money(i.price)}</b></td>
         <td>${esc(i.note)}</td></tr>`).join("");
       box.innerHTML = `<p><b>${items.length} mặt hàng</b> trong file: ${newCount} mặt hàng mới, ${items.length - newCount} mặt hàng đã có sẽ cập nhật giá.${items.length > 20 ? " Xem trước 20 dòng đầu:" : ""}</p>
-        <div class="table-wrap"><table><thead><tr><th>Loại rau củ</th><th>Đơn vị</th><th class="num">Giá ĐN</th><th class="num">Đơn giá</th><th>Ghi chú</th></tr></thead>
+        <div class="table-wrap"><table><thead><tr><th>Loại rau củ</th><th>Đơn vị</th><th class="num">Giá đề nghị</th><th class="num">Đơn giá</th><th>Ghi chú</th></tr></thead>
         <tbody>${preview}</tbody></table></div>`;
     } catch (e) {
       catalogImportItems = [];
@@ -3514,7 +3640,7 @@ function renderImportPreview(sheetIndex) {
     <p class="quote-import-summary">Đọc được <b>${sheet.items.length} mặt hàng</b>${sheet.groups.length ? `, ${sheet.groups.length} nhóm: ${esc(sheet.groups.join(" · "))}` : ""}.
       Bảng cũ vẫn được giữ làm lịch sử, bảng này lưu thành bảng mới.</p>
     <div class="table-wrap quote-preview-wrap"><table>
-      <thead><tr><th>STT</th><th>Mã HH</th><th>Tên hàng</th><th>ĐVT</th><th class="num">Đơn giá</th><th>Ghi chú</th><th class="num">Giá ĐN</th><th class="num">Giá chốt</th></tr></thead>
+      <thead><tr><th>STT</th><th>Mã hàng</th><th>Tên hàng</th><th>Đơn vị</th><th class="num">Đơn giá</th><th>Ghi chú</th><th class="num">Giá đề nghị</th><th class="num">Giá chốt</th></tr></thead>
       <tbody>${previewRows}</tbody></table></div>
     ${sheet.items.length > 12 ? `<p class="chart-note">Đang xem trước 12 mặt hàng đầu, khi lưu sẽ lấy đủ ${sheet.items.length} mặt hàng.</p>` : ""}`;
   $("#impSheet").addEventListener("change", (ev) => renderImportPreview(Number(ev.target.value)));
@@ -3710,7 +3836,6 @@ function viewQuotes() {
       { label: "Mặt hàng", num: true, html: `${count} món<div class="cell-note">${esc(b.supplier || "")}</div>`, pri: 4 }
     ])}<td class="actions-cell"><div class="actions quote-actions">
       <button class="btn small edit" data-quote-view="${esc(b.bookId)}">Xem</button>
-      <button class="btn small btn-export" data-quote-export="${esc(b.bookId)}">Xuất Excel</button>
       <button class="btn small ghost quote-menu-btn" data-quote-menu="${esc(b.bookId)}" aria-haspopup="menu" aria-expanded="false" aria-label="Thêm tác vụ cho bảng báo giá của ${esc(b.customer)}" title="Thêm tác vụ">⋮</button>
     </div></td></tr>`;
   }).join("");
@@ -3750,7 +3875,7 @@ function viewQuotes() {
         { label: "STT / Mã", num: true, html: `${esc(i.stt)}<div class="cell-note">${esc(i.code || "")}</div>` },
         { label: "Tên hàng", html: `<b>${esc(i.name)}</b><div class="cell-note">${esc(i.unit || "Kg")}${i.note ? " · " + esc(i.note) : ""}</div>`, wrap: true, pri: 1 },
         { label: "Đơn giá", num: true, html: priceCell, pri: 2 },
-        { label: "Giá ĐN", num: true, html: suggestedCell, pri: 3 },
+        { label: "Giá đề nghị", num: true, html: suggestedCell, pri: 3 },
         { label: "Giá chốt", num: true, html: finalCell, pri: 4 }
       ])}${selected.legacy ? "" : rowActions("quoteItems", i.id)}</tr>`);
       /* Thẻ điện thoại: tên + mã/đơn vị một hàng, ba ô giá một hàng 3 cột */
@@ -3763,7 +3888,7 @@ function viewQuotes() {
         ${i.note ? `<p class="qi-note">${esc(i.note)}</p>` : ""}
         <div class="qi-prices">
           <label class="qi-price"><span>Đơn giá</span>${priceCell}</label>
-          <label class="qi-price"><span>Giá ĐN</span>${suggestedCell}</label>
+          <label class="qi-price"><span>Giá đề nghị</span>${suggestedCell}</label>
           <label class="qi-price"><span>Giá chốt</span>${finalCell}</label>
         </div>
       </article>`);
@@ -3776,18 +3901,18 @@ function viewQuotes() {
         <span class="pill ${st.level}">${esc(st.label)}</span>
       </div>
       <div class="toolbar">
-        <input type="search" id="quoteItemSearchBox" placeholder="Tìm mặt hàng, mã HH…" value="${esc(quoteItemSearch)}" aria-label="Tìm mặt hàng trong bảng">
+        <input type="search" id="quoteItemSearchBox" placeholder="Tìm mặt hàng, mã hàng…" value="${esc(quoteItemSearch)}" aria-label="Tìm mặt hàng trong bảng">
         ${selected.legacy ? `<span class="chart-note">Bảng cũ gom từ báo giá từng dòng, chỉ xem / xuất Excel / nhân bản. Nhân bản thành bảng mới để sửa giá.</span>`
           : `<button class="btn" id="quoteAddItem" style="--accent:${accentOf("quotes")}">+ Thêm mặt hàng</button>`}
         <button class="btn ghost btn-export" data-quote-export="${esc(selected.bookId)}">Xuất Excel gửi khách</button>
         <button class="btn ghost btn-copy" data-quote-copy="${esc(selected.bookId)}">Nhân bản cho khách khác</button>
       </div>
       ${items.length ? `<div class="table-wrap quote-items-desktop"><table><thead><tr>
-        <th class="num">STT / Mã</th><th>Tên hàng</th><th class="num">Đơn giá</th><th class="num">Giá ĐN</th><th class="num">Giá chốt</th>${selected.legacy ? "" : `<th class="actions-head">Thao tác</th>`}
+        <th class="num">STT / Mã</th><th>Tên hàng</th><th class="num">Đơn giá</th><th class="num">Giá đề nghị</th><th class="num">Giá chốt</th>${selected.legacy ? "" : `<th class="actions-head">Thao tác</th>`}
         </tr></thead><tbody>${itemRowsHTML}</tbody></table></div>
         <div class="quote-items-mobile">${itemCardsHTML}</div>
         <p class="chart-note">Sửa Đơn giá, Giá đề nghị và Giá chốt ngay trong ô rồi bấm ra ngoài là tự lưu. Giá chốt nhập số tiền hoặc chữ như ok. Cả ba cột giá đều có trên file Excel xuất ra.</p>`
-        : `<p class="empty">Không có mặt hàng nào khớp tìm kiếm.</p>`}
+        : `<p class="empty">${allItems.length ? "Không có mặt hàng nào khớp tìm kiếm trong bảng này. Xoá từ khoá để xem đủ mặt hàng." : "Bảng báo giá này chưa có mặt hàng nào. Bấm + Thêm mặt hàng để nhập món đầu tiên."}</p>`}
     </div>`;
   }
   return `    <div class="toolbar">
@@ -3801,9 +3926,9 @@ function viewQuotes() {
       <button class="btn ghost" data-add="quoteBooks">+ Thêm bảng trống</button>
     </div>
     ${filtered.length ? `<div class="table-wrap quote-list"><table><thead><tr>
-      <th>Khách sỉ</th><th>Áp dụng</th><th>Trạng thái</th><th class="num">Mặt hàng / NCC</th><th class="actions-head">Thao tác</th>
+      <th>Khách sỉ</th><th>Áp dụng</th><th>Trạng thái</th><th class="num">Mặt hàng / nhà cung cấp</th><th class="actions-head">Thao tác</th>
       </tr></thead><tbody>${rows}</tbody></table></div>`
-      : `<p class="empty">Chưa có bảng báo giá nào. Bấm “Tải file Excel báo giá lên” để lấy bảng giá có sẵn, hoặc thêm bảng trống rồi nhập mặt hàng.</p>`}
+      : `<p class="empty">${books.length ? "Không có bảng báo giá nào khớp tìm kiếm/lọc. Xoá từ khoá hoặc đổi bộ lọc khách/trạng thái ở trên." : "Chưa có bảng báo giá nào. Bấm “Tải file Excel báo giá lên” để lấy bảng giá có sẵn, hoặc bấm + Thêm bảng trống rồi nhập mặt hàng."}</p>`}
     ${detail}`;
 }
 function bindQuoteActions(root) {
@@ -3834,14 +3959,27 @@ function bindQuoteActions(root) {
   const addItem = $("#quoteAddItem");
   if (addItem) addItem.addEventListener("click", () => openForm("quoteItems", null));
   const itemSearch = $("#quoteItemSearchBox");
-  if (itemSearch) itemSearch.addEventListener("input", (ev) => {
-    if (ev.isComposing) return;
-    quoteItemSearch = itemSearch.value;
-    const pos = itemSearch.selectionStart;
-    renderPreserving();
-    const again = $("#quoteItemSearchBox");
-    if (again) { again.focus({ preventScroll: true }); try { again.setSelectionRange(pos, pos); } catch (e) { /* bỏ qua */ } }
-  });
+  if (itemSearch) {
+    const applyItemSearch = () => {
+      const current = $("#quoteItemSearchBox");
+      if (!current) return;
+      quoteItemSearch = current.value;
+      const wasFocused = document.activeElement === current;
+      const pos = current.selectionStart;
+      renderPreserving();
+      if (!wasFocused) return;
+      const again = $("#quoteItemSearchBox");
+      if (again) { again.focus({ preventScroll: true }); try { again.setSelectionRange(pos, pos); } catch (e) { /* bỏ qua */ } }
+    };
+    const debouncedItemSearch = debounceSearch(applyItemSearch);
+    itemSearch.addEventListener("input", (ev) => {
+      if (ev.isComposing) return;
+      quoteItemSearch = itemSearch.value;
+      debouncedItemSearch();
+    });
+    itemSearch.addEventListener("compositionend", () => { quoteItemSearch = itemSearch.value; debouncedItemSearch(); });
+    itemSearch.addEventListener("keydown", (ev) => { if (ev.key === "Enter") debouncedItemSearch.flush(); });
+  }
   root.querySelectorAll("[data-item-price]").forEach((input) => {
     input.addEventListener("change", () => {
       const item = (DB.quoteItems || []).find((i) => i.id === input.dataset.itemPrice);
@@ -3878,18 +4016,18 @@ function viewPurchases() {
     { label: "Kg nhận / đặt", num: true, pri: 5, html: isLump(p) ? "—" : `${kg(p.kgReal)}<div class="cell-note">đặt ${kg(p.kgOrder)}</div>` },
     { label: "Giá vốn/kg", num: true, html: isLump(p) ? "—" : money(p.price) },
     { label: "Thành tiền", num: true, pri: 3, html: staff ? `<b>${money(buyTotal(p))}</b>` : `<b>${money(buyTotal(p))}</b><div class="cell-note">đã trả ${money(p.paid)}</div>` },
-    ...(staff ? [] : [{ label: "Còn nợ NCC", num: true, pri: 4, html: buyDebt(p) > 0 ? `<span class="debt">${money(buyDebt(p))}</span>` : `<span class="pill green">Đã trả đủ</span>` }])
+    ...(staff ? [] : [{ label: "Còn nợ nhà cung cấp", num: true, pri: 4, html: buyDebt(p) > 0 ? `<span class="debt">${money(buyDebt(p))}</span>` : `<span class="pill green">Đã trả đủ</span>` }])
   ])}${rowActions("purchases", p.id)}</tr>`).join("");
   const total = rows.length ? `<tr class="total-row">${bulkSelectEmptyCell("purchases")}${cells([
     { label: "Tổng", html: "Tổng" }, { label: "", html: "" }, { label: "", html: "" },
     { label: "Kg nhận / đặt", num: true, html: `${kg(sum(rows, kgRealOf))}<div class="cell-note">đặt ${kg(sum(rows, kgOrderOf))}</div>` },
     { label: "", html: "" },
     { label: "Thành tiền", num: true, html: staff ? money(sum(rows, buyTotal)) : `${money(sum(rows, buyTotal))}<div class="cell-note">đã trả ${money(sum(rows, (p) => num(p.paid)))}</div>` },
-    ...(staff ? [] : [{ label: "Còn nợ NCC", num: true, html: money(sum(rows, buyDebt)) }])
+    ...(staff ? [] : [{ label: "Còn nợ nhà cung cấp", num: true, html: money(sum(rows, buyDebt)) }])
   ])}<td class="actions-cell"></td></tr>` : "";
   return `    ${toolbarHTML("purchases", "Thêm đơn nhập", "Tìm loại rau, nhà cung cấp, ngày…", bulkDeleteButtonHTML("purchases", rows))}
     ${bulkDeleteBarHTML("purchases", rows)}
-    ${tableHTML([{ label: "Ngày" }, { label: "Loại rau củ" }, { label: "Nhà cung cấp" }, { label: "Kg nhận / đặt", num: true }, { label: "Giá vốn/kg", num: true }, { label: staff ? "Thành tiền" : "Thành tiền / đã trả", num: true }, ...(staff ? [] : [{ label: "Còn nợ NCC", num: true }])], body, total, { select: isBulkSelecting("purchases"), className: "product-table" + (isBulkSelecting("purchases") ? " bulk-selecting" : "") })}`;
+    ${tableHTML([{ label: "Ngày" }, { label: "Loại rau củ" }, { label: "Nhà cung cấp" }, { label: "Kg nhận / đặt", num: true }, { label: "Giá vốn/kg", num: true }, { label: staff ? "Thành tiền" : "Thành tiền / đã trả", num: true }, ...(staff ? [] : [{ label: "Còn nợ nhà cung cấp", num: true }])], body, total, { select: isBulkSelecting("purchases"), className: "product-table" + (isBulkSelecting("purchases") ? " bulk-selecting" : ""), emptyText: searchText ? "Không có đơn nhập nào khớp tìm kiếm. Xoá từ khoá hoặc tìm theo loại rau, nhà cung cấp, ngày khác." : "Chưa có đơn nhập hàng nào. Bấm + Thêm đơn nhập để ghi hàng vừa nhập về vựa." })}`;
 }
 
 /* ---------- Mục 5: Đọc đơn từ tin nhắn Zalo (dán chữ / ảnh chụp) ----------
@@ -4151,7 +4289,7 @@ function renderMsgOrder() {
         try {
           const photoRows = await readOrderImagesSmart(st.images, st.customer, (msg, kind) => {
             status.hidden = false;
-            if (kind === "ai") status.innerHTML = `<img class="msg-read-mascot" src="https://nexflow.pro.vn/sot-rau-app/assets/sup-lo-focus.png?v=1" alt="" aria-hidden="true"><span class="msg-read-bubble">${esc(msg)}<span class="msg-read-dots" aria-hidden="true"><i>.</i><i>.</i><i>.</i></span></span>`;
+            if (kind === "ai") status.innerHTML = `<img class="msg-read-mascot" src="https://nexflow.pro.vn/sot-rau-app/assets/sup-lo-focus.png?v=2" alt="" aria-hidden="true"><span class="msg-read-bubble">${esc(msg)}<span class="msg-read-dots" aria-hidden="true"><i>.</i><i>.</i><i>.</i></span></span>`;
             else status.textContent = msg;
             status.className = "msg-read-status " + (kind === "ai" ? "is-ai" : "is-ocr");
             btn.textContent = kind === "ai" ? "AI đang đọc…" : "Đang đọc ảnh…";
@@ -4193,10 +4331,10 @@ function renderMsgOrder() {
   body.innerHTML = `
     <p class="msg-order-intro">Đơn của <b>${esc(st.customer)}</b> — kiểm tra từng món, sửa số lượng hoặc giá nếu chưa đúng, rồi bấm <b>Lưu đơn</b>.</p>
     ${st.images.length && st.readSource ? (st.readSource.ai && !st.readSource.ocr
-      ? `<p class="msg-source-badge is-ai"><img class="msg-source-mascot" src="https://nexflow.pro.vn/sot-rau-app/assets/sup-lo.png?v=1" alt="" aria-hidden="true"><span class="msg-source-bubble">Súp Lơ AI đã đọc xong</span></p>`
+      ? `<p class="msg-source-badge is-ai"><img class="msg-source-mascot" src="https://nexflow.pro.vn/sot-rau-app/assets/sup-lo.png?v=2" alt="" aria-hidden="true"><span class="msg-source-bubble">Súp Lơ AI đã đọc xong</span></p>`
       : st.readSource.ai
-        ? `<p class="msg-source-badge is-mixed"><img class="msg-source-mascot" src="https://nexflow.pro.vn/sot-rau-app/assets/sup-lo.png?v=1" alt="" aria-hidden="true"><span class="msg-source-bubble">Súp Lơ AI đọc ${st.readSource.ai} trang · OCR dự phòng ${st.readSource.ocr} trang${st.readSource.reason ? " (" + esc(st.readSource.reason) + ")" : ""}</span></p>`
-        : `<p class="msg-source-badge is-ocr"><img class="msg-source-mascot" src="https://nexflow.pro.vn/sot-rau-app/assets/sup-lo.png?v=1" alt="" aria-hidden="true"><span class="msg-source-bubble">Đọc bằng OCR dự phòng${st.readSource.reason ? " — " + esc(st.readSource.reason) : ""}</span></p>`) : ""}
+        ? `<p class="msg-source-badge is-mixed"><img class="msg-source-mascot" src="https://nexflow.pro.vn/sot-rau-app/assets/sup-lo.png?v=2" alt="" aria-hidden="true"><span class="msg-source-bubble">Súp Lơ AI đọc ${st.readSource.ai} trang · OCR dự phòng ${st.readSource.ocr} trang${st.readSource.reason ? " (" + esc(st.readSource.reason) + ")" : ""}</span></p>`
+        : `<p class="msg-source-badge is-ocr"><img class="msg-source-mascot" src="https://nexflow.pro.vn/sot-rau-app/assets/sup-lo.png?v=2" alt="" aria-hidden="true"><span class="msg-source-bubble">Đọc bằng OCR dự phòng${st.readSource.reason ? " — " + esc(st.readSource.reason) : ""}</span></p>`) : ""}
     ${(st.invoiceSummaries || []).map((x) => `<p class="msg-invoice-total${x.mismatch ? " is-mismatch" : ""}">${x.mismatch ? "⚠ " : ""}${esc(x.text)}</p>`).join("")}
     ${needCheck ? `<p class="msg-order-warn">⚠ ${needCheck} dòng vàng cần kiểm tra · chưa kiểm tra hết chưa lưu được</p>` : ""}
     ${st.images.length ? `<div class="msg-review-layout"><aside class="msg-review-photos">
@@ -5555,7 +5693,7 @@ function viewSales() {
       { label: "Loại rau củ", html: `${productCell(s)}${credit}`, wrap: true, pri: 1 },
       { label: "Kg cân / đặt", num: true, pri: 5, html: isLump(s) ? "—" : `${qtyTextOf(s, "kgReal")}<div class="cell-note">đặt ${qtyTextOf(s, "kgOrder")}</div>` },
       { label: "Giá/kg", num: true, html: isLump(s) ? "—" : money(s.price) },
-      { label: "Bao bì / VC", num: true, html: isLump(s) ? "—" : `${money(num(s.packFee))}<div class="cell-note">VC ${money(num(s.shipFee))}</div>` },
+      { label: "Bao bì / vận chuyển", num: true, html: isLump(s) ? "—" : `${money(num(s.packFee))}<div class="cell-note">Vận chuyển ${money(num(s.shipFee))}</div>` },
       { label: "Tổng / đã thu", num: true, pri: 3, html: `<b>${money(saleTotal(s))}</b><div class="cell-note">đã thu ${money(s.paid)}</div>` },
       { label: "Còn nợ", num: true, pri: 4, html: debt > 0 ? `<span class="debt">${money(debt)}</span>` : `<span class="pill green">Đã trả đủ</span>` }
     ])}${rowActions("sales", s.id)}</tr>`;
@@ -5564,7 +5702,7 @@ function viewSales() {
     { label: "Tổng", html: "Tổng" }, { label: "", html: "" }, { label: "", html: "" },
     { label: "Kg cân / đặt", num: true, html: `${kg(sum(rows, kgRealOf))}<div class="cell-note">đặt ${kg(sum(rows, kgOrderOf))}</div>` },
     { label: "", html: "" },
-    { label: "Bao bì / VC", num: true, html: `${money(sum(rows, (s) => num(s.packFee)))}<div class="cell-note">VC ${money(sum(rows, (s) => num(s.shipFee)))}</div>` },
+    { label: "Bao bì / vận chuyển", num: true, html: `${money(sum(rows, (s) => num(s.packFee)))}<div class="cell-note">Vận chuyển ${money(sum(rows, (s) => num(s.shipFee)))}</div>` },
     { label: "Tổng / đã thu", num: true, html: `${money(sum(rows, saleTotal))}<div class="cell-note">đã thu ${money(sum(rows, (s) => num(s.paid)))}</div>` },
     { label: "Còn nợ", num: true, html: money(sum(rows, saleDebt)) }
   ])}<td class="actions-cell"></td></tr>` : "";
@@ -5578,12 +5716,12 @@ function viewSales() {
     ${rows.length ? tableHTML([
       { label: "Ngày" }, { label: "Khách sỉ" }, { label: "Loại rau củ" },
       { label: "Kg cân / đặt", num: true }, { label: "Giá/kg", num: true },
-      { label: "Bao bì / VC", num: true }, { label: "Tổng / đã thu", num: true },
+      { label: "Bao bì / vận chuyển", num: true }, { label: "Tổng / đã thu", num: true },
       { label: "Còn nợ", num: true }
     ], body, total, {
       select: isBulkSelecting("sales"), actionsLabel: "",
       className: "product-table sales-table" + (isBulkSelecting("sales") ? " bulk-selecting" : "")
-    }) : `<p class="empty">${searchText ? "Không tìm thấy đơn bán phù hợp. Thử tìm theo tên khách, loại rau hoặc ngày khác." : "Chưa có dữ liệu. Bấm nút Thêm để nhập dòng đầu tiên."}</p>`}`;
+    }) : `<p class="empty">${searchText ? "Không có đơn bán nào khớp tìm kiếm. Xoá từ khoá hoặc tìm theo khách, loại rau, ngày khác." : "Chưa có đơn bán nào. Bấm + Thêm đơn bán, hoặc Dán tin nhắn đặt hàng để ghi đơn từ tin Zalo của khách."}</p>`}`;
 }
 
 /* Giao hàng hôm nay: thứ tự giao + phiếu in
@@ -6648,7 +6786,7 @@ function viewDelivery() {
     <button class="btn delivery-copy-btn" id="deliveryCopyForecast" type="button" ${needImport.length ? "" : "disabled"}>Sao chép danh sách cần nhập</button>
     ${needImport.length ? "" : `<p class="delivery-ok" style="margin-top:14px">Đủ hàng cho ngày ${dmy(deliveryDate)}, không cần nhập thêm.</p>`}
     ${lumpCount ? `<p class="delivery-order-hint" style="margin-top:10px">Hoá đơn tổng không có kg nên không tính vào dự trù.</p>` : ""}
-  </div>` : `<div class="card"><p class="empty">Chưa có đơn đặt hàng ngày ${dmy(deliveryDate)} để dự trù nhập.</p></div>`;
+  </div>` : `<div class="card"><p class="empty">Chưa có đơn đặt hàng ngày ${dmy(deliveryDate)} để dự trù nhập. Ghi đơn bán đúng ngày giao ở mục Bán sỉ, hoặc chọn ngày giao khác ở trên.</p></div>`;
   const orders = groups.map((g, gi) => {
     const status = deliveryStatusOf(g, deliveryDate);
     const st = DELIVERY_STATUS[status];
@@ -6874,11 +7012,11 @@ function viewDebt() {
     ])}${actions}</tr>`;
   }).join("");
   const totalDebt = sum(all, (c) => Math.max(0, c.debt));
-  const emptyText = searchText ? "Không có khách nào khớp tìm kiếm trong nhóm này."
-    : debtFilter === "paid" ? "Chưa có khách nào đã trả đủ."
-    : debtFilter === "attention" ? "Không có khách nào quá hạn hoặc sắp đến hạn."
+  const emptyText = searchText ? "Không có khách nào khớp tìm kiếm trong nhóm công nợ này. Xoá từ khoá hoặc bấm Tất cả để xem toàn bộ khách."
+    : debtFilter === "paid" ? "Chưa có khách nào đã trả đủ. Bấm Còn nợ để xem khách cần thu tiền."
+    : debtFilter === "attention" ? "Không có khách nào quá hạn hoặc sắp đến hạn. Bấm Còn nợ để xem toàn bộ khách đang nợ."
     : debtFilter === "owing" ? "Không còn khách nào đang nợ. Bấm Tất cả để xem khách đã trả đủ."
-    : "Chưa có khách nào. Bấm Thêm khách / hạn nợ để nhập khách đầu tiên.";
+    : "Chưa có khách nào trong công nợ. Bấm Thêm khách / hạn nợ để nhập khách đầu tiên.";
   return `    ${toolbarHTML("customers", "Thêm khách / hạn nợ", "Tìm khách…")}
     <div class="debt-filter" role="group" aria-label="Lọc công nợ theo trạng thái">${filterTabs}</div>
     <p><b>Tổng khách còn nợ: ${money(totalDebt)}</b></p>
@@ -6905,10 +7043,10 @@ function viewStock() {
     ])}${actions}</tr>`;
   }).join("");
   return `    ${toolbarHTML("spoilage", "Ghi hao hụt", "Tìm loại rau…")}
-    ${tableHTML([{ label: "Loại rau củ" }, { label: "Nhập / bán", num: true }, { label: "Hỏng/héo", num: true }, { label: "Tồn", num: true }], body)}
+    ${tableHTML([{ label: "Loại rau củ" }, { label: "Nhập / bán", num: true }, { label: "Hỏng/héo", num: true }, { label: "Tồn", num: true }], body, "", { emptyText: searchText ? "Không có loại rau nào khớp tìm kiếm trong tồn kho. Xoá từ khoá để xem toàn bộ tồn." : "Tồn kho chưa có mặt hàng nào. Ghi đơn ở mục Nhập hàng, hàng nhập về sẽ tự vào tồn." })}
     <div class="chart-next-grid">
       <div class="card chart-card chart-card-half"><h3>Hao hụt theo loại (kg)</h3>
-        ${hBarChart(rows.filter((r) => r.damaged > 0).sort((a, b) => b.damaged - a.damaged).map((r) => ({ label: r.product, value: r.damaged, text: kg(r.damaged), valueText: kg(r.damaged), color: "#b5c65c", stock: r.stock, lossPct: r.lossPct })), { color: "#b5c65c", ariaLabel: "Biểu đồ hao hụt theo loại rau", fmtTick: (v) => v.toLocaleString("vi-VN", { maximumFractionDigits: 1 }), tip: (r) => `${r.label}\nHao hụt: ${kg(r.value)} (${r.lossPct.toLocaleString("vi-VN", { maximumFractionDigits: 1 })}% lượng nhập)\nTồn hiện tại: ${kg(r.stock)}` })}
+        ${hBarChart(rows.filter((r) => r.damaged > 0).sort((a, b) => b.damaged - a.damaged).map((r) => ({ label: r.product, value: r.damaged, text: kg(r.damaged), valueText: kg(r.damaged), color: "#b5c65c", stock: r.stock, lossPct: r.lossPct })), { emptyText: "Chưa ghi hao hụt loại nào. Bấm Ghi hao hụt khi có hàng hỏng/héo để theo dõi.", color: "#b5c65c", ariaLabel: "Biểu đồ hao hụt theo loại rau", fmtTick: (v) => v.toLocaleString("vi-VN", { maximumFractionDigits: 1 }), tip: (r) => `${r.label}\nHao hụt: ${kg(r.value)} (${r.lossPct.toLocaleString("vi-VN", { maximumFractionDigits: 1 })}% lượng nhập)\nTồn hiện tại: ${kg(r.stock)}` })}
       </div>
       ${stockNextActionsHTML(rows)}
     </div>`;
@@ -6929,7 +7067,7 @@ function viewProfit() {
       { label: "Doanh thu", num: true, pri: 3, html: money(f.revenue) },
       { label: "Tiền nhập", num: true, html: money(f.importCost) },
       { label: "Bao bì", num: true, html: money(f.pack) },
-      { label: "Chi khác", num: true, html: `${money(f.ship + f.staff + f.other)}<div class="cell-note">VC ${money(f.ship)} · NV ${money(f.staff)} · chợ ${money(f.other)}</div>` },
+      { label: "Chi khác", num: true, html: `${money(f.ship + f.staff + f.other)}<div class="cell-note">Vận chuyển ${money(f.ship)} · nhân viên ${money(f.staff)} · chợ ${money(f.other)}</div>` },
       { label: "Lãi ngày", num: true, pri: 2, html: `<b class="${f.profit < 0 ? "neg" : "pos"}">${money(f.profit)}</b><div class="cell-note">tổng chi ${money(f.costs)}</div>` }
     ])}${actions}</tr>`;
   }).join("");
@@ -6943,9 +7081,9 @@ function viewProfit() {
       tip: `${dmy(d)}\nDoanh thu: ${money(f.revenue)}\n${f.profit < 0 ? "Lỗ" : "Lãi"}: ${money(f.profit)}${f.revenue > 0 ? `\nTỷ lệ lãi: ${pctText(f.profit, f.revenue)}` : ""}\nSố đơn: ${orders}${noCost ? "\nChưa ghi tiền nhập/chi phí ngày này" : ""}` };
   });
   return `    ${toolbarHTML("dayCosts", "Nhập chi phí ngày", "Tìm theo ngày…")}
-    ${tableHTML([{ label: "Ngày" }, { label: "Doanh thu", num: true }, { label: "Tiền nhập", num: true }, { label: "Bao bì", num: true }, { label: "Chi khác", num: true }, { label: "Lãi ngày", num: true }], body)}
+    ${tableHTML([{ label: "Ngày" }, { label: "Doanh thu", num: true }, { label: "Tiền nhập", num: true }, { label: "Bao bì", num: true }, { label: "Chi khác", num: true }, { label: "Lãi ngày", num: true }], body, "", { emptyText: searchText ? "Không có ngày nào khớp tìm kiếm trong lãi lỗ. Xoá từ khoá để xem các ngày gần nhất." : "Chưa có số liệu lãi lỗ theo ngày. Ghi đơn bán/nhập, rồi bấm Nhập chi phí ngày để xem lãi thật từng ngày." })}
     <div class="chart-next-grid">
-      <div class="card chart-card chart-card-half"><h3>Lãi 7 ngày gần nhất</h3>${profitColumnChart(chartRows)}</div>
+      <div class="card chart-card chart-card-half"><h3>Lãi 7 ngày gần nhất</h3>${profitColumnChart(chartRows, { emptyText: "Chưa có số liệu lãi lỗ 7 ngày gần nhất. Ghi đơn bán/nhập hoặc nhập chi phí ngày để xem lãi." })}</div>
       ${profitNextActionsHTML()}
     </div>
     <div class="card" style="margin-top:14px"><h3>Tổng hợp theo tháng</h3>${monthlySummaryHTML(monthlyFigures())}</div>`;
@@ -6956,7 +7094,7 @@ function viewCatalog() {
   const rows = DB.catalog.filter(matchSearch).sort((a, b) => a.name.localeCompare(b.name, "vi"));
   const body = rows.map((c) => `<tr>${cells([
     { label: "Loại rau củ", html: `<b>${esc(c.name)}</b><div class="cell-note">${esc(c.unit || "kg")}${c.note ? " · " + esc(c.note) : ""}</div>`, pri: 1, wrap: true },
-    { label: "Giá ĐN", num: true, pri: 3, html: money(c.importPrice) },
+    { label: "Giá đề nghị", num: true, pri: 3, html: money(c.importPrice) },
     { label: "Đơn giá", num: true, pri: 2, html: `<b>${money(c.price)}</b>` }
   ])}${rowActions("catalog", c.id)}</tr>`).join("");
   return `<div class="toolbar">
@@ -6966,7 +7104,7 @@ function viewCatalog() {
       <button class="btn ghost btn-template" id="catalogTemplateBtn">File mẫu</button>
       <button class="btn ghost" data-add="catalog">+ Thêm loại rau củ</button>
     </div>
-    ${tableHTML([{ label: "Loại rau củ" }, { label: "Giá ĐN", num: true }, { label: "Đơn giá", num: true }], body)}`;
+    ${tableHTML([{ label: "Loại rau củ" }, { label: "Giá đề nghị", num: true }, { label: "Đơn giá", num: true }], body, "", { emptyText: searchText ? "Không có loại rau nào khớp tìm kiếm trong danh mục. Xoá từ khoá, hoặc bấm + Thêm loại rau củ nếu chưa có món này." : "Danh mục chưa có loại rau củ nào. Bấm + Thêm loại rau củ, hoặc Tải file Excel lên để nhập cả danh mục một lần." })}`;
 }
 
 /* Hướng dẫn — bố cục y hệt bản Muse */
@@ -7163,7 +7301,7 @@ const SECTION_INFO = {
         <li>Bấm <b>Tải file Excel báo giá lên</b> để đưa bảng giá có sẵn vào, khỏi nhập tay từng món.</li>
         <li>Chọn khách và thời gian áp dụng, xem trước rồi lưu.</li>
         <li>Muốn báo cho khách khác cùng bảng giá: bấm <b>Nhân bản</b>, chọn khách, chỉnh vài giá khác biệt nếu cần.</li>
-        <li>Bấm <b>Xuất Excel</b> để tải file đúng mẫu gửi cho khách, tên đơn vị mua tự thay theo khách.</li>
+        <li>Bấm <b>Xuất Excel gửi khách</b> để tải file đúng mẫu gửi cho khách, tên đơn vị mua tự thay theo khách.</li>
         <li>Sửa đơn giá ngay trong ô rồi bấm ra ngoài là tự lưu. Bấm nút <b>⋮</b> ở mỗi dòng để nhân bản, sửa thông tin hoặc xoá bảng.</li>
       </ol>
       <h3>Lưu ý</h3>
