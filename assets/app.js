@@ -3970,9 +3970,9 @@ function renderMsgOrder() {
   body.innerHTML = `
     <p class="msg-order-intro">Đơn của <b>${esc(st.customer)}</b> — kiểm tra từng món, sửa số lượng hoặc giá nếu chưa đúng, rồi bấm <b>Lưu đơn</b>.</p>
     ${st.images.length && st.readSource ? (st.readSource.ai && !st.readSource.ocr
-      ? `<p class="msg-source-badge is-ai">✦ Đọc bằng AI Gemini</p>`
+      ? `<p class="msg-source-badge is-ai">✦ Đọc bằng AI</p>`
       : st.readSource.ai
-        ? `<p class="msg-source-badge is-mixed">✦ Đọc bằng AI Gemini ${st.readSource.ai} ảnh · OCR dự phòng ${st.readSource.ocr} ảnh${st.readSource.reason ? " (" + esc(st.readSource.reason) + ")" : ""}</p>`
+        ? `<p class="msg-source-badge is-mixed">✦ Đọc bằng AI ${st.readSource.ai} trang · OCR dự phòng ${st.readSource.ocr} trang${st.readSource.reason ? " (" + esc(st.readSource.reason) + ")" : ""}</p>`
         : `<p class="msg-source-badge is-ocr">Đọc bằng OCR dự phòng${st.readSource.reason ? " — " + esc(st.readSource.reason) : ""}</p>`) : ""}
     ${(st.invoiceSummaries || []).map((x) => `<p class="msg-invoice-total${x.mismatch ? " is-mismatch" : ""}">${x.mismatch ? "⚠ " : ""}${esc(x.text)}</p>`).join("")}
     ${needCheck ? `<p class="msg-order-warn">⚠ ${needCheck} dòng vàng cần kiểm tra · chưa kiểm tra hết chưa lưu được</p>` : ""}
@@ -5204,7 +5204,7 @@ async function readOrderImagesSmart(images, customer, onProgress) {
   let aiNotice = "", aiCount = 0, ocrReason = "";
   for (let idx = 0; idx < images.length; idx++) {
     try {
-      if (onProgress) onProgress(`✦ AI Gemini đang đọc ảnh ${idx + 1}/${images.length}…`, "ai");
+      if (onProgress) onProgress(`✦ AI đang xử lý ${idx + 1}/${images.length} trang…`, "ai");
       const image = await aiImageDataUrl(images[idx].file);
       const ai = await apiFetch("/api/ai/read-order", { method: "POST", body: { image, customer } });
       const rows = aiRowsToDraft(ai, customer, idx + 1);
