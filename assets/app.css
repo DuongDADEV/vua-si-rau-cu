@@ -3263,3 +3263,8 @@ tr.delivery-dragging.delivery-settling{
 @keyframes supLoDot{0%,60%,100%{opacity:.25}30%{opacity:1}}
 @media (max-width:560px){.msg-read-status{max-width:100%}.msg-read-mascot{width:34px;height:34px}}
 @media (prefers-reduced-motion:reduce){.msg-read-mascot,.msg-read-dots i{animation:none}}
+
+/* Huy hiệu Súp Lơ AI đã đọc xong + khối cảnh báo vừa độ dài câu */
+.msg-source-badge{display:inline-flex;align-items:center;gap:7px;max-width:100%}
+.msg-source-mascot{width:24px;height:24px;object-fit:contain;flex:0 0 auto}
+.msg-order-warn{display:block;width:fit-content;max-width:100%}
