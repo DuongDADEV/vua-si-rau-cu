@@ -3900,7 +3900,7 @@ function renderMsgOrder() {
         <label class="btn ghost small msg-photo-btn">Tải ảnh đặt hàng
           <input type="file" id="msgPhoto" accept="image/*" multiple hidden></label>
         <span class="field-hint">Ảnh bảng in sẵn, chữ viết tay hoặc ghi chú điện thoại; tải được nhiều ảnh.</span>
-        <span id="msgOcrStatus" class="field-hint" role="status"></span>
+        <span id="msgOcrStatus" class="msg-read-status" role="status" hidden></span>
       </div>
       ${st.images.length ? `<div class="msg-photo-list">${st.images.map((img, i) => `
         <figure class="msg-photo-thumb"><img src="${img.url}" alt="Ảnh đặt hàng ${i + 1}">
@@ -3927,7 +3927,13 @@ function renderMsgOrder() {
         const status = $("#msgOcrStatus"), btn = $("#msgRead");
         st.ocrBusy = true; btn.disabled = true; btn.textContent = "Đang đọc ảnh…";
         try {
-          const photoRows = await readOrderImagesSmart(st.images, st.customer, (msg) => { status.textContent = msg; });
+          const photoRows = await readOrderImagesSmart(st.images, st.customer, (msg, kind) => {
+            status.hidden = false;
+            status.textContent = msg;
+            status.className = "msg-read-status " + (kind === "ai" ? "is-ai" : "is-ocr");
+            btn.textContent = kind === "ai" ? "AI đang đọc…" : "Đang đọc ảnh…";
+          });
+          st.readSource = photoRows.readSource || null;
           rows = rows.concat(photoRows);
           if (!photoRows.length) rows.push({ raw: "", name: "", product: "", qty: 0, unit: "kg", price: 0, note: "", priceSource: "", status: "check", suggestions: [], confirmedNew: false, qtyMissing: true,
             ocrWarnings: ["Chưa đọc chắc dòng nào trong ảnh. Đối chiếu ảnh gốc và thêm tay các dòng có số lượng."], reviewed: false });
@@ -3962,6 +3968,11 @@ function renderMsgOrder() {
   const needCheck = st.rows.filter((r) => (r.status === "check" && !r.confirmedNew) || ((r.ocrWarnings || []).length && !r.reviewed)).length;
   body.innerHTML = `
     <p class="msg-order-intro">Đơn của <b>${esc(st.customer)}</b> — kiểm tra từng món, sửa số lượng hoặc giá nếu chưa đúng, rồi bấm <b>Lưu đơn</b>.</p>
+    ${st.images.length && st.readSource ? (st.readSource.ai && !st.readSource.ocr
+      ? `<p class="msg-source-badge is-ai">✦ Đọc bằng AI Gemini</p>`
+      : st.readSource.ai
+        ? `<p class="msg-source-badge is-mixed">✦ Đọc bằng AI Gemini ${st.readSource.ai} ảnh · OCR dự phòng ${st.readSource.ocr} ảnh${st.readSource.reason ? " (" + esc(st.readSource.reason) + ")" : ""}</p>`
+        : `<p class="msg-source-badge is-ocr">Đọc bằng OCR dự phòng${st.readSource.reason ? " — " + esc(st.readSource.reason) : ""}</p>`) : ""}
     ${needCheck ? `<p class="msg-order-warn">⚠ Có ${needCheck} dòng màu vàng cần đối chiếu với ảnh gốc. Chọn tên đúng, sửa số lượng nếu cần, rồi bấm “Đã kiểm tra” ở dòng đó. Chưa kiểm tra hết thì chưa lưu được.</p>` : ""}
     ${st.images.length ? `<div class="msg-review-layout"><aside class="msg-review-photos">
       <b>Ảnh gốc để đối chiếu</b>
@@ -3992,7 +4003,7 @@ function renderMsgOrder() {
         ${(r.ocrWarnings || []).map((w) => `<div class="cell-note msg-warn-text">⚠ ${esc(w)}</div>`).join("")}
         ${(r.ocrWarnings || []).length && !r.reviewed ? `<button type="button" class="btn small ghost msg-reviewed" data-i="${i}">Đã kiểm tra dòng này</button>` : ""}
         ${r.note ? `<div class="cell-note">Ghi chú trong tin: ${esc(r.note)}</div>` : ""}
-        ${r.qtyMissing ? `<div class="cell-note msg-warn-text">Tin nhắn chưa rõ số lượng, đang để 1 — kiểm tra lại.</div>` : ""}
+        ${r.qtyMissing ? `<div class="cell-note msg-warn-text">Chưa rõ số lượng, nhập tay sau khi đối chiếu ảnh gốc.</div>` : ""}
         ${r.priceSource ? `<div class="cell-note">Giá lấy từ ${esc(r.priceSource)}</div>` : ""}
         ${r.status === "check" && !r.confirmedNew ? `<div class="msg-suggest">
           <span>Có phải món này không?</span>
@@ -5101,11 +5112,31 @@ function aiImageDataUrl(file) {
 function aiRowsToDraft(ai, customer, sourceImage) {
   const rows = [];
   let sumAmount = 0, hasAmount = false;
+  const isInvoice = ai.documentType === "hoa_don_tinh_tien";
   for (const r of ai.rows || []) {
     const warnings = [];
-    const qty = num(r.qty);
+    let qty = num(r.qty);
+    let unit = String(r.unit || "").trim().toLowerCase();
     let price = r.priceThousand !== null && r.priceThousand !== undefined ? Math.round(num(r.priceThousand) * 1000) : 0;
-    const amount = r.amountThousand !== null && r.amountThousand !== undefined ? Math.round(num(r.amountThousand) * 1000) : null;
+    let amount = r.amountThousand !== null && r.amountThousand !== undefined ? Math.round(num(r.amountThousand) * 1000) : null;
+    let convertedGrams = r.convertedGrams ? num(r.convertedGrams) : null;
+    /* Lớp phòng thủ ở giao diện: đơn vị g, hoặc số trần 50-1000 ở ảnh đặt
+       hàng, luôn đổi sang kg trước khi nhân giá kg. Không bao giờ để
+       100 (gam) × 35.000đ/kg thành 3.500.000đ. */
+    if (["g", "gam", "gram"].includes(unit) && qty > 0) {
+      convertedGrams = qty; qty = Math.round(qty) / 1000; unit = "kg";
+    } else if (!isInvoice && !price && amount !== null && (qty === 0 || qty === 1) &&
+               Number.isInteger(amount / 1000) && amount / 1000 >= 50 && amount / 1000 <= 1000) {
+      convertedGrams = amount / 1000; qty = convertedGrams / 1000; unit = "kg"; amount = null;
+    } else if (!isInvoice && !price && Number.isInteger(qty) && qty >= 50 && qty <= 1000) {
+      convertedGrams = qty; qty = qty / 1000; unit = "kg";
+      if (amount === convertedGrams * 1000) amount = null;
+    }
+    qty = Math.round(qty * 1000) / 1000;
+    if (convertedGrams) {
+      const conversion = `${convertedGrams}g = ${String(qty).replace(".", ",")}kg, kiểm tra lại`;
+      if (!warnings.includes(conversion) && !(r.note || "").includes(conversion)) warnings.push(conversion);
+    }
     if (amount !== null) { sumAmount += amount; hasAmount = true; }
     if (!price && amount !== null && qty > 0) {
       price = Math.round(amount / qty);
@@ -5115,10 +5146,10 @@ function aiRowsToDraft(ai, customer, sourceImage) {
       warnings.push(`Số lượng × đơn giá = ${money(qty * price)} nhưng thành tiền trên phiếu là ${money(amount)} — đối chiếu ảnh gốc.`);
     if (r.confidence && r.confidence !== "cao")
       warnings.push(r.note ? `AI chưa chắc dòng này: ${r.note}` : "AI chưa chắc dòng này — đối chiếu ảnh gốc.");
-    else if (r.note) warnings.push(r.note);
-    if (!r.unit) warnings.push("Chưa rõ đơn vị trên phiếu, đang để kg — kiểm tra lại.");
-    const matched = matchOrderRow({ raw: `${r.name} ${qty || ""}${r.unit || ""}`.trim(), name: r.name,
-      qty: qty > 0 ? qty : 1, unit: (r.unit || "kg").toLowerCase(), note: "", priceHint: price,
+    else if (r.note && !convertedGrams) warnings.push(r.note);
+    if (!unit && qty > 0) warnings.push("Chưa rõ đơn vị trên phiếu, đang để kg — kiểm tra lại.");
+    const matched = matchOrderRow({ raw: r.rawText || `${r.name} ${qty || ""}${unit || ""}`.trim(), name: r.name,
+      qty: qty > 0 ? qty : 0, unit: unit || "kg", note: "", priceHint: price,
       qtyMissing: !(qty > 0), ocrWarnings: warnings }, customer);
     if (matched.status === "check" && r.suggestion && !matched.suggestions.includes(r.suggestion))
       matched.suggestions = [r.suggestion, ...matched.suggestions].slice(0, 3);
@@ -5140,28 +5171,36 @@ function aiRowsToDraft(ai, customer, sourceImage) {
 }
 async function readOrderImagesSmart(images, customer, onProgress) {
   const canUseAi = typeof apiFetch === "function" && !(typeof DEMO !== "undefined" && DEMO);
-  if (!canUseAi) return ocrOrderImages(images, customer, onProgress);
+  if (!canUseAi) {
+    if (onProgress) onProgress("Đang đọc ảnh bằng OCR trong trình duyệt…", "ocr");
+    const rows = await ocrOrderImages(images, customer, (m) => onProgress && onProgress(m, "ocr"));
+    rows.readSource = { ai: 0, ocr: images.length, reason: "Bản demo đọc bằng OCR trong trình duyệt" };
+    return rows;
+  }
   const allRows = [], ocrImages = [];
-  let aiNotice = "";
+  let aiNotice = "", aiCount = 0, ocrReason = "";
   for (let idx = 0; idx < images.length; idx++) {
     try {
-      if (onProgress) onProgress(`Đang gửi ảnh ${idx + 1}/${images.length} cho AI đọc…`);
+      if (onProgress) onProgress(`✦ AI Gemini đang đọc ảnh ${idx + 1}/${images.length}…`, "ai");
       const image = await aiImageDataUrl(images[idx].file);
       const ai = await apiFetch("/api/ai/read-order", { method: "POST", body: { image, customer } });
       const rows = aiRowsToDraft(ai, customer, idx + 1);
       if (!rows.length) throw new Error("AI chưa đọc ra dòng nào");
+      aiCount++;
       allRows.push(...rows);
     } catch (e) {
       ocrImages.push(images[idx]);
-      aiNotice = e && e.code === "ai_quota" ? "Đã hết lượt đọc ảnh bằng AI hôm nay, đang đọc bằng bộ đọc ảnh trong máy…"
-        : e && e.code === "ai_not_configured" ? "Đang đọc ảnh bằng bộ đọc trong máy…"
-        : "AI chưa đọc được ảnh này, đang đọc bằng bộ đọc ảnh trong máy…";
+      ocrReason = e && e.code === "ai_quota" ? "đã hết lượt đọc ảnh bằng AI hôm nay"
+        : e && e.code === "ai_not_configured" ? "AI chưa được bật trên máy chủ"
+        : "AI chưa đọc được ảnh này";
+      aiNotice = `Đang đọc bằng OCR dự phòng (${ocrReason})…`;
     }
   }
   if (ocrImages.length) {
-    if (onProgress && aiNotice) onProgress(aiNotice);
-    allRows.push(...await ocrOrderImages(ocrImages, customer, onProgress));
+    if (onProgress && aiNotice) onProgress(aiNotice, "ocr");
+    allRows.push(...await ocrOrderImages(ocrImages, customer, (m) => onProgress && onProgress(m, "ocr")));
   }
+  allRows.readSource = { ai: aiCount, ocr: ocrImages.length, reason: ocrReason };
   return allRows;
 }
 
