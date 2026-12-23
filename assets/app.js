@@ -1633,6 +1633,7 @@ function ensureDeleteModal() {
     </div>`;
   document.body.appendChild(wrap);
   wrap.addEventListener("click", (e) => { if (e.target === wrap) closeDeleteModal(); });
+  wrap.addEventListener("keydown", (e) => { if (e.key === "Escape") closeDeleteModal(); if (e.key === "Enter" && e.target.id !== "deleteCancel") e.preventDefault(); });
   $("#deleteCancel").addEventListener("click", closeDeleteModal);
   /* Một trình xử lý duy nhất cho nút xác nhận, phân nhánh theo loại xoá.
      Trước đây nút này vừa có addEventListener (xoá đơn lẻ) vừa bị gán

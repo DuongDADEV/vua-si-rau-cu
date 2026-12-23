@@ -3247,3 +3247,7 @@ tr.delivery-dragging.delivery-settling{
 /* Tóm tắt tổng phiếu ở đầu màn hình rà soát đọc ảnh */
 .msg-invoice-total{margin:0 0 12px;padding:9px 14px;border-radius:12px;border:1px solid #9fd8ae;background:#e7f6ec;color:#146c2e;font-size:14px;font-weight:600;line-height:1.45;white-space:normal;overflow-wrap:anywhere;max-width:100%}
 .msg-invoice-total.is-mismatch{border-color:#f3d9a8;background:#fff4e0;color:#8a5a00}
+
+/* Hộp xác nhận: nút cao dễ bấm, điện thoại hai nút chia đều không tràn */
+.confirm-actions .btn{min-height:46px;padding:11px 20px}
+@media(max-width:480px){.confirm-wrap{padding:14px}.confirm-modal{padding:18px}.confirm-actions{display:grid;grid-template-columns:1fr 1fr}.confirm-actions .btn{width:100%}}
