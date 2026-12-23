@@ -3289,3 +3289,5 @@ tr.delivery-dragging.delivery-settling{
 
 /* Khối tóm tắt tổng phiếu vừa độ dài câu như khối cảnh báo vàng */
 .msg-invoice-total{display:block;width:fit-content;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+
+.msg-order-intro strong{color:#1d7a3a;font-weight:700}
