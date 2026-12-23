@@ -3934,6 +3934,7 @@ function renderMsgOrder() {
             btn.textContent = kind === "ai" ? "AI đang đọc…" : "Đang đọc ảnh…";
           });
           st.readSource = photoRows.readSource || null;
+          st.invoiceSummaries = photoRows.invoiceSummaries || [];
           rows = rows.concat(photoRows);
           if (!photoRows.length) rows.push({ raw: "", name: "", product: "", qty: 0, unit: "kg", price: 0, note: "", priceSource: "", status: "check", suggestions: [], confirmedNew: false, qtyMissing: true,
             ocrWarnings: ["Chưa đọc chắc dòng nào · thêm tay dòng có số lượng"], reviewed: false });
@@ -3973,6 +3974,7 @@ function renderMsgOrder() {
       : st.readSource.ai
         ? `<p class="msg-source-badge is-mixed">✦ Đọc bằng AI Gemini ${st.readSource.ai} ảnh · OCR dự phòng ${st.readSource.ocr} ảnh${st.readSource.reason ? " (" + esc(st.readSource.reason) + ")" : ""}</p>`
         : `<p class="msg-source-badge is-ocr">Đọc bằng OCR dự phòng${st.readSource.reason ? " — " + esc(st.readSource.reason) : ""}</p>`) : ""}
+    ${(st.invoiceSummaries || []).map((x) => `<p class="msg-invoice-total${x.mismatch ? " is-mismatch" : ""}">${x.mismatch ? "⚠ " : ""}${esc(x.text)}</p>`).join("")}
     ${needCheck ? `<p class="msg-order-warn">⚠ ${needCheck} dòng vàng cần kiểm tra · chưa kiểm tra hết chưa lưu được</p>` : ""}
     ${st.images.length ? `<div class="msg-review-layout"><aside class="msg-review-photos">
       <b>Ảnh gốc để đối chiếu</b>
@@ -5178,11 +5180,16 @@ function aiRowsToDraft(ai, customer, sourceImage) {
     rows.push(matched);
   }
   const total = ai.totalThousand !== null && ai.totalThousand !== undefined ? Math.round(num(ai.totalThousand) * 1000) : null;
-  if (rows.length && total !== null && hasAmount && Math.abs(sumAmount - total) > Math.max(1000, total * 0.02))
-    rows[rows.length - 1].ocrWarnings = [...rows[rows.length - 1].ocrWarnings,
-      `Lệch tổng: các dòng ${money(sumAmount)} · phiếu ghi ${money(total)}`];
-  if (rows.length && ai.generalNote)
-    rows[rows.length - 1].ocrWarnings = [...rows[rows.length - 1].ocrWarnings, `Lưu ý: ${ai.generalNote}`];
+  /* Lưu ý tổng toàn phiếu là tóm tắt ở đầu màn hình rà soát, không gắn
+     vào thẻ một mặt hàng. Khớp thì báo khớp, lệch thì tô vàng kiểm tra. */
+  if (rows.length && total !== null && hasAmount) {
+    const mismatch = Math.abs(sumAmount - total) > Math.max(1000, total * 0.02);
+    rows.invoiceSummary = { mismatch, text: mismatch
+      ? `Tổng phiếu ${money(total)} · các dòng cộng ${money(sumAmount)} · kiểm tra lại`
+      : `Tổng phiếu ${money(total)} · khớp các dòng` };
+  } else if (rows.length && ai.generalNote) {
+    rows.invoiceSummary = { mismatch: false, text: `Lưu ý: ${ai.generalNote}` };
+  }
   return rows;
 }
 async function readOrderImagesSmart(images, customer, onProgress) {
@@ -5193,7 +5200,7 @@ async function readOrderImagesSmart(images, customer, onProgress) {
     rows.readSource = { ai: 0, ocr: images.length, reason: "Bản demo đọc bằng OCR trong trình duyệt" };
     return rows;
   }
-  const allRows = [], ocrImages = [];
+  const allRows = [], ocrImages = [], invoiceSummaries = [];
   let aiNotice = "", aiCount = 0, ocrReason = "";
   for (let idx = 0; idx < images.length; idx++) {
     try {
@@ -5203,6 +5210,7 @@ async function readOrderImagesSmart(images, customer, onProgress) {
       const rows = aiRowsToDraft(ai, customer, idx + 1);
       if (!rows.length) throw new Error("AI chưa đọc ra dòng nào");
       aiCount++;
+      if (rows.invoiceSummary) invoiceSummaries.push(rows.invoiceSummary);
       allRows.push(...rows);
     } catch (e) {
       ocrImages.push(images[idx]);
@@ -5217,6 +5225,7 @@ async function readOrderImagesSmart(images, customer, onProgress) {
     allRows.push(...await ocrOrderImages(ocrImages, customer, (m) => onProgress && onProgress(m, "ocr")));
   }
   allRows.readSource = { ai: aiCount, ocr: ocrImages.length, reason: ocrReason };
+  allRows.invoiceSummaries = invoiceSummaries;
   return allRows;
 }
 

@@ -3243,3 +3243,7 @@ tr.delivery-dragging.delivery-settling{
 .msg-draft-row .cell-note,.msg-draft-row .msg-warn-text,.msg-draft-row .msg-raw,.msg-order-warn,.msg-suggest{white-space:normal;overflow-wrap:anywhere;word-break:normal;max-width:100%}
 .msg-draft-row{min-width:0;overflow:hidden}
 .msg-review-rows,.msg-draft-list{min-width:0}
+
+/* Tóm tắt tổng phiếu ở đầu màn hình rà soát đọc ảnh */
+.msg-invoice-total{margin:0 0 12px;padding:9px 14px;border-radius:12px;border:1px solid #9fd8ae;background:#e7f6ec;color:#146c2e;font-size:14px;font-weight:600;line-height:1.45;white-space:normal;overflow-wrap:anywhere;max-width:100%}
+.msg-invoice-total.is-mismatch{border-color:#f3d9a8;background:#fff4e0;color:#8a5a00}
