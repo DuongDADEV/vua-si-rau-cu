@@ -3251,3 +3251,15 @@ tr.delivery-dragging.delivery-settling{
 /* Hộp xác nhận: nút cao dễ bấm, điện thoại hai nút chia đều không tràn */
 .confirm-actions .btn{min-height:46px;padding:11px 20px}
 @media(max-width:480px){.confirm-wrap{padding:14px}.confirm-modal{padding:18px}.confirm-actions{display:grid;grid-template-columns:1fr 1fr}.confirm-actions .btn{width:100%}}
+
+/* Súp Lơ tập trung khi AI xử lý ảnh */
+.msg-read-status.is-ai{border-radius:18px;padding:4px 14px 4px 6px}
+.msg-read-status.is-ai::before{display:none}
+.msg-read-mascot{width:38px;height:38px;object-fit:contain;flex:0 0 auto;animation:supLoFocus 1.1s ease-in-out infinite;transform-origin:50% 85%}
+.msg-read-dots i{font-style:normal;animation:supLoDot 1.2s ease-in-out infinite}
+.msg-read-dots i:nth-child(2){animation-delay:.18s}
+.msg-read-dots i:nth-child(3){animation-delay:.36s}
+@keyframes supLoFocus{0%,100%{transform:translateY(0) rotate(-2.5deg)}50%{transform:translateY(-2.5px) rotate(2.5deg)}}
+@keyframes supLoDot{0%,60%,100%{opacity:.25}30%{opacity:1}}
+@media (max-width:560px){.msg-read-status{max-width:100%}.msg-read-mascot{width:34px;height:34px}}
+@media (prefers-reduced-motion:reduce){.msg-read-mascot,.msg-read-dots i{animation:none}}

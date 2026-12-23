@@ -3930,7 +3930,8 @@ function renderMsgOrder() {
         try {
           const photoRows = await readOrderImagesSmart(st.images, st.customer, (msg, kind) => {
             status.hidden = false;
-            status.textContent = msg;
+            if (kind === "ai") status.innerHTML = `<img class="msg-read-mascot" src="https://nexflow.pro.vn/sot-rau-app/assets/sup-lo-focus.png?v=1" alt="" aria-hidden="true"><span>${esc(msg)}<span class="msg-read-dots" aria-hidden="true"><i>.</i><i>.</i><i>.</i></span></span>`;
+            else status.textContent = msg;
             status.className = "msg-read-status " + (kind === "ai" ? "is-ai" : "is-ocr");
             btn.textContent = kind === "ai" ? "AI đang đọc…" : "Đang đọc ảnh…";
           });
@@ -5205,7 +5206,7 @@ async function readOrderImagesSmart(images, customer, onProgress) {
   let aiNotice = "", aiCount = 0, ocrReason = "";
   for (let idx = 0; idx < images.length; idx++) {
     try {
-      if (onProgress) onProgress(`✦ AI đang xử lý ${idx + 1}/${images.length} trang…`, "ai");
+      if (onProgress) onProgress(`Chờ chút, Súp Lơ AI đang xử lý ảnh ${idx + 1}/${images.length} trang`, "ai");
       const image = await aiImageDataUrl(images[idx].file);
       const ai = await apiFetch("/api/ai/read-order", { method: "POST", body: { image, customer } });
       const rows = aiRowsToDraft(ai, customer, idx + 1);
