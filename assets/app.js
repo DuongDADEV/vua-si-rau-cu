@@ -4001,6 +4001,7 @@ function renderMsgOrder() {
         </div>
         ${r.raw ? `<div class="cell-note msg-raw">Đọc từ ảnh${r.sourceImage ? " " + r.sourceImage : ""}: ${esc(r.raw)}</div>` : ""}
         ${[...new Set(r.ocrWarnings || [])].filter((w, wi, arr) => !w.includes("Có phải") || arr.findIndex((x) => x.includes("Có phải")) === wi).map((w) => `<div class="cell-note msg-warn-text">⚠ ${esc(w)}</div>`).join("")}
+        ${r.unitAmbiguous ? `<div class="msg-suggest"><span>Đơn vị đúng là:</span>${(r.unitOptions || ["bó", "kg", "g"]).map((u) => `<button type="button" class="btn small ghost msg-unit-pick" data-i="${i}" data-unit="${esc(u)}">${u === "g" ? "160g = 0,16kg" : `${esc(r.qty)} ${esc(u)}`}</button>`).join("")}</div>` : ""}
         ${(r.ocrWarnings || []).length && !r.reviewed ? `<button type="button" class="btn small ghost msg-reviewed" data-i="${i}">Đã kiểm tra dòng này</button>` : ""}
         ${r.note ? `<div class="cell-note">Ghi chú trong tin: ${esc(r.note)}</div>` : ""}
         ${r.qtyMissing ? `<div class="cell-note msg-warn-text">Chưa rõ số lượng · nhập tay</div>` : ""}
@@ -4045,6 +4046,16 @@ function renderMsgOrder() {
     syncNums();
     const r = st.rows[Number(b.dataset.i)];
     r.product = r.name; r.confirmedNew = true; r.status = "ok";
+    renderMsgOrder();
+  }));
+  body.querySelectorAll(".msg-unit-pick").forEach((b) => b.addEventListener("click", () => {
+    syncNums();
+    const r = st.rows[Number(b.dataset.i)];
+    if (b.dataset.unit === "g") { r.qty = 0.16; r.unit = "kg"; }
+    else r.unit = b.dataset.unit;
+    r.unitAmbiguous = false;
+    r.ocrWarnings = (r.ocrWarnings || []).filter((w) => !w.includes("Đơn vị chưa rõ"));
+    if (!r.ocrWarnings.length) r.reviewed = true;
     renderMsgOrder();
   }));
   body.querySelectorAll(".msg-reviewed").forEach((b) => b.addEventListener("click", () => {
@@ -5149,7 +5160,7 @@ function aiRowsToDraft(ai, customer, sourceImage) {
     if (r.confidence && r.confidence !== "cao")
       warnings.push(r.note ? r.note.replace(/^AI chưa chắc( dòng này)?[:\s—-]*/i, "").replace(/, kiểm tra lại/g, " · kiểm tra lại") : "AI chưa chắc · đối chiếu ảnh gốc");
     else if (r.note && !convertedGrams) warnings.push(r.note);
-    if (!unit && qty > 0) warnings.push("Chưa rõ đơn vị · đang để kg");
+    if (!unit && qty > 0) warnings.push("Đơn vị chưa rõ · chọn ở dưới");
     const matched = matchOrderRow({ raw: r.rawText || `${r.name} ${qty || ""}${unit || ""}`.trim(), name: r.name,
       qty: qty > 0 ? qty : 0, unit: unit || "kg", note: "", priceHint: price,
       qtyMissing: !(qty > 0), ocrWarnings: warnings }, customer);
@@ -5161,6 +5172,9 @@ function aiRowsToDraft(ai, customer, sourceImage) {
       matched.ocrWarnings = [...matched.ocrWarnings, `Tên trên phiếu: ${r.name} · Có phải ${matched.suggestions[0]}?`];
     if (price > 0) matched.priceSource = "giá trên phiếu";
     matched.sourceImage = sourceImage;
+    matched.unitAmbiguous = !!r.unitAmbiguous;
+    matched.unitOptions = Array.isArray(r.unitOptions) ? r.unitOptions : [];
+    if (matched.unitAmbiguous && !matched.unitOptions.length) matched.unitOptions = ["bó", "kg", "g"];
     rows.push(matched);
   }
   const total = ai.totalThousand !== null && ai.totalThousand !== undefined ? Math.round(num(ai.totalThousand) * 1000) : null;
