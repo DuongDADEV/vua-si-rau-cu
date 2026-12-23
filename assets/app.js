@@ -429,10 +429,10 @@ const saleGoods = (s) => num(s.kgReal) * num(s.price);
    vận chuyển nhập trên từng đơn bán được cộng dồn vào chi phí ở Lãi lỗ
    theo ngày để thấy lãi thực (ví dụ hàng 900k, vận chuyển 50k ->
    khách trả 900k, lãi bị trừ 50k chi phí vận chuyển). */
-const saleTotal = (s) => saleGoods(s);
-const saleDebt = (s) => Math.round(saleTotal(s) - num(s.paid));
-const buyTotal = (p) => num(p.kgReal) * num(p.price);
-const buyDebt = (p) => Math.round(buyTotal(p) - num(p.paid));
+const saleTotal = (s) => Math.round(saleGoods(s)); /* làm tròn từng đơn: tổng khách = cộng các đơn, không nợ ma 1đ */
+const saleDebt = (s) => Math.max(0, saleTotal(s) - Math.round(num(s.paid)));
+const buyTotal = (p) => Math.round(num(p.kgReal) * num(p.price));
+const buyDebt = (p) => Math.max(0, buyTotal(p) - Math.round(num(p.paid)));
 /* Hoá đơn tổng (món lẻ lặt vặt, chỉ biết tổng tiền): lưu trong cùng bảng
    Nhập hàng/Bán sỉ với Loại rau củ = "Hoá đơn tổng", kg nhận/cân thực = 1,
    đơn giá = tổng tiền hoá đơn. Nhờ vậy thành tiền, lãi lỗ, công nợ tính
@@ -454,8 +454,14 @@ const noteCell = (note) => {
 const productCell = (r) => isLump(r)
   ? `${lumpBadge}${noteCell(r.note)}`
   : `<b>${esc(r.product)}</b>${noteCell(r.note)}`;
-const kgRealOf = (r) => isLump(r) ? 0 : num(r.kgReal);
-const kgOrderOf = (r) => isLump(r) ? 0 : num(r.kgOrder);
+const unitKeyOf = (r) => String((r && r.unit) || "kg").trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d");
+const isKgUnit = (r) => ["", "kg", "ki", "ky", "kilogram"].includes(unitKeyOf(r));
+const unitLabelOf = (r) => isKgUnit(r) ? "kg" : String(r.unit || "").trim().toLowerCase();
+/* Chỉ đơn vị kg mới vào tồn/dự trù kg; thùng/bó/quả giữ đơn vị riêng, không giả thành kg. */
+const kgRealOf = (r) => isLump(r) || !isKgUnit(r) ? 0 : num(r.kgReal);
+const kgOrderOf = (r) => isLump(r) || !isKgUnit(r) ? 0 : num(r.kgOrder);
+const qtyTextOf = (r, field) => isLump(r) ? "—" : `${num(r[field]).toLocaleString("vi-VN", { maximumFractionDigits: 3 })} ${unitLabelOf(r)}`;
+const qtyUnitText = (v, unit) => `${num(v).toLocaleString("vi-VN", { maximumFractionDigits: 3 })} ${unit || "kg"}`;
 
 /* Công nợ theo hạn từng khách, có thể đặt hạn riêng từng đơn bán:
    tiền đã thu được trừ vào đơn nợ CŨ NHẤT trước (FIFO theo ngày bán),
@@ -468,9 +474,8 @@ function debtStatusOf(debt, creditDays, lots, today) {
   if (debt <= 0) return { key: "paid", label: "Đã trả đủ", note: "", level: "green", dueDate: "", daysLeft: null, overdueDays: 0 };
   const open = (lots || []).filter((l) => l.remaining > 0)
     .map((l) => {
-      const own = hasCreditDays(l.creditDays) ? Math.max(0, Math.round(Number(l.creditDays))) : null;
-      const shared = hasCreditDays(creditDays) ? Math.max(0, Math.round(Number(creditDays))) : null;
-      const days = own !== null ? own : shared;
+      /* Hạn nợ một nguồn duy nhất: hồ sơ khách. Hạn ghi trên đơn cũ không còn dùng. */
+      const days = hasCreditDays(creditDays) ? Math.max(0, Math.round(Number(creditDays))) : null;
       return { ...l, creditDaysUsed: days, dueDate: days === null ? "" : addDaysISO(l.date, days) };
     })
     .filter((l) => l.dueDate)
@@ -486,28 +491,36 @@ function debtStatusOf(debt, creditDays, lots, today) {
   return { key: "normal", label: "Bình thường", note: "", level: "green", dueDate: nearest.dueDate, daysLeft, overdueDays: 0 };
 }
 function customerDebt(name, creditDays) {
-  const rows = DB.sales.filter((s) => s.customer === name).slice()
+  /* Ghi nhận theo ngày bán/giao: đơn ngày tương lai chưa vào công nợ hôm nay.
+     FIFO một cách duy nhất theo tiền đã thu từng đơn, đơn cũ nhất trước:
+     phần còn nợ của mỗi đơn = tổng đơn (đã làm tròn) - đã thu của chính đơn đó. */
+  const today = todayISO();
+  const allRows = DB.sales.filter((s) => s.customer === name).slice()
     .sort((a, b) => a.date.localeCompare(b.date) || String(a.id).localeCompare(String(b.id)));
-  const total = Math.round(sum(rows, saleTotal)), paid = Math.round(sum(rows, (s) => num(s.paid))), debt = total - paid;
-  /* Phân bổ tổng tiền đã thu vào các đơn cũ nhất trước. */
-  let pool = paid;
+  const rows = allRows.filter((s) => s.date <= today);
+  const futureRows = allRows.filter((s) => s.date > today);
+  const total = sum(rows, saleTotal);
+  const paid = sum(rows, (s) => Math.round(num(s.paid)));
   const lots = rows.map((s) => {
-    const amount = Math.round(saleTotal(s));
-    const covered = Math.max(0, Math.min(amount, pool));
-    pool -= covered;
-    return { date: s.date, amount, remaining: amount - covered, creditDays: s.creditDays };
+    const amount = saleTotal(s);
+    const paidRow = Math.round(num(s.paid));
+    return { id: s.id, date: s.date, amount, paid: paidRow, remaining: Math.max(0, amount - paidRow) };
   }).filter((l) => l.remaining > 0);
+  const debt = sum(lots, (l) => l.remaining);
+  const overpaid = sum(rows, (s) => Math.max(0, Math.round(num(s.paid)) - saleTotal(s)));
   const oldest = lots.length ? lots[0].date : "";
-  const age = oldest ? Math.max(0, daysBetween(oldest, todayISO())) : 0;
+  const age = oldest ? Math.max(0, daysBetween(oldest, today)) : 0;
   const last = rows.length ? rows.map((s) => s.date).sort().slice(-1)[0] : "";
   const status = debtStatusOf(debt, creditDays, lots);
-  return { total, paid, debt, oldest, age, last, lots, status, dueDate: status.dueDate };
+  return { total, paid, debt, overpaid, futureTotal: sum(futureRows, saleTotal),
+    futureDebt: sum(futureRows, saleDebt), futureCount: futureRows.length,
+    oldest, age, last, lots, status, dueDate: status.dueDate };
 }
 /* Thu tiền khách trả: phân bổ vào các đơn còn nợ CŨ NHẤT trước (FIFO),
    chỉ tăng "đã thu" từng đơn, giữ nguyên đơn bán/doanh thu/tồn kho.
    Không thu quá tổng nợ ròng của khách. */
 function allocateCustomerPayment(name, amount) {
-  const rows = DB.sales.filter((s) => s.customer === name).slice()
+  const rows = DB.sales.filter((s) => s.customer === name && s.date <= todayISO()).slice()
     .sort((a, b) => a.date.localeCompare(b.date) || String(a.id).localeCompare(String(b.id)));
   let remaining = Math.round(num(amount));
   const updates = [];
@@ -528,15 +541,9 @@ function allCustomers() {
     ...DB.quotes.map((q) => q.customer), ...(DB.quoteBooks || []).map((b) => b.customer)]);
   return names.map((name) => {
     const master = DB.customers.find((c) => c.name === name);
-    /* Hạn nợ một nguồn duy nhất là hồ sơ khách. Dữ liệu cũ có thể chỉ ghi
-       hạn trên đơn bán (nhập ở Bán sỉ) mà hồ sơ còn trống: khôi phục hiển
-       thị từ đơn bán gần nhất có ghi hạn, không tự bịa cho khách chưa đặt. */
-    let creditDays = master && master.creditDays !== undefined ? master.creditDays : "";
-    if (!hasCreditDays(creditDays)) {
-      const fromSale = DB.sales.filter((x) => x.customer === name && hasCreditDays(x.creditDays))
-        .sort((a, b) => String(a.date).localeCompare(String(b.date)) || String(a.id).localeCompare(String(b.id))).slice(-1)[0];
-      if (fromSale) creditDays = Math.max(0, Math.round(Number(fromSale.creditDays)));
-    }
+    /* Hạn nợ một nguồn duy nhất là hồ sơ khách: bỏ trống trên hồ sơ là chưa đặt,
+       không khôi phục từ hạn ghi trên đơn bán cũ. */
+    const creditDays = master && master.creditDays !== undefined ? master.creditDays : "";
     return { id: master ? master.id : "", name, limit: master ? num(master.limit) : 0,
       creditDays, note: master ? master.note : "", ...customerDebt(name, creditDays) };
   });
@@ -578,12 +585,12 @@ function debtWarnings() {
 function dayFigures(date) {
   const revenue = sum(DB.sales.filter((s) => s.date === date), saleTotal);
   const importCost = sum(DB.purchases.filter((p) => p.date === date), buyTotal);
-  const c = DB.dayCosts.find((d) => d.date === date);
+  const dayCostRows = DB.dayCosts.filter((d) => d.date === date); /* trùng chi phí ngày: cộng tất cả, khớp tổng tháng */
   const packFromSales = sum(DB.sales.filter((s) => s.date === date), (s) => num(s.packFee));
-  const packOther = c ? num(c.packCost) : 0;
+  const packOther = sum(dayCostRows, (d) => num(d.packCost));
   const shipFromSales = sum(DB.sales.filter((s) => s.date === date), (s) => num(s.shipFee));
-  const pack = packFromSales + packOther, ship = shipFromSales + (c ? num(c.shipCost) : 0);
-  const staff = c ? num(c.staffCount) * num(c.staffWage) : 0, other = c ? num(c.otherCost) : 0;
+  const pack = packFromSales + packOther, ship = shipFromSales + sum(dayCostRows, (d) => num(d.shipCost));
+  const staff = sum(dayCostRows, (d) => num(d.staffCount) * num(d.staffWage)), other = sum(dayCostRows, (d) => num(d.otherCost));
   const costs = pack + ship + staff + other;
   return { revenue, importCost, pack, packFromSales, packOther, ship, shipFromSales, staff, other, costs, profit: revenue - importCost - costs };
 }
@@ -601,15 +608,15 @@ function monthlyFigures() {
     return byMonth.get(key);
   };
   const touch = (r, date) => { if (date && date > r.lastDate) r.lastDate = date; };
-  for (const s of DB.sales) { const k = monthKeyOf(s.date); if (k) { const r = ensure(k); r.revenue += saleTotal(s); r.costs += num(s.packFee) + num(s.shipFee); r.orders += 1; touch(r, s.date); } }
-  for (const p of DB.purchases) { const k = monthKeyOf(p.date); if (k) { const r = ensure(k); r.importCost += buyTotal(p); touch(r, p.date); } }
-  for (const d of DB.dayCosts) {
+  for (const s of DB.sales.filter((x) => x.date <= todayISO())) { const k = monthKeyOf(s.date); if (k) { const r = ensure(k); r.revenue += saleTotal(s); r.costs += num(s.packFee) + num(s.shipFee); r.orders += 1; touch(r, s.date); } }
+  for (const p of DB.purchases.filter((x) => x.date <= todayISO())) { const k = monthKeyOf(p.date); if (k) { const r = ensure(k); r.importCost += buyTotal(p); touch(r, p.date); } }
+  for (const d of DB.dayCosts.filter((x) => x.date <= todayISO())) {
     const k = monthKeyOf(d.date); if (!k) continue;
     const r = ensure(k);
     r.costs += num(d.packCost) + num(d.shipCost) + num(d.staffCount) * num(d.staffWage) + num(d.otherCost);
     touch(r, d.date);
   }
-  const latestAll = [...DB.sales.map((x) => x.date), ...DB.purchases.map((x) => x.date), ...DB.dayCosts.map((x) => x.date)].filter(Boolean).sort().slice(-1)[0] || "";
+  const latestAll = [...DB.sales.map((x) => x.date), ...DB.purchases.map((x) => x.date), ...DB.dayCosts.map((x) => x.date)].filter((d) => d && d <= todayISO()).sort().slice(-1)[0] || "";
   for (const r of byMonth.values()) {
     r.profit = r.revenue - r.importCost - r.costs;
     r.noCost = r.revenue > 0 && r.importCost === 0 && r.costs === 0;
@@ -639,17 +646,24 @@ function monthlyFigures() {
   return keys.map((k) => ensure(k));
 }
 function stockRows() {
+  /* Tồn hiện tại tính tới hôm nay: đơn bán/giao ngày tương lai chưa trừ tồn,
+     phiếu nhập ngày tương lai chưa cộng tồn. Hao hụt trùng mặt hàng cộng tất cả. */
+  const today = todayISO();
   const products = uniq([...DB.catalog.map((c) => c.name),
     ...DB.purchases.filter((p) => !isLump(p)).map((p) => p.product),
     ...DB.sales.filter((x) => !isLump(x)).map((x) => x.product)]);
   return products.map((product) => {
-    const bought = sum(DB.purchases.filter((p) => p.product === product && !isLump(p)), (p) => num(p.kgReal));
-    const sold = sum(DB.sales.filter((x) => x.product === product && !isLump(x)), (x) => num(x.kgReal));
-    const sp = DB.spoilage.find((h) => h.product === product);
-    const damaged = sp ? num(sp.damaged) : 0;
-    const stock = Math.round((bought - sold - damaged) * 10) / 10;
-    return { id: sp ? sp.id : "", product, bought, sold, damaged, stock, lossPct: bought > 0 ? (damaged / bought) * 100 : 0, note: sp ? sp.note : "" };
-  }).filter((r) => r.bought || r.sold || r.damaged);
+    const bought = sum(DB.purchases.filter((p) => p.product === product && !isLump(p) && p.date <= today), (p) => num(p.kgReal));
+    const sold = sum(DB.sales.filter((x) => x.product === product && !isLump(x) && x.date <= today), kgRealOf);
+    const nonKgSold = DB.sales.filter((x) => x.product === product && !isLump(x) && x.date <= today && !isKgUnit(x))
+      .map((x) => `${num(x.kgReal).toLocaleString("vi-VN", { maximumFractionDigits: 3 })} ${unitLabelOf(x)}`);
+    const spoilRows = DB.spoilage.filter((h) => h.product === product);
+    const damaged = sum(spoilRows, (h) => num(h.damaged));
+    const stock = Math.round((bought - sold - damaged) * 1000) / 1000;
+    return { id: spoilRows.length ? spoilRows[0].id : "", product, bought, sold, damaged, stock,
+      nonKgSold, lossPct: bought > 0 ? (damaged / bought) * 100 : 0,
+      note: spoilRows.map((h) => h.note).filter(Boolean).join("; ") };
+  }).filter((r) => r.bought || r.sold || r.damaged || r.nonKgSold.length);
 }
 
 /* ---------- Lưu trữ ---------- */
@@ -1578,6 +1592,12 @@ async function submitForm(ev) {
   if ((collection === "purchases" || collection === "sales") && lumpMode && !(num(values.amount) > 0)) {
     $("#formError").textContent = "Vui lòng nhập tổng tiền hoá đơn lớn hơn 0."; return;
   }
+  if (collection === "sales" || collection === "purchases") {
+    const formTotal = lumpMode ? Math.round(num(values.amount)) : Math.round(num(values.kgReal) * num(values.price));
+    if (Math.round(num(values.paid)) > formTotal) {
+      $("#formError").textContent = `Số tiền đã trả (${money(values.paid)}) lớn hơn tổng tiền (${money(formTotal)}). Hãy nhập không quá tổng tiền.`; return;
+    }
+  }
   const existing = id ? (DB[collection] || []).find((r) => r.id === id) : null;
   const record = { ...(existing || {}), id: id || uid(), ...values };
   if (collection === "purchases" || collection === "sales") {
@@ -1655,6 +1675,52 @@ function closeDeleteModal() {
   pendingDelete = null;
   const wrap = $("#deleteWrap");
   if (wrap) wrap.hidden = true;
+}
+let appConfirmResolve = null;
+function ensureAppConfirmModal() {
+  let wrap = $("#appConfirmWrap");
+  if (wrap) return wrap;
+  wrap = document.createElement("div");
+  wrap.className = "modal-wrap confirm-wrap";
+  wrap.id = "appConfirmWrap";
+  wrap.hidden = true;
+  wrap.innerHTML = `
+    <div class="modal confirm-modal" role="alertdialog" aria-modal="true" aria-labelledby="appConfirmTitle" aria-describedby="appConfirmBody">
+      <div class="modal-head"><h2 id="appConfirmTitle"></h2></div>
+      <p class="confirm-body" id="appConfirmBody"></p>
+      <div class="modal-actions confirm-actions">
+        <button type="button" class="btn ghost" id="appConfirmCancel">Huỷ</button>
+        <button type="button" class="btn" id="appConfirmOk"></button>
+      </div>
+    </div>`;
+  document.body.appendChild(wrap);
+  const finish = (value) => {
+    wrap.hidden = true;
+    const resolve = appConfirmResolve;
+    appConfirmResolve = null;
+    if (resolve) resolve(value);
+  };
+  wrap.addEventListener("click", (e) => { if (e.target === wrap) finish(false); });
+  wrap.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") finish(false);
+    if (e.key === "Enter" && wrap.dataset.danger === "1" && e.target.id !== "appConfirmCancel") e.preventDefault();
+  });
+  $("#appConfirmCancel").addEventListener("click", () => finish(false));
+  $("#appConfirmOk").addEventListener("click", () => finish(true));
+  return wrap;
+}
+function appConfirm({ title, body, confirmText = "Đồng ý", danger = false }) {
+  const wrap = ensureAppConfirmModal();
+  if (appConfirmResolve) appConfirmResolve(false);
+  wrap.dataset.danger = danger ? "1" : "";
+  $("#appConfirmTitle").textContent = title;
+  $("#appConfirmBody").innerHTML = body;
+  const ok = $("#appConfirmOk");
+  ok.textContent = confirmText;
+  ok.className = "btn" + (danger ? " danger" : "");
+  wrap.hidden = false;
+  (danger ? $("#appConfirmCancel") : ok).focus();
+  return new Promise((resolve) => { appConfirmResolve = resolve; });
 }
 function confirmDelete(collection, id) {
   const record = (DB[collection] || []).find((r) => r.id === id);
@@ -2555,7 +2621,7 @@ const matchSearch = (obj) => !searchText || JSON.stringify(obj).toLowerCase().in
 
 /* Tổng quan */
 function viewDashboard() {
-  const dates = uniq(DB.sales.map((s) => s.date));
+  const dates = uniq(DB.sales.filter((x) => x.date <= todayISO()).map((s) => s.date));
   const latest = dates.length ? dates[dates.length - 1] : todayISO();
   const fig = dayFigures(latest);
   const totalDebt = sum(allCustomers(), (c) => Math.max(0, c.debt));
@@ -2564,7 +2630,7 @@ function viewDashboard() {
   const delivery = DB.sales.filter((s) => s.date === latest);
   /* Biểu đồ ngày: 14 ngày liên tục kết thúc ở ngày dữ liệu mới nhất (hoặc hôm nay nếu mới hơn),
      ngày không bán hiện 0 — đơn nợ cũ cách xa không bị nối thành xu hướng giả. */
-  const latestAll = uniq([...DB.sales.map((s) => s.date), ...DB.purchases.map((s) => s.date), ...DB.dayCosts.map((d) => d.date)]).slice(-1)[0] || todayISO();
+  const latestAll = uniq([...DB.sales.map((s) => s.date), ...DB.purchases.map((s) => s.date), ...DB.dayCosts.map((d) => d.date)].filter((d) => d <= todayISO())).slice(-1)[0] || todayISO();
   const rangeEnd = todayISO() > latestAll ? todayISO() : latestAll;
   const rangeStart = addDaysISO(rangeEnd, -13);
   const dailyRows = Array.from({ length: 14 }, (_, i) => {
@@ -2580,7 +2646,7 @@ function viewDashboard() {
   const periodKey = monthKeyOf(latestAll);
   const periodLabel = `Tháng ${monthLabel(periodKey)} đến ${dmy(latestAll).slice(0, 5)}`;
   const periodShort = `Tháng ${monthLabel(periodKey)}`;
-  const monthSales = DB.sales.filter((x) => monthKeyOf(x.date) === periodKey);
+  const monthSales = DB.sales.filter((x) => monthKeyOf(x.date) === periodKey && x.date <= todayISO());
   const monthRevenue = sum(monthSales, saleTotal);
   const revenueByCustomer = customers.map((c) => {
       const rows = monthSales.filter((x) => x.customer === c.name);
@@ -2799,8 +2865,25 @@ const cellText = (v) => {
 const cellNumber = (v) => {
   if (typeof v === "number") return v;
   if (v && typeof v === "object" && v.result !== undefined) return cellNumber(v.result);
-  const s = cellText(v).replace(/[^\d.,-]/g, "");
-  return s ? num(s) : 0;
+  let t = cellText(v).replace(/\s/g, "").replace(/(đ|vnd|vnđ)$/i, "");
+  if (!t) return 0;
+  const neg = t.startsWith("-") || /^\(.*\)$/.test(t);
+  t = t.replace(/[()]/g, "").replace(/^-/, "").replace(/[^\d.,]/g, "");
+  if (!t) return 0;
+  /* Giá dạng chữ kiểu Việt/quốc tế: 30.000 / 30,000 / 1.500.000 là ngăn nghìn;
+     30.000,5 và 30,000.5 có thập phân; 30,5 / 30.5 là thập phân. */
+  const grouped = (sep) => new RegExp("^\\d{1,3}(" + (sep === "." ? "\\." : ",") + "\\d{3})+$").test(t);
+  let out;
+  if (t.includes(".") && t.includes(",")) {
+    const dec = t.lastIndexOf(",") > t.lastIndexOf(".") ? "," : ".";
+    const thou = dec === "," ? "." : ",";
+    out = Number(t.split(thou).join("").replace(dec, "."));
+  } else if (grouped(".") || grouped(",")) {
+    out = Number(t.replace(/[.,]/g, ""));
+  } else {
+    out = Number(t.replace(",", "."));
+  }
+  return isFinite(out) ? (neg ? -out : out) : 0;
 };
 /* Đọc một sheet báo giá theo mẫu khách gửi. Trả về thông tin bảng + mặt hàng,
    hoặc null nếu sheet không có cột TÊN HÀNG/ĐƠN GIÁ. */
@@ -3719,7 +3802,7 @@ function parseOrderSegment(seg) {
     const score = (unitRaw ? 3 : 0) + (atStart || atEnd ? 2 : 0);
     if (!best || score > best.score) best = { qty: msgQtyValue(m[1]), unitRaw, index: m.index, len: m[0].length, score };
   }
-  let qty = 1, unit = "kg", qtyMissing = false;
+  let qty = 0, unit = "kg", qtyMissing = false; /* thiếu số lượng để 0, không tự thành 1kg */
   if (best && best.qty > 0) {
     qty = best.qty;
     const u = best.unitRaw;
@@ -3967,7 +4050,7 @@ function renderMsgOrder() {
     if (st.customer) ta.focus(); else $("#msgCustomer").focus();
     return;
   }
-  const total = sum(st.rows, (r) => num(r.qty) * num(r.price));
+  const total = sum(st.rows, (r) => Math.round(num(r.qty) * num(r.price)));
   const needCheck = st.rows.filter((r) => (r.status === "check" && !r.confirmedNew) || ((r.ocrWarnings || []).length && !r.reviewed)).length;
   body.innerHTML = `
     <p class="msg-order-intro">Đơn của <b>${esc(st.customer)}</b> — kiểm tra từng món, sửa số lượng hoặc giá nếu chưa đúng, rồi bấm <b>Lưu đơn</b>.</p>
@@ -3984,9 +4067,9 @@ function renderMsgOrder() {
     </aside><div class="msg-review-rows">` : ""}
     <div class="msg-draft-head">
       <div class="field"><label for="msgDate">Ngày giao</label>${dateInputHTML("msgDate", st.date)}</div>
-      <div class="field"><label for="msgCredit">Số ngày được nợ (đơn này)</label>
+      <div class="field"><label for="msgCredit">Số ngày được nợ</label>
         <input id="msgCredit" type="number" min="0" step="1" value="${esc(st.creditDays)}" placeholder="Để trống = hạn chung">
-        <span class="field-hint">Để trống thì theo hạn chung của khách</span></div>
+        <span class="field-hint">Nhập tại đây sẽ lưu làm hạn nợ của khách ở Công nợ; để trống thì giữ hạn đã đặt</span></div>
     </div>
     <div class="msg-draft-list">
       ${st.rows.map((r, i) => `
@@ -4076,7 +4159,7 @@ function renderMsgOrder() {
   body.querySelectorAll(".msg-review-photos img").forEach((img) => img.addEventListener("click", () => img.classList.toggle("zoomed")));
   $("#msgAddRow").addEventListener("click", () => {
     syncNums();
-    st.rows.push({ raw: "", name: "", product: "", qty: 1, unit: "kg", price: 0, note: "", priceSource: "", status: "check", suggestions: [], confirmedNew: false, qtyMissing: false, ocrWarnings: [], reviewed: true });
+    st.rows.push({ raw: "", name: "", product: "", qty: 0, unit: "kg", price: 0, note: "", priceSource: "", status: "check", suggestions: [], confirmedNew: false, qtyMissing: false, ocrWarnings: [], reviewed: true });
     renderMsgOrder();
   });
   $("#msgBack").addEventListener("click", () => { syncNums(); st.step = 1; renderMsgOrder(); });
@@ -4088,10 +4171,10 @@ function renderMsgOrderTotals() {
   document.querySelectorAll(".msg-draft-row").forEach((rowEl, i) => {
     const r = st.rows[i];
     const el = rowEl.querySelector(".msg-line-total b");
-    if (el && r) el.textContent = money(num(r.qty) * num(r.price));
+    if (el && r) el.textContent = money(Math.round(num(r.qty) * num(r.price)));
   });
   const totalEl = document.querySelector(".msg-draft-total");
-  if (totalEl) totalEl.innerHTML = `Tổng tiền đơn: <b>${money(sum(st.rows, (r) => num(r.qty) * num(r.price)))}</b> · ${st.rows.length} món`;
+  if (totalEl) totalEl.innerHTML = `Tổng tiền đơn: <b>${money(sum(st.rows, (r) => Math.round(num(r.qty) * num(r.price))))}</b> · ${st.rows.length} món`;
 }
 function applyMsgProduct(i, name) {
   const st = msgOrderState;
@@ -4104,7 +4187,7 @@ function applyMsgProduct(i, name) {
   if (found) { r.price = found.price; r.priceSource = found.source; }
   renderMsgOrder();
 }
-function saveMsgOrder() {
+async function saveMsgOrder() {
   const st = msgOrderState;
   if (!st) return;
   const err = $("#msgOrderError");
@@ -4113,7 +4196,20 @@ function saveMsgOrder() {
   const unchecked = st.rows.filter((r) => (r.status === "check" && !r.confirmedNew) || ((r.ocrWarnings || []).length && !r.reviewed));
   if (unchecked.length) { err.textContent = "Còn dòng vàng chưa kiểm tra · bấm “Đã kiểm tra dòng này” trước khi lưu"; return; }
   const bad = rows.find((r) => !(num(r.qty) > 0));
-  if (bad) { err.textContent = `Món “${bad.product}” chưa có số lượng lớn hơn 0.`; return; }
+  if (bad) { err.textContent = `Món “${bad.product}” chưa có số lượng lớn hơn 0 · nhập tay trước khi lưu.`; return; }
+  const negPrice = rows.find((r) => num(r.price) < 0);
+  if (negPrice) { err.textContent = `Món “${negPrice.product}” có giá âm · sửa lại trước khi lưu.`; return; }
+  const zeroPrice = rows.filter((r) => !(num(r.price) > 0));
+  const mismatch = (st.invoiceSummaries || []).some((x) => x.mismatch);
+  if (zeroPrice.length || mismatch) {
+    const parts = [];
+    if (zeroPrice.length) parts.push(`${zeroPrice.length} món đang giá 0đ (${zeroPrice.map((r) => r.product).join(", ")})`);
+    if (mismatch) parts.push("tổng các dòng đang lệch tổng ghi trên phiếu");
+    const ok = await appConfirm({ title: "Kiểm tra trước khi lưu",
+      body: `Đơn có ${parts.join(" và ")}. Bạn đã đối chiếu và vẫn muốn lưu không?`,
+      confirmText: "Vẫn lưu đơn", danger: true });
+    if (!ok) { err.textContent = "Chưa lưu · sửa giá hoặc đối chiếu lại tổng phiếu rồi bấm Lưu đơn."; return; }
+  }
   const ops = [];
   const existingNames = new Set((DB.catalog || []).map((c) => msgNorm(c.name)));
   const newItems = [];
@@ -4126,7 +4222,7 @@ function saveMsgOrder() {
   if (newItems.length) ops.push({ type: "bulkAdd", collection: "catalog", records: newItems });
   const records = rows.map((r) => ({
     id: uid(), date: st.date || todayISO(), customer: st.customer, product: r.product,
-    kgOrder: num(r.qty), kgReal: num(r.qty), price: num(r.price),
+    kgOrder: num(r.qty), kgReal: num(r.qty), unit: String(r.unit || "kg").trim().toLowerCase(), price: num(r.price),
     packFee: 0, shipFee: 0, paid: 0,
     creditDays: st.creditDays === "" ? "" : Math.max(0, Math.round(num(st.creditDays))),
     note: [r.unit && msgNorm(r.unit) !== "kg" ? `${r.qty} ${r.unit}` : "", r.note || "", r.sourceImage ? "Đơn từ ảnh đặt hàng" : "Đơn từ tin nhắn"].filter(Boolean).join(" · ")
@@ -5301,9 +5397,9 @@ function viewSales() {
       ? `<div class="cell-note">Hạn riêng: ${Math.max(0, Math.round(Number(s.creditDays)))} ngày</div>` : "";
     return `<tr${bulkRowClass("sales", s)}>${bulkSelectCell("sales", s)}${cells([
       { label: "Ngày", html: dmy(s.date) },
-      { label: "Khách sỉ", html: `<b>${esc(s.customer)}</b>`, wrap: true, pri: 2 },
+      { label: "Khách sỉ", html: `<b>${esc(s.customer)}</b>${s.date > todayISO() ? `<div class="cell-note">Đơn ngày tương lai · chưa tính công nợ</div>` : ""}`, wrap: true, pri: 2 },
       { label: "Loại rau củ", html: `${productCell(s)}${credit}`, wrap: true, pri: 1 },
-      { label: "Kg cân / đặt", num: true, pri: 5, html: isLump(s) ? "—" : `${kg(s.kgReal)}<div class="cell-note">đặt ${kg(s.kgOrder)}</div>` },
+      { label: "Kg cân / đặt", num: true, pri: 5, html: isLump(s) ? "—" : `${qtyTextOf(s, "kgReal")}<div class="cell-note">đặt ${qtyTextOf(s, "kgOrder")}</div>` },
       { label: "Giá/kg", num: true, html: isLump(s) ? "—" : money(s.price) },
       { label: "Bao bì / VC", num: true, html: isLump(s) ? "—" : `${money(num(s.packFee))}<div class="cell-note">VC ${money(num(s.shipFee))}</div>` },
       { label: "Tổng / đã thu", num: true, pri: 3, html: `<b>${money(saleTotal(s))}</b><div class="cell-note">đã thu ${money(s.paid)}</div>` },
@@ -5467,20 +5563,23 @@ function deliveryPackRows(groups) {
   const byProduct = new Map();
   for (const g of groups) for (const r of g.rows) {
     if (isLump(r)) continue;
-    if (!byProduct.has(r.product)) byProduct.set(r.product, { product: r.product, orders: 0, kgOrder: 0, kgReal: 0, need: 0, byCustomer: [] });
-    const v = byProduct.get(r.product);
+    const pkey = r.product + "|" + unitLabelOf(r);
+    if (!byProduct.has(pkey)) byProduct.set(pkey, { product: r.product, unit: unitLabelOf(r), orders: 0, kgOrder: 0, kgReal: 0, need: 0, byCustomer: [] });
+    const v = byProduct.get(pkey);
     v.orders++; v.kgOrder += num(r.kgOrder); v.kgReal += num(r.kgReal);
     const need = num(r.kgReal) > 0 ? num(r.kgReal) : num(r.kgOrder);
     v.need += need;
     v.byCustomer.push({ name: g.name, need, weighed: num(r.kgReal) > 0 });
   }
   return [...byProduct.values()].map((v) => {
-    const bought = sum(DB.purchases.filter((x) => x.product === v.product && !isLump(x)), (x) => num(x.kgReal));
-    const damaged = sum(DB.spoilage.filter((x) => x.product === v.product), (x) => num(x.damaged));
-    const soldOther = sum(DB.sales.filter((x) => x.product === v.product && !isLump(x) && !selectedIds.has(x.id)), (x) => num(x.kgReal));
-    const available = Math.round((bought - damaged - soldOther) * 10) / 10;
-    const need = Math.round(v.need * 10) / 10;
-    return { ...v, need, available, shortage: Math.max(0, Math.round((need - available) * 10) / 10) };
+    const isKg = v.unit === "kg";
+    const packDate = typeof deliveryDate !== "undefined" && deliveryDate ? deliveryDate : todayISO();
+    const bought = isKg ? sum(DB.purchases.filter((x) => x.product === v.product && !isLump(x) && x.date <= packDate), (x) => num(x.kgReal)) : 0;
+    const damaged = isKg ? sum(DB.spoilage.filter((x) => x.product === v.product), (x) => num(x.damaged)) : 0;
+    const soldOther = isKg ? sum(DB.sales.filter((x) => x.product === v.product && !isLump(x) && !selectedIds.has(x.id) && x.date <= packDate), kgRealOf) : 0;
+    const available = isKg ? Math.round((bought - damaged - soldOther) * 1000) / 1000 : null;
+    const need = Math.round(v.need * 1000) / 1000;
+    return { ...v, need, available, shortage: isKg ? Math.max(0, Math.round((need - available) * 1000) / 1000) : 0 };
   }).sort((a, b) => b.shortage - a.shortage || a.product.localeCompare(b.product, "vi"));
 }
 /* Dự trù nhập hàng theo từng ngày giao riêng, tách hai con số để
@@ -5525,35 +5624,37 @@ function deliveryForecastRows(groups, date) {
   const byProduct = new Map();
   for (const g of groups) for (const r of g.rows) {
     if (isLump(r)) continue;
-    if (!byProduct.has(r.product)) {
-      byProduct.set(r.product, { product: r.product, orders: 0, ordered: 0, customers: new Map() });
+    const fkey = r.product + "|" + unitLabelOf(r);
+    if (!byProduct.has(fkey)) {
+      byProduct.set(fkey, { product: r.product, unit: unitLabelOf(r), orders: 0, ordered: 0, customers: new Map() });
     }
-    const v = byProduct.get(r.product);
+    const v = byProduct.get(fkey);
     const ordered = num(r.kgOrder) > 0 ? num(r.kgOrder) : num(r.kgReal);
     v.orders++;
     v.ordered += ordered;
     v.customers.set(g.name, (v.customers.get(g.name) || 0) + ordered);
   }
   return [...byProduct.values()].map((v) => {
-    const bought = sum(DB.purchases.filter((x) => x.product === v.product && !isLump(x) && x.date <= date),
-      (x) => num(x.kgReal));
-    const damaged = sum(DB.spoilage.filter((x) => x.product === v.product), (x) => num(x.damaged));
-    const soldBefore = sum(DB.sales.filter((x) => x.product === v.product && !isLump(x) && x.date < date),
-      (x) => num(x.kgReal));
-    const ordered = Math.round(v.ordered * 10) / 10;
-    const available = Math.round((bought - damaged - soldBefore) * 10) / 10;
-    const checked = forecastStockCheck(date, v.product);
+    const isKg = v.unit === "kg";
+    const bought = isKg ? sum(DB.purchases.filter((x) => x.product === v.product && !isLump(x) && x.date <= date),
+      (x) => num(x.kgReal)) : 0;
+    const damaged = isKg ? sum(DB.spoilage.filter((x) => x.product === v.product), (x) => num(x.damaged)) : 0;
+    const soldBefore = isKg ? sum(DB.sales.filter((x) => x.product === v.product && !isLump(x) && x.date < date),
+      kgRealOf) : 0;
+    const ordered = Math.round(v.ordered * 1000) / 1000;
+    const available = isKg ? Math.round((bought - damaged - soldBefore) * 1000) / 1000 : null;
+    const checked = isKg ? forecastStockCheck(date, v.product) : null;
     const effectiveAvailable = checked === null ? available : checked;
-    const shortage = Math.max(0, Math.round((ordered - effectiveAvailable) * 10) / 10);
+    const shortage = isKg ? Math.max(0, Math.round((ordered - effectiveAvailable) * 1000) / 1000) : 0;
     return {
-      product: v.product,
+      product: v.product, unit: v.unit,
       orders: v.orders,
       ordered,
       available,
       checked,
       effectiveAvailable,
       shortage,
-      surplus: Math.max(0, Math.round((effectiveAvailable - ordered) * 10) / 10),
+      surplus: isKg ? Math.max(0, Math.round((effectiveAvailable - ordered) * 1000) / 1000) : 0,
       byCustomer: [...v.customers.entries()].map(([name, qty]) => ({ name, qty: Math.round(qty * 10) / 10 }))
     };
   }).sort((a, b) => b.shortage - a.shortage || a.product.localeCompare(b.product, "vi"));
@@ -5839,7 +5940,7 @@ function bindDeliveryOrder(root) {
     const forecastRows = deliveryForecastRows(groups, deliveryDate);
     const needImport = forecastRows.filter((r) => r.shortage > 0);
     const text = `Dự trù nhập hàng ngày ${dmy(deliveryDate)}:\n` +
-      `Tổng cần giao: ${kg(sum(forecastRows, (r) => r.ordered))} · Cần nhập sau trừ tồn: ${kg(sum(needImport, (r) => r.shortage))}\n` +
+      `Tổng cần giao (kg): ${kg(sum(forecastRows.filter((r) => r.unit === "kg"), (r) => r.ordered))} · Cần nhập sau trừ tồn: ${kg(sum(needImport, (r) => r.shortage))}\n` +
       needImport.map((r) => `- ${r.product}: cần giao ${kg(r.ordered)}, tồn hệ thống ${kg(r.available)}${r.checked === null ? "" : `, tồn kiểm tra ${kg(r.checked)}`}, cần nhập ${kg(r.shortage)}`).join("\n");
     try { await navigator.clipboard.writeText(text); toast("Đã sao chép danh sách cần nhập, dán gửi nhà cung cấp là được.", "success"); }
     catch (e) { toast("Chưa sao chép được, bạn chụp màn hình danh sách này nhé.", "error"); }
@@ -6260,10 +6361,10 @@ function viewDelivery() {
     ${tableHTML([{ label: "Loại rau củ" }, { label: "Cần soạn", num: true }, { label: "Chia theo khách" }, { label: "Còn trong vựa", num: true }, { label: "Đủ / thiếu" }],
       pack.map((r) => `<tr class="${r.shortage > 0 ? "delivery-short-row" : ""}">${cells([
         { label: "Loại rau củ", html: `<b>${esc(r.product)}</b><div class="cell-note">${r.orders} đơn</div>`, wrap: true, pri: 1 },
-        { label: "Cần soạn", num: true, pri: 2, html: `<b>${kg(r.need)}</b><div class="cell-note">cân ${kg(r.kgReal)} · đặt ${kg(r.kgOrder)}</div>` },
-        { label: "Chia theo khách", wrap: true, pri: 3, html: r.byCustomer.map((c) => `<span class="delivery-chip">${esc(c.name)} · ${kg(c.need)}${c.weighed ? "" : " (chưa cân)"}</span>`).join(" ") },
-        { label: "Còn trong vựa", num: true, pri: 4, html: kg(Math.max(0, r.available)) },
-        { label: "Đủ / thiếu", pri: 5, html: r.shortage > 0 ? `<span class="pill orange">Thiếu ${kg(r.shortage)}</span>` : `<span class="pill green">Đủ hàng</span>` }
+        { label: "Cần soạn", num: true, pri: 2, html: `<b>${qtyUnitText(r.need, r.unit)}</b><div class="cell-note">cân ${qtyUnitText(r.kgReal, r.unit)} · đặt ${qtyUnitText(r.kgOrder, r.unit)}</div>` },
+        { label: "Chia theo khách", wrap: true, pri: 3, html: r.byCustomer.map((c) => `<span class="delivery-chip">${esc(c.name)} · ${qtyUnitText(c.need, r.unit)}${c.weighed ? "" : " (chưa cân)"}</span>`).join(" ") },
+        { label: "Còn trong vựa", num: true, pri: 4, html: r.available === null ? `<span class="cell-note">Đơn vị ${esc(r.unit)} · kiểm tra tồn tay, không tính kg</span>` : kg(Math.max(0, r.available)) },
+        { label: "Đủ / thiếu", pri: 5, html: r.available === null ? `<span class="pill orange">Kiểm tra tồn ${esc(r.unit)}</span>` : r.shortage > 0 ? `<span class="pill orange">Thiếu ${kg(r.shortage)}</span>` : `<span class="pill green">Đủ hàng</span>` }
       ])}</tr>`).join(""), "", { noActions: true, className: "delivery-pack-table" })}
     ${lumpCount ? `<p class="delivery-order-hint" style="margin-top:10px">Có ${lumpCount} hoá đơn tổng trong chuyến này: xem ghi chú ở danh sách đi giao và trên phiếu in, không tính kg soạn.</p>` : ""}
   </div>` : `<div class="card"><p class="empty">Chưa chọn khách nào, hoặc chuyến này chỉ có hoá đơn tổng. Tích chọn khách ở bước Đi giao để xem hàng cần soạn.</p></div>`;
@@ -6280,7 +6381,7 @@ function viewDelivery() {
     <div class="forecast-summary" aria-label="Hai con số dự trù">
       <div class="forecast-summary-card forecast-total-card">
         <span>Tổng cần giao</span>
-        <b>${kg(sum(forecast, (r) => r.ordered))}</b>
+        <b>${kg(sum(forecast.filter((r) => r.unit === "kg"), (r) => r.ordered))}</b>${forecast.some((r) => r.unit !== "kg") ? `<small>Ngoài kg: ${forecast.filter((r) => r.unit !== "kg").map((r) => `${esc(r.product)} ${qtyUnitText(r.ordered, r.unit)}`).join(" · ")}</small>` : ""}
         <small>${forecast.length} loại · ${groups.length} khách</small>
       </div>
       <div class="forecast-summary-card forecast-need-card">
@@ -6291,11 +6392,11 @@ function viewDelivery() {
     </div>
     ${tableHTML([{ label: "Loại rau củ" }, { label: "Tổng cần giao", num: true }, { label: "Tồn hệ thống", num: true }, { label: "Tồn kiểm tra sáng nay", num: true }, { label: "Cần nhập sau trừ tồn", num: true }],
       forecast.map((r) => `<tr class="${r.shortage > 0 ? "delivery-short-row" : ""}" data-forecast-row data-forecast-ordered="${r.ordered}" data-forecast-system="${r.available}">${cells([
-        { label: "Loại rau củ", html: `<b>${esc(r.product)}</b><div class="cell-note">${r.byCustomer.length} khách · ${r.orders} đơn</div><div class="forecast-customers">${r.byCustomer.map((c) => `<span class="delivery-chip">${esc(c.name)} · ${kg(c.qty)}</span>`).join(" ")}</div>`, wrap: true, pri: 1 },
-        { label: "Tổng cần giao", num: true, pri: 2, html: `<b class="forecast-ordered-kg">${kg(r.ordered)}</b>` },
-        { label: "Tồn hệ thống", num: true, pri: 3, html: `${kg(r.available)}${r.available < 0 ? `<div class="cell-note">Tồn đang âm</div>` : ""}` },
-        { label: "Tồn kiểm tra sáng nay", num: true, pri: 4, html: `<span class="forecast-stock-check"><input type="text" inputmode="decimal" autocomplete="off" data-forecast-stock-check="${esc(r.product)}" value="${r.checked === null ? "" : String(r.checked).replace(".", ",")}" placeholder="${String(Math.max(0, r.available)).replace(".", ",")}" aria-label="Tồn kiểm tra sáng nay của ${esc(r.product)} tính bằng kg"><span>kg</span></span><div class="cell-note" data-forecast-stock-diff>${r.checked === null ? "Chưa kiểm tra: tính theo tồn hệ thống" : r.checked === r.available ? "Khớp tồn hệ thống" : `Lệch ${kg(Math.abs(Math.round((r.checked - r.available) * 10) / 10))} so với hệ thống`}</div><button class="forecast-stock-reset" type="button" data-forecast-stock-reset="${esc(r.product)}" ${r.checked === null ? "hidden" : ""}>Về tồn hệ thống</button>` },
-        { label: "Cần nhập sau trừ tồn", num: true, pri: 5, html: `<span data-forecast-need>${r.shortage > 0
+        { label: "Loại rau củ", html: `<b>${esc(r.product)}</b><div class="cell-note">${r.byCustomer.length} khách · ${r.orders} đơn</div><div class="forecast-customers">${r.byCustomer.map((c) => `<span class="delivery-chip">${esc(c.name)} · ${qtyUnitText(c.qty, r.unit)}</span>`).join(" ")}</div>`, wrap: true, pri: 1 },
+        { label: "Tổng cần giao", num: true, pri: 2, html: `<b class="forecast-ordered-kg">${qtyUnitText(r.ordered, r.unit)}</b>` },
+        { label: "Tồn hệ thống", num: true, pri: 3, html: r.available === null ? `<span class="cell-note">Không tính vào tồn kg</span>` : `${kg(r.available)}${r.available < 0 ? `<div class="cell-note">Tồn đang âm</div>` : ""}` },
+        { label: "Tồn kiểm tra sáng nay", num: true, pri: 4, html: r.available === null ? `<span class="cell-note">Kiểm tra tồn ${esc(r.unit)} bằng tay</span>` : `<span class="forecast-stock-check"><input type="text" inputmode="decimal" autocomplete="off" data-forecast-stock-check="${esc(r.product)}" value="${r.checked === null ? "" : String(r.checked).replace(".", ",")}" placeholder="${String(Math.max(0, r.available)).replace(".", ",")}" aria-label="Tồn kiểm tra sáng nay của ${esc(r.product)} tính bằng kg"><span>kg</span></span><div class="cell-note" data-forecast-stock-diff>${r.checked === null ? "Chưa kiểm tra: tính theo tồn hệ thống" : r.checked === r.available ? "Khớp tồn hệ thống" : `Lệch ${kg(Math.abs(Math.round((r.checked - r.available) * 10) / 10))} so với hệ thống`}</div><button class="forecast-stock-reset" type="button" data-forecast-stock-reset="${esc(r.product)}" ${r.checked === null ? "hidden" : ""}>Về tồn hệ thống</button>` },
+        { label: "Cần nhập sau trừ tồn", num: true, pri: 5, html: r.available === null ? `<span class="pill orange">Kiểm tra tồn ${esc(r.unit)}</span>` : `<span data-forecast-need>${r.shortage > 0
           ? `<b class="delivery-import-kg">${kg(r.shortage)}</b>`
           : `<span class="pill green">Đủ hàng</span>${r.surplus > 0 ? `<div class="cell-note">Dư ${kg(r.surplus)}</div>` : ""}`}</span>` }
       ])}</tr>`).join(""), "", { noActions: true, className: "delivery-forecast-table" })}
@@ -6314,7 +6415,7 @@ function viewDelivery() {
     const kgOrder = sum(g.rows, kgOrderOf);
     const items = g.rows.map((s) => `<div class="delivery-item">
         <div class="delivery-item-product">${productCell(s)}</div>
-        <div class="delivery-item-kg">${isLump(s) ? "—" : `${kg(s.kgReal)}<span>đặt ${kg(s.kgOrder)}</span>`}</div>
+        <div class="delivery-item-kg">${isLump(s) ? "—" : `${qtyTextOf(s, "kgReal")}<span>đặt ${qtyTextOf(s, "kgOrder")}</span>`}</div>
         <div class="delivery-item-money"><span>Tổng</span><b>${money(saleTotal(s))}</b></div>
         <div class="delivery-item-debt"><span>Còn nợ</span>${saleDebt(s) > 0 ? `<b class="debt">${money(saleDebt(s))}</b>` : `<b class="delivery-paid">Đã trả đủ</b>`}</div>
         <div class="delivery-item-menu">${rowMenuBtn("sales", s.id)}</div>
@@ -6459,7 +6560,7 @@ function stockNextActionsHTML(rows) {
 }
 
 function profitNextActionsHTML() {
-  const dates = uniq([...DB.dayCosts.map((d) => d.date), ...DB.sales.map((s) => s.date)]).sort();
+  const dates = uniq([...DB.dayCosts.map((d) => d.date), ...DB.sales.map((s) => s.date), ...DB.purchases.map((p) => p.date)].filter((d) => d <= todayISO())).sort();
   const items = [];
   const missingCost = dates.filter((d) => DB.sales.some((s) => s.date === d) && !DB.dayCosts.some((c) => c.date === d));
   if (missingCost.length) {
@@ -6522,7 +6623,7 @@ function viewDebt() {
       { label: "Khách sỉ", html: `<b>${esc(c.name)}</b>`, wrap: true, pri: 1 },
       { label: "Hạn nợ", num: true, html: unset ? (canEditDebt && suggestSetDays ? `<button type="button" class="debt-days-link" data-debt-days="${esc(c.name)}" title="Bấm để đặt hạn nợ">Đặt hạn ngay</button>` : "Chưa đặt") : (num(c.creditDays) === 0 ? "Trả ngay" : `${num(c.creditDays)} ngày`), pri: 5 },
       { label: "Tổng / đã thu", num: true, html: `${money(c.total)}<div class="cell-note">đã thu ${money(c.paid)}</div>` },
-      { label: "Còn nợ", num: true, pri: 2, html: c.debt > 0 ? `<span class="debt${st.key === "overdue" || st.key === "due" ? " over" : ""}">${money(c.debt)}</span>` : `<span class="pill green">Không còn nợ</span>` },
+      { label: "Còn nợ", num: true, pri: 2, html: (c.debt > 0 ? `<span class="debt${st.key === "overdue" || st.key === "due" ? " over" : ""}">${money(c.debt)}</span>` : `<span class="pill green">Không còn nợ</span>`) + (c.futureCount ? `<div class="cell-note">${c.futureCount} đơn ngày tương lai (${money(c.futureDebt)}) chưa tính nợ</div>` : "") },
       { label: "Đến hạn / nợ cũ nhất", html: c.debt > 0 && c.dueDate ? `<b class="debt-due-date">${dmy(c.dueDate)}</b><div class="cell-note debt-age-note"><span class="nowrap">nợ từ ${c.oldest ? dmy(c.oldest) : "—"}</span> · <span class="nowrap">${c.age} ngày</span></div>` : (c.debt > 0 && c.oldest ? `<b class="debt-due-date">${dmy(c.oldest)}</b><div class="cell-note debt-age-note"><span class="nowrap">nợ cũ nhất</span> · <span class="nowrap">${c.age} ngày</span></div>` : "—"), pri: 4 },
       { label: "Trạng thái", html: warn, pri: 3 }
     ])}${actions}</tr>`;
@@ -6553,7 +6654,7 @@ function viewStock() {
       : `<td class="actions-cell"><div class="actions"><button class="btn small edit" data-add="spoilage">Ghi hao hụt</button></div></td>`;
     return `<tr>${cells([
       { label: "Loại rau củ", html: `<b>${esc(r.product)}</b>`, pri: 1 },
-      { label: "Nhập / bán", num: true, html: `${kg(r.bought)}<div class="cell-note">bán ${kg(r.sold)}</div>` },
+      { label: "Nhập / bán", num: true, html: `${kg(r.bought)}<div class="cell-note">bán ${kg(r.sold)}${r.nonKgSold && r.nonKgSold.length ? ` · ngoài kg: ${esc(r.nonKgSold.join(", "))} (không trừ tồn kg)` : ""}</div>` },
       { label: "Hỏng/héo", num: true, pri: 3, html: `${kg(r.damaged)}<div class="cell-note">${r.lossPct.toLocaleString("vi-VN", { maximumFractionDigits: 1 })}%</div>` },
       { label: "Tồn", num: true, pri: 2, html: r.stock < 0 ? `<span class="neg">${kg(r.stock)}</span> <span class="pill red">Tồn âm</span>` : `<b>${kg(r.stock)}</b>` }
     ])}${actions}</tr>`;
@@ -6570,7 +6671,8 @@ function viewStock() {
 
 /* Lãi lỗ theo ngày */
 function viewProfit() {
-  const dates = uniq([...DB.dayCosts.map((d) => d.date), ...DB.sales.map((s) => s.date)]).sort().reverse()
+  const dates = uniq([...DB.dayCosts.map((d) => d.date), ...DB.sales.map((s) => s.date), ...DB.purchases.map((p) => p.date)]
+    .filter((d) => d <= todayISO())).sort().reverse()
     .filter((d) => matchSearch({ date: d, text: dmy(d) }));
   const body = dates.map((date) => {
     const f = dayFigures(date);
@@ -6586,7 +6688,7 @@ function viewProfit() {
       { label: "Lãi ngày", num: true, pri: 2, html: `<b class="${f.profit < 0 ? "neg" : "pos"}">${money(f.profit)}</b><div class="cell-note">tổng chi ${money(f.costs)}</div>` }
     ])}${actions}</tr>`;
   }).join("");
-  const profitEnd = uniq([...DB.sales.map((x) => x.date), ...DB.dayCosts.map((x) => x.date)]).slice(-1)[0] || todayISO();
+  const profitEnd = uniq([...DB.sales.map((x) => x.date), ...DB.dayCosts.map((x) => x.date), ...DB.purchases.map((x) => x.date)].filter((d) => d <= todayISO())).slice(-1)[0] || todayISO();
   const chartRows = Array.from({ length: 7 }, (_, i) => {
     const d = addDaysISO(profitEnd, i - 6);
     const f = dayFigures(d);
