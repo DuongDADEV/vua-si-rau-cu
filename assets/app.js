@@ -490,12 +490,16 @@ function debtStatusOf(debt, creditDays, lots, today) {
   if (daysLeft <= 3) return { key: "soon", label: "Sắp đến hạn", note: `Còn ${daysLeft} ngày`, level: "orange", dueDate: nearest.dueDate, daysLeft, overdueDays: 0 };
   return { key: "normal", label: "Bình thường", note: "", level: "green", dueDate: nearest.dueDate, daysLeft, overdueDays: 0 };
 }
+/* Khóa tên khách/mặt hàng: trim + gọn khoảng trắng + thường hoá.
+   Tên hiển thị đầu tiên theo khóa là tên chuẩn, không bỏ dấu. */
+const nameKeyOf = (v) => String(v ?? "").trim().replace(/\s+/g, " ").toLowerCase();
+const cleanDisplayName = (v) => String(v ?? "").trim().replace(/\s+/g, " ");
 function customerDebt(name, creditDays) {
   /* Ghi nhận theo ngày bán/giao: đơn ngày tương lai chưa vào công nợ hôm nay.
      FIFO một cách duy nhất theo tiền đã thu từng đơn, đơn cũ nhất trước:
      phần còn nợ của mỗi đơn = tổng đơn (đã làm tròn) - đã thu của chính đơn đó. */
   const today = todayISO();
-  const allRows = DB.sales.filter((s) => s.customer === name).slice()
+  const allRows = DB.sales.filter((s) => nameKeyOf(s.customer) === nameKeyOf(name)).slice()
     .sort((a, b) => a.date.localeCompare(b.date) || String(a.id).localeCompare(String(b.id)));
   const rows = allRows.filter((s) => s.date <= today);
   const futureRows = allRows.filter((s) => s.date > today);
@@ -519,8 +523,8 @@ function customerDebt(name, creditDays) {
 /* Thu tiền khách trả: phân bổ vào các đơn còn nợ CŨ NHẤT trước (FIFO),
    chỉ tăng "đã thu" từng đơn, giữ nguyên đơn bán/doanh thu/tồn kho.
    Không thu quá tổng nợ ròng của khách. */
-function allocateCustomerPayment(name, amount) {
-  const rows = DB.sales.filter((s) => s.customer === name && s.date <= todayISO()).slice()
+function allocateCustomerPayment(name, amount, db) {
+  const rows = (db || DB).sales.filter((s) => nameKeyOf(s.customer) === nameKeyOf(name) && s.date <= todayISO()).slice()
     .sort((a, b) => a.date.localeCompare(b.date) || String(a.id).localeCompare(String(b.id)));
   let remaining = Math.round(num(amount));
   const updates = [];
@@ -537,10 +541,20 @@ function allocateCustomerPayment(name, amount) {
   return { updates, allocated: Math.round(num(amount)) - remaining, leftover: remaining };
 }
 function allCustomers() {
-  const names = uniq([...DB.customers.map((c) => c.name), ...DB.sales.map((s) => s.customer),
-    ...DB.quotes.map((q) => q.customer), ...(DB.quoteBooks || []).map((b) => b.customer)]);
+  /* Gộp biến thể hoa/thường/khoảng trắng của cùng khách về tên hiển thị
+     đầu tiên (hồ sơ khách trước, rồi đơn bán, báo giá). */
+  const displayByKey = new Map();
+  const remember = (name) => {
+    const key = nameKeyOf(name);
+    if (key && !displayByKey.has(key)) displayByKey.set(key, cleanDisplayName(name));
+  };
+  DB.customers.forEach((c) => remember(c.name));
+  DB.sales.forEach((x) => remember(x.customer));
+  (DB.quotes || []).forEach((q) => remember(q.customer));
+  (DB.quoteBooks || []).forEach((b) => remember(b.customer));
+  const names = [...displayByKey.values()].sort((a, b) => a.localeCompare(b, "vi"));
   return names.map((name) => {
-    const master = DB.customers.find((c) => c.name === name);
+    const master = DB.customers.find((c) => nameKeyOf(c.name) === nameKeyOf(name));
     /* Hạn nợ một nguồn duy nhất là hồ sơ khách: bỏ trống trên hồ sơ là chưa đặt,
        không khôi phục từ hạn ghi trên đơn bán cũ. */
     const creditDays = master && master.creditDays !== undefined ? master.creditDays : "";
@@ -798,7 +812,7 @@ function normalizeDateValue(v) {
   return "";
 }
 function normalize(d) {
-  const base = { catalog: [], quotes: [], quoteBooks: [], quoteItems: [], purchases: [], sales: [], customers: [], spoilage: [], dayCosts: [], deliveryOrder: {}, deliveryStatus: {} };
+  const base = { catalog: [], quotes: [], quoteBooks: [], quoteItems: [], purchases: [], sales: [], customers: [], spoilage: [], dayCosts: [], deliveryOrder: {}, deliveryStatus: {}, stockChecks: {} };
   for (const k of Object.keys(base)) {
     if (!Array.isArray(d && d[k])) continue;
     base[k] = d[k].map((row) => {
@@ -844,6 +858,85 @@ function normalize(d) {
       base.deliveryStatus[date] = {};
       for (const [name, status] of Object.entries(byCustomer)) {
         if (["cho_can","chot_can","can_giao","da_giao"].includes(status)) base.deliveryStatus[date][name] = status;
+      }
+    }
+  }
+  /* Chuẩn hoá tên khách/mặt hàng về tên hiển thị đầu tiên theo khóa
+     (trim + gọn khoảng trắng + thường hoá) và gộp hồ sơ/danh mục trùng. */
+  {
+    const customerDisplay = new Map(), productDisplay = new Map();
+    const remember = (map, name) => {
+      const key = nameKeyOf(name);
+      if (key && !map.has(key)) map.set(key, cleanDisplayName(name));
+    };
+    base.customers.forEach((c) => remember(customerDisplay, c.name));
+    base.sales.forEach((x) => remember(customerDisplay, x.customer));
+    base.quotes.forEach((q) => remember(customerDisplay, q.customer));
+    base.quoteBooks.forEach((b) => remember(customerDisplay, b.customer));
+    base.catalog.forEach((c) => remember(productDisplay, c.name));
+    base.quoteItems.forEach((i) => remember(productDisplay, i.name));
+    base.purchases.forEach((p) => { if (!isLump(p)) remember(productDisplay, p.product); });
+    base.sales.forEach((x) => { if (!isLump(x)) remember(productDisplay, x.product); });
+    base.spoilage.forEach((h) => remember(productDisplay, h.product));
+    const cust = (n) => customerDisplay.get(nameKeyOf(n)) || cleanDisplayName(n);
+    const prod = (n) => nameKeyOf(n) === nameKeyOf(LUMP_PRODUCT) ? LUMP_PRODUCT
+      : (productDisplay.get(nameKeyOf(n)) || cleanDisplayName(n));
+    const dedupe = (rows, fields) => {
+      const seen = new Map();
+      for (const row of rows) {
+        const key = nameKeyOf(row.name);
+        if (!key) continue;
+        if (!seen.has(key)) seen.set(key, row);
+        else {
+          const first = seen.get(key);
+          for (const f of fields) {
+            const curEmpty = first[f] === undefined || first[f] === null || first[f] === "" || first[f] === 0;
+            const nextHas = row[f] !== undefined && row[f] !== null && row[f] !== "" && row[f] !== 0;
+            if (curEmpty && nextHas) first[f] = row[f];
+          }
+        }
+      }
+      return [...seen.values()];
+    };
+    base.customers = dedupe(base.customers.map((c) => ({ ...c, name: cust(c.name) })),
+      ["phone", "address", "note", "limit", "creditDays"]);
+    base.catalog = dedupe(base.catalog.map((c) => ({ ...c, name: prod(c.name) })),
+      ["unit", "importPrice", "price", "note"]);
+    base.sales = base.sales.map((x) => ({ ...x, customer: cust(x.customer), product: prod(x.product) }));
+    base.purchases = base.purchases.map((p) => ({ ...p, product: prod(p.product) }));
+    base.quotes = base.quotes.map((q) => ({ ...q, customer: cust(q.customer), product: prod(q.product) }));
+    base.quoteBooks = base.quoteBooks.map((b) => ({ ...b, customer: cust(b.customer) }));
+    base.quoteItems = base.quoteItems.map((i) => ({ ...i, name: prod(i.name) }));
+    base.spoilage = base.spoilage.map((h) => ({ ...h, product: prod(h.product) }));
+    for (const date of Object.keys(base.deliveryOrder)) {
+      const next = [];
+      for (const n of base.deliveryOrder[date]) {
+        const mapped = cust(n);
+        if (!next.some((x) => nameKeyOf(x) === nameKeyOf(mapped))) next.push(mapped);
+      }
+      base.deliveryOrder[date] = next;
+    }
+    for (const date of Object.keys(base.deliveryStatus)) {
+      const next = {};
+      for (const [n, status] of Object.entries(base.deliveryStatus[date])) next[cust(n)] = status;
+      base.deliveryStatus[date] = next;
+    }
+    /* Tồn kiểm tra từ máy chủ: { ngày: { mặt hàng: {qty, baseline, updatedBy, updatedAt} } } */
+    const rawChecks = d && d.stockChecks;
+    if (rawChecks && typeof rawChecks === "object" && !Array.isArray(rawChecks)) {
+      for (const [date, byProduct] of Object.entries(rawChecks)) {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !byProduct || typeof byProduct !== "object") continue;
+        for (const [name, entry] of Object.entries(byProduct)) {
+          const qty = entry && typeof entry === "object" ? Number(entry.qty) : Number(entry);
+          if (!isFinite(qty) || qty < 0) continue;
+          const baseline = entry && typeof entry === "object" && isFinite(Number(entry.baseline))
+            ? Number(entry.baseline) : null;
+          (base.stockChecks[date] = base.stockChecks[date] || {})[prod(name)] = {
+            qty, baseline,
+            updatedBy: entry && typeof entry === "object" ? entry.updatedBy : undefined,
+            updatedAt: entry && typeof entry === "object" ? entry.updatedAt : undefined
+          };
+        }
       }
     }
   }
@@ -948,6 +1041,14 @@ function findRowIndex(rows, op) {
   return idx;
 }
 function applyOp(db, op) {
+  if (op.type === "collect") {
+    const { updates } = allocateCustomerPayment(op.customer, op.amount, db);
+    for (const u of updates) {
+      const idx = db.sales.findIndex((x) => x.id === u.record.id);
+      if (idx >= 0) db.sales[idx] = deriveRecord("sales", u.record, db);
+    }
+    return;
+  }
   if (op.type === "bulk") { for (const sub of op.ops || []) applyOp(db, sub); return; }
   if (op.type === "deleteQuoteBook") {
     if (op.legacy) {
@@ -991,6 +1092,22 @@ function updateSaveIndicator() {
 }
 async function executeOp(op) {
   try {
+    if (op.type === "collect") {
+      /* Thu tiền do máy chủ phân bổ FIFO và khóa dòng, giao diện chỉ
+         hiện trước kết quả dự kiến rồi lấy dữ liệu máy chủ làm gốc. */
+      const data = await apiFetch("/api/collect", { method: "POST",
+        body: { customer: op.customer, amount: op.amount } });
+      const i = pendingOps.indexOf(op);
+      if (i >= 0) pendingOps.splice(i, 1);
+      serverDB = normalize(data.data);
+      mergeDeliveryOrdersFromServer(serverDB.deliveryOrder);
+      writeCache(serverDB);
+      rebuildOptimistic();
+      renderPreserving();
+      updateSaveIndicator();
+      if (!op.immediateSuccess) toast(opSuccessMsg(op), "success");
+      return;
+    }
     let payload;
     if (op.type === "deleteQuoteBook") {
       /* Một yêu cầu duy nhất: hệ thống lưu trữ xoá cả bảng lẫn mặt hàng
@@ -1084,7 +1201,10 @@ async function executeOp(op) {
     rebuildOptimistic();
     renderPreserving();
     if (typeof op.onError === "function") op.onError(e);
-    setStatus("Chưa lưu được — Thử lại", "error", () => enqueueOp(op));
+    /* Thu tiền không tự thử lại bằng nút này để tránh thu trùng khi
+       máy chủ đã ghi mà phản hồi bị mất; người dùng kiểm tra công nợ rồi thu lại. */
+    if (op.type === "collect") setStatus("Chưa thu được — kiểm tra lại công nợ", "error", null);
+    else setStatus("Chưa lưu được — Thử lại", "error", () => enqueueOp(op));
     toast((op.errorLabel || (op.type === "delete" || op.type === "deleteQuoteBook" ? "Chưa xoá được: " : "Chưa lưu được: ")) + friendlySaveError(e), "error");
   }
 }
@@ -1150,6 +1270,9 @@ function quoteGroupOptions() {
   return [...seen.values()];
 }
 
+function isStaffUser() {
+  return typeof currentUser !== "undefined" && !!currentUser && currentUser.role === "staff";
+}
 const SCHEMAS = {
   catalog: {
     title: "loại rau củ",
@@ -1219,7 +1342,11 @@ const SCHEMAS = {
       { key: "note", label: "Ghi chú", type: "text", full: true,
         placeholder: "Ví dụ: tiêu xanh 2 lạng, ngò tây 1 lạng, bí đỏ nụ 1 hộp" }
     ],
-    preview: (r) => r.orderType === "lump"
+    preview: (r) => isStaffUser()
+      ? (r.orderType === "lump"
+        ? `Hoá đơn tổng: <b>${money(num(r.amount))}</b><br>Không tính vào tồn kho, vẫn tính tiền nhập và lãi lỗ.`
+        : `Thành tiền: <b>${money(buyTotal(r))}</b>`)
+      : r.orderType === "lump"
       ? `Hoá đơn tổng: <b>${money(num(r.amount))}</b> · Còn nợ nhà cung cấp: <b>${money(num(r.amount) - num(r.paid))}</b><br>Không tính vào tồn kho, vẫn tính tiền nhập và lãi lỗ.`
       : `Thành tiền: <b>${money(buyTotal(r))}</b> · Còn nợ nhà cung cấp: <b>${money(buyDebt(r))}</b>`
   },
@@ -1287,7 +1414,9 @@ function openForm(collection, record, opts = {}) {
   $("#modalTitle").textContent = opts.title || ((record && record.id ? "Sửa " : "Thêm ") + schema.title);
   $("#formError").textContent = "";
   const wrap = $("#formFields");
-  wrap.innerHTML = schema.fields.map((f) => {
+  const visibleFields = schema.fields.filter((f) =>
+    !(collection === "purchases" && f.key === "paid" && isStaffUser()));
+  wrap.innerHTML = visibleFields.map((f) => {
     let val = record ? record[f.key] : (f.def ?? (f.type === "date" ? todayISO() : ""));
     if (f.key === "orderType") val = record && isLump(record) ? "lump" : "normal";
     if (f.key === "amount") val = record && isLump(record) ? num(record.price) : "";
@@ -1355,7 +1484,7 @@ function openForm(collection, record, opts = {}) {
    điền sẵn (khoá tên để không tạo nhầm khách khác), lưu sẽ tạo hồ sơ cho
    chính khách này; khách đã có hồ sơ thì cập nhật đúng bản ghi theo id. */
 function openCustomerDebtForm(name, title) {
-  const master = DB.customers.find((c) => c.name === name);
+  const master = DB.customers.find((c) => nameKeyOf(c.name) === nameKeyOf(name));
   const record = master || { name, phone: "", address: "", creditDays: "", note: "" };
   openForm("customers", record, {
     title,
@@ -1548,6 +1677,7 @@ function readForm(collection) {
   const out = {};
   for (const f of SCHEMAS[collection].fields) {
     const el = document.getElementById("f-" + f.key);
+    if (!el) { out[f.key] = ""; continue; }
     out[f.key] = f.type === "number" ? (f.allowEmpty && el.value.trim() === "" ? "" : num(el.value)) : f.type === "date" ? (parseDMY(el.value) || "") : el.value.trim();
   }
   return out;
@@ -1828,7 +1958,7 @@ function updateCollectPreview() {
     : `Thu đủ ${money(amount)}, khách <b>hết nợ</b>. Đơn bán và doanh thu vẫn giữ nguyên.`;
 }
 function openCollectModal(name) {
-  const customer = allCustomers().find((c) => c.name === name);
+  const customer = allCustomers().find((c) => nameKeyOf(c.name) === nameKeyOf(name));
   if (!customer || customer.debt <= 0) { toast("Khách này không còn nợ."); return; }
   pendingCollect = { name, debt: Math.round(customer.debt) };
   const wrap = ensureCollectModal();
@@ -1862,10 +1992,9 @@ function submitCollect() {
     return;
   }
   closeCollectModal();
-  const ops = updates.map((u) => ({ type: "edit", collection: "sales", record: u.record, original: u.original }));
-  saveBulk(ops,
-    amount >= debt ? `Đã thu đủ ${money(amount)} của ${name}, khách hết nợ.` : `Đã thu ${money(amount)} của ${name}, còn nợ ${money(debt - amount)}.`,
-    { errorLabel: "Chưa thu tiền được: " });
+  enqueueOp({ type: "collect", customer: name, amount,
+    successMsg: amount >= debt ? `Đã thu đủ ${money(amount)} của ${name}, khách hết nợ.` : `Đã thu ${money(amount)} của ${name}, còn nợ ${money(debt - amount)}.`,
+    errorLabel: "Chưa thu tiền được: " });
 }
 
 function bulkVisibleRows(collection) {
@@ -2795,19 +2924,24 @@ function allQuoteBooks() {
 function findQuoteBook(bookId) {
   return allQuoteBooks().find((b) => b.bookId === bookId) || null;
 }
-/* Giá gợi ý khi ghi đơn bán: ưu tiên bảng đang áp dụng của đúng khách,
-   rồi báo giá cũ còn hạn, cuối cùng giá trong Danh mục & Giá. */
-function suggestedSalePrice(customer, product) {
-  const c = normName(customer), p = normName(product);
+/* Giá gợi ý khi ghi đơn bán theo ngày bán/giao: ưu tiên bảng báo giá
+   của đúng khách chứa ngày đó, cuối cùng giá trong Danh mục & Giá. */
+function suggestedSalePrice(customer, product, dateISO) {
+  const c = nameKeyOf(customer), p = nameKeyOf(product);
   if (!p) return null;
-  const today = todayISO();
-  const books = allQuoteBooks().filter((b) => normName(b.customer) === c &&
-    quoteBookStatus(b).key === "active" && (!b.from || b.from <= today) && (!b.to || b.to >= today));
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(String(dateISO || "")) ? dateISO : todayISO();
+  /* Bảng báo giá áp dụng theo ngày bán/giao của đơn (from <= ngày <= to),
+     không theo hôm nay; bảng nháp không gợi ý. Trùng khoảng thì bảng
+     bắt đầu muộn nhất thắng. */
+  const books = allQuoteBooks()
+    .filter((b) => nameKeyOf(b.customer) === c && b.status !== "draft" &&
+      (!b.from || b.from <= date) && (!b.to || b.to >= date))
+    .sort((a, b) => String(b.from || "").localeCompare(String(a.from || "")));
   for (const book of books) {
-    const item = quoteItemsOf(book).find((i) => normName(i.name) === p && num(i.price) > 0);
+    const item = quoteItemsOf(book).find((i) => nameKeyOf(i.name) === p && num(i.price) > 0);
     if (item) return { price: num(item.price), source: `bảng báo giá của ${book.customer}` };
   }
-  const cat = (DB.catalog || []).find((x) => normName(x.name) === p && num(x.price) > 0);
+  const cat = (DB.catalog || []).find((x) => nameKeyOf(x.name) === p && num(x.price) > 0);
   if (cat) return { price: num(cat.price), source: "Danh mục & Giá" };
   return null;
 }
@@ -2815,10 +2949,12 @@ function bindSalePriceSuggestion(existing) {
   const customerEl = document.getElementById("f-customer");
   const productEl = document.getElementById("f-product");
   const priceEl = document.getElementById("f-price");
+  const dateEl = document.getElementById("f-date");
   if (!customerEl || !productEl || !priceEl) return;
   let lastSuggested = "";
   const apply = () => {
-    const found = suggestedSalePrice(customerEl.value, productEl.value);
+    const found = suggestedSalePrice(customerEl.value, productEl.value,
+      dateEl ? (parseDMY(dateEl.value) || todayISO()) : todayISO());
     if (!found) return;
     const current = priceEl.value.trim();
     /* Chỉ tự điền khi ô giá trống hoặc đang là giá gợi ý lần trước,
@@ -2834,6 +2970,7 @@ function bindSalePriceSuggestion(existing) {
   };
   customerEl.addEventListener("change", apply);
   productEl.addEventListener("change", apply);
+  if (dateEl) dateEl.addEventListener("change", apply);
 }
 
 /* --- Đọc / ghi Excel (tải thư viện khi cần, trang thường không phải chờ) --- */
@@ -3732,6 +3869,7 @@ function bindQuoteActions(root) {
 
 /* Nhập hàng */
 function viewPurchases() {
+  const staff = isStaffUser();
   const rows = DB.purchases.filter(matchSearch).sort((a, b) => b.date.localeCompare(a.date));
   const body = rows.map((p) => `<tr${bulkRowClass("purchases", p)}>${bulkSelectCell("purchases", p)}${cells([
     { label: "Ngày", html: dmy(p.date) },
@@ -3739,19 +3877,19 @@ function viewPurchases() {
     { label: "Nhà cung cấp", html: esc(p.supplier), wrap: true, pri: 2 },
     { label: "Kg nhận / đặt", num: true, pri: 5, html: isLump(p) ? "—" : `${kg(p.kgReal)}<div class="cell-note">đặt ${kg(p.kgOrder)}</div>` },
     { label: "Giá vốn/kg", num: true, html: isLump(p) ? "—" : money(p.price) },
-    { label: "Thành tiền", num: true, pri: 3, html: `<b>${money(buyTotal(p))}</b><div class="cell-note">đã trả ${money(p.paid)}</div>` },
-    { label: "Còn nợ NCC", num: true, pri: 4, html: buyDebt(p) > 0 ? `<span class="debt">${money(buyDebt(p))}</span>` : `<span class="pill green">Đã trả đủ</span>` }
+    { label: "Thành tiền", num: true, pri: 3, html: staff ? `<b>${money(buyTotal(p))}</b>` : `<b>${money(buyTotal(p))}</b><div class="cell-note">đã trả ${money(p.paid)}</div>` },
+    ...(staff ? [] : [{ label: "Còn nợ NCC", num: true, pri: 4, html: buyDebt(p) > 0 ? `<span class="debt">${money(buyDebt(p))}</span>` : `<span class="pill green">Đã trả đủ</span>` }])
   ])}${rowActions("purchases", p.id)}</tr>`).join("");
   const total = rows.length ? `<tr class="total-row">${bulkSelectEmptyCell("purchases")}${cells([
     { label: "Tổng", html: "Tổng" }, { label: "", html: "" }, { label: "", html: "" },
     { label: "Kg nhận / đặt", num: true, html: `${kg(sum(rows, kgRealOf))}<div class="cell-note">đặt ${kg(sum(rows, kgOrderOf))}</div>` },
     { label: "", html: "" },
-    { label: "Thành tiền", num: true, html: `${money(sum(rows, buyTotal))}<div class="cell-note">đã trả ${money(sum(rows, (p) => num(p.paid)))}</div>` },
-    { label: "Còn nợ NCC", num: true, html: money(sum(rows, buyDebt)) }
+    { label: "Thành tiền", num: true, html: staff ? money(sum(rows, buyTotal)) : `${money(sum(rows, buyTotal))}<div class="cell-note">đã trả ${money(sum(rows, (p) => num(p.paid)))}</div>` },
+    ...(staff ? [] : [{ label: "Còn nợ NCC", num: true, html: money(sum(rows, buyDebt)) }])
   ])}<td class="actions-cell"></td></tr>` : "";
   return `    ${toolbarHTML("purchases", "Thêm đơn nhập", "Tìm loại rau, nhà cung cấp, ngày…", bulkDeleteButtonHTML("purchases", rows))}
     ${bulkDeleteBarHTML("purchases", rows)}
-    ${tableHTML([{ label: "Ngày" }, { label: "Loại rau củ" }, { label: "Nhà cung cấp" }, { label: "Kg nhận / đặt", num: true }, { label: "Giá vốn/kg", num: true }, { label: "Thành tiền / đã trả", num: true }, { label: "Còn nợ NCC", num: true }], body, total, { select: isBulkSelecting("purchases"), className: "product-table" + (isBulkSelecting("purchases") ? " bulk-selecting" : "") })}`;
+    ${tableHTML([{ label: "Ngày" }, { label: "Loại rau củ" }, { label: "Nhà cung cấp" }, { label: "Kg nhận / đặt", num: true }, { label: "Giá vốn/kg", num: true }, { label: staff ? "Thành tiền" : "Thành tiền / đã trả", num: true }, ...(staff ? [] : [{ label: "Còn nợ NCC", num: true }])], body, total, { select: isBulkSelecting("purchases"), className: "product-table" + (isBulkSelecting("purchases") ? " bulk-selecting" : "") })}`;
 }
 
 /* ---------- Mục 5: Đọc đơn từ tin nhắn Zalo (dán chữ / ảnh chụp) ----------
@@ -4109,7 +4247,23 @@ function renderMsgOrder() {
       <button type="button" class="btn ghost" id="msgBack">Quay lại sửa tin nhắn</button>
       <button type="button" class="btn primary" id="msgSave">Lưu đơn</button>
     </div>`;
-  bindDateInput($("#msgDate"), (iso) => { st.date = iso; });
+  bindDateInput($("#msgDate"), (iso) => {
+    const oldDate = st.date;
+    syncNums();
+    st.date = iso;
+    /* Đổi ngày giao: cập nhật giá các dòng đang dùng giá gợi ý của ngày cũ,
+       không đụng giá ghi trên phiếu/tin nhắn hay giá đã sửa tay. */
+    let changed = false;
+    for (const r of st.rows) {
+      if (!r.priceSource || r.priceHint || !String(r.product || "").trim()) continue;
+      const oldFound = suggestedSalePrice(st.customer, r.product, oldDate);
+      const newFound = suggestedSalePrice(st.customer, r.product, iso);
+      if (oldFound && newFound && num(r.price) === oldFound.price && newFound.price !== num(r.price)) {
+        r.price = newFound.price; r.priceSource = newFound.source; changed = true;
+      }
+    }
+    if (changed) renderMsgOrder();
+  });
   body.querySelectorAll(".combobox").forEach((box) => bindCombobox(box, () => {
     const input = box.querySelector(".msg-product");
     if (input) applyMsgProduct(Number(input.dataset.i), input.value);
@@ -4183,7 +4337,7 @@ function applyMsgProduct(i, name) {
   r.product = name.trim();
   r.status = "ok";
   r.confirmedNew = false;
-  const found = suggestedSalePrice(st.customer, r.product);
+  const found = suggestedSalePrice(st.customer, r.product, st.date);
   if (found) { r.price = found.price; r.priceSource = found.source; }
   renderMsgOrder();
 }
@@ -5552,7 +5706,7 @@ function setDeliveryStatus(name, status) {
     });
 }
 function customerPhone(name) {
-  const master = (DB.customers || []).find((c) => c.name === name);
+  const master = (DB.customers || []).find((c) => nameKeyOf(c.name) === nameKeyOf(name));
   return String((master && master.phone) || "").replace(/[^\d+]/g, "");
 }
 /* Hàng cần soạn theo loại cho các khách đã chọn, kèm chia theo khách
@@ -5590,35 +5744,114 @@ function deliveryPackRows(groups) {
    kiểm tra thấy hàng hư, tồn thật ít hơn hệ thống thì nhập tồn kiểm
    tra theo từng loại: số này chỉ lưu trên máy đang dùng để tính dự
    trù, không đổi tồn gốc. Không cộng dự phòng tự động. */
-const FORECAST_STOCK_CHECK_KEY = "vuaSiForecastStockCheck.v1";
-function readForecastStockChecks() {
-  try {
-    const raw = JSON.parse(localStorage.getItem(FORECAST_STOCK_CHECK_KEY) || "{}");
-    return raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
-  } catch (e) { return {}; }
+/* Tồn kiểm tra bản cũ đọc/ghi trên máy chủ (DB.stockChecks từ
+   /api/data, ghi qua PUT /api/stock-check), không còn lưu riêng trên máy.
+   Mỗi mục {qty, baseline}: baseline do máy chủ tính lúc kiểm tra, dự trù
+   tính tồn hiệu dụng = qty + (tồn hệ thống hiện tại - baseline). */
+function forecastStockCheckEntry(date, product) {
+  const byDate = DB && DB.stockChecks ? DB.stockChecks[date] : null;
+  if (!byDate || typeof byDate !== "object") return null;
+  const key = Object.keys(byDate).find((n) => nameKeyOf(n) === nameKeyOf(product));
+  if (key === undefined) return null;
+  const entry = byDate[key];
+  const qty = entry && typeof entry === "object" ? Number(entry.qty) : Number(entry);
+  if (!isFinite(qty) || qty < 0) return null;
+  const baseline = entry && typeof entry === "object" && entry.baseline !== null &&
+    entry.baseline !== undefined && isFinite(Number(entry.baseline)) ? Number(entry.baseline) : null;
+  return { qty: Math.round(qty * 1000) / 1000, baseline };
 }
 function forecastStockCheck(date, product) {
-  const byDate = readForecastStockChecks()[date];
-  if (!byDate || typeof byDate !== "object" || !(product in byDate)) return null;
-  const value = Number(byDate[product]);
-  return isFinite(value) && value >= 0 ? Math.round(value * 10) / 10 : null;
+  const entry = forecastStockCheckEntry(date, product);
+  return entry ? entry.qty : null;
 }
-function saveForecastStockCheck(date, product, value) {
+const stockCheckTimers = new Map();
+const stockCheckSeq = new Map();
+const stockCheckOriginal = new Map();
+const stockCheckPending = new Map();
+function applyStockCheckLocal(date, product, entry) {
+  if (!DB) return;
+  DB.stockChecks = DB.stockChecks || {};
+  const byDate = DB.stockChecks[date] = DB.stockChecks[date] || {};
+  for (const n of Object.keys(byDate)) {
+    if (nameKeyOf(n) === nameKeyOf(product)) delete byDate[n];
+  }
+  if (entry) byDate[product] = entry;
+  if (!Object.keys(byDate).length) delete DB.stockChecks[date];
+}
+async function putStockCheck(date, product, value, baseline, seq) {
   try {
-    const all = readForecastStockChecks();
-    all[date] = all[date] && typeof all[date] === "object" ? all[date] : {};
-    if (value === null) delete all[date][product];
-    else all[date][product] = Math.round(Math.max(0, num(value)) * 10) / 10;
-    if (!Object.keys(all[date]).length) delete all[date];
-    localStorage.setItem(FORECAST_STOCK_CHECK_KEY, JSON.stringify(all));
-  } catch (e) { /* máy chặn lưu trữ: số kiểm tra vẫn tính trong lần xem này qua DOM */ }
+    const data = await apiFetch("/api/stock-check", { method: "PUT", body: { date, product, qty: value } });
+    if (serverDB) serverDB.stockChecks = normalize({ stockChecks: data.stockChecks }).stockChecks;
+    writeCache(serverDB);
+    if (stockCheckSeq.get(date + "|" + nameKeyOf(product)) === seq) {
+      const byDate = serverDB && serverDB.stockChecks ? serverDB.stockChecks[date] : null;
+      const respKey = byDate ? Object.keys(byDate).find((n) => nameKeyOf(n) === nameKeyOf(product)) : undefined;
+      applyStockCheckLocal(date, respKey || product, respKey ? byDate[respKey] : null);
+    }
+  } catch (e) {
+    if (stockCheckSeq.get(date + "|" + nameKeyOf(product)) !== seq) return;
+    /* Hoàn tác số kiểm tra vừa nhập, giữ nguyên dữ liệu còn lại. */
+    applyStockCheckLocal(date, product, baseline && baseline.previous ? baseline.previous : null);
+    renderPreserving();
+    toast("Chưa lưu được tồn kiểm tra: " + friendlySaveError(e), "error");
+  }
+}
+function saveForecastStockCheck(date, product, value, baseline, opts = {}) {
+  const key = date + "|" + nameKeyOf(product);
+  if (!stockCheckTimers.has(key) && !stockCheckPending.has(key)) {
+    stockCheckOriginal.set(key, forecastStockCheckEntry(date, product));
+  }
+  const previous = stockCheckOriginal.get(key) || null;
+  const entry = value === null ? null : {
+    qty: Math.round(Math.max(0, num(value)) * 1000) / 1000,
+    baseline: isFinite(Number(baseline)) ? Math.round(Number(baseline) * 1000) / 1000 : null
+  };
+  applyStockCheckLocal(date, product, entry);
+  const seq = (stockCheckSeq.get(key) || 0) + 1;
+  stockCheckSeq.set(key, seq);
+  const send = () => {
+    stockCheckPending.set(key, putStockCheck(date, product, value === null ? null : entry.qty, { previous }, seq)
+      .finally(() => { stockCheckPending.delete(key); stockCheckOriginal.delete(key); }));
+  };
+  if (opts.immediate) { clearTimeout(stockCheckTimers.get(key)); stockCheckTimers.delete(key); send(); return; }
+  /* Gõ từng ký tự chỉ cập nhật số trên màn hình, ngừng gõ mới ghi máy chủ. */
+  clearTimeout(stockCheckTimers.get(key));
+  stockCheckTimers.set(key, setTimeout(() => { stockCheckTimers.delete(key); send(); }, 600));
+}
+function flushForecastStockCheck(date, product) {
+  const key = date + "|" + nameKeyOf(product);
+  const timer = stockCheckTimers.get(key);
+  if (!timer) return;
+  clearTimeout(timer);
+  stockCheckTimers.delete(key);
+  const entry = forecastStockCheckEntry(date, product);
+  const previous = stockCheckOriginal.get(key) || null;
+  const seq = stockCheckSeq.get(key) || 0;
+  stockCheckPending.set(key, putStockCheck(date, product, entry ? entry.qty : null, { previous }, seq)
+    .finally(() => { stockCheckPending.delete(key); stockCheckOriginal.delete(key); }));
 }
 function clearForecastStockChecks(date) {
-  try {
-    const all = readForecastStockChecks();
-    delete all[date];
-    localStorage.setItem(FORECAST_STOCK_CHECK_KEY, JSON.stringify(all));
-  } catch (e) { /* bỏ qua */ }
+  const byDate = DB && DB.stockChecks ? DB.stockChecks[date] : null;
+  const products = byDate ? Object.keys(byDate) : [];
+  const previous = byDate ? JSON.parse(JSON.stringify(byDate)) : null;
+  if (DB && DB.stockChecks) delete DB.stockChecks[date];
+  (async () => {
+    try {
+      for (const product of products) {
+        const key = date + "|" + nameKeyOf(product);
+        clearTimeout(stockCheckTimers.get(key));
+        stockCheckTimers.delete(key);
+        stockCheckSeq.set(key, (stockCheckSeq.get(key) || 0) + 1);
+        const data = await apiFetch("/api/stock-check", { method: "PUT", body: { date, product, qty: null } });
+        if (serverDB) serverDB.stockChecks = normalize({ stockChecks: data.stockChecks }).stockChecks;
+      }
+      writeCache(serverDB);
+    } catch (e) {
+      if (DB && previous) { DB.stockChecks = DB.stockChecks || {}; DB.stockChecks[date] = previous; }
+      renderPreserving();
+      toast("Chưa bỏ được tồn kiểm tra: " + friendlySaveError(e), "error");
+    }
+  })();
 }
 function deliveryForecastRows(groups, date) {
   const byProduct = new Map();
@@ -5643,8 +5876,12 @@ function deliveryForecastRows(groups, date) {
       kgRealOf) : 0;
     const ordered = Math.round(v.ordered * 1000) / 1000;
     const available = isKg ? Math.round((bought - damaged - soldBefore) * 1000) / 1000 : null;
-    const checked = isKg ? forecastStockCheck(date, v.product) : null;
-    const effectiveAvailable = checked === null ? available : checked;
+    const checkEntry = isKg ? forecastStockCheckEntry(date, v.product) : null;
+    const checked = checkEntry ? checkEntry.qty : null;
+    const baseline = checkEntry ? checkEntry.baseline : null;
+    /* Tồn hiệu dụng: số kiểm tra cộng phần tồn hệ thống đã đổi kể từ lúc kiểm tra. */
+    const effectiveAvailable = checked === null ? available
+      : Math.round((baseline === null ? checked : checked + (available - baseline)) * 1000) / 1000;
     const shortage = isKg ? Math.max(0, Math.round((ordered - effectiveAvailable) * 1000) / 1000) : 0;
     return {
       product: v.product, unit: v.unit,
@@ -5652,6 +5889,7 @@ function deliveryForecastRows(groups, date) {
       ordered,
       available,
       checked,
+      baseline,
       effectiveAvailable,
       shortage,
       surplus: isKg ? Math.max(0, Math.round((effectiveAvailable - ordered) * 1000) / 1000) : 0,
@@ -5879,7 +6117,11 @@ function bindDeliveryOrder(root) {
       const ordered = num(row.dataset.forecastOrdered);
       const input = row.querySelector("[data-forecast-stock-check]");
       const raw = input ? input.value.trim() : "";
-      const effective = raw === "" ? num(row.dataset.forecastSystem) : Math.max(0, num(raw));
+      const system = num(row.dataset.forecastSystem);
+      const baselineRaw = row.dataset.forecastBaseline;
+      const effective = raw === "" ? system
+        : baselineRaw === "" || baselineRaw === undefined ? Math.max(0, num(raw))
+        : Math.max(0, num(raw)) + (system - num(baselineRaw));
       const shortage = Math.max(0, Math.round((ordered - effective) * 10) / 10);
       needTotal += shortage;
       if (shortage > 0) needKinds++;
@@ -5894,6 +6136,7 @@ function bindDeliveryOrder(root) {
     if (badge) { badge.textContent = needKinds; badge.hidden = !needKinds; }
   };
   root.querySelectorAll("[data-forecast-stock-check]").forEach((input) => {
+    input.addEventListener("change", () => flushForecastStockCheck(deliveryDate, input.dataset.forecastStockCheck));
     input.addEventListener("input", () => {
       const row = input.closest("[data-forecast-row]");
       if (!row) return;
@@ -5904,9 +6147,11 @@ function bindDeliveryOrder(root) {
       input.setAttribute("aria-invalid", valid ? "false" : "true");
       if (!valid) return;
       const checked = raw === "" ? null : Math.round(Math.max(0, num(raw)) * 10) / 10;
-      saveForecastStockCheck(deliveryDate, product, checked);
+      saveForecastStockCheck(deliveryDate, product, checked, num(row.dataset.forecastSystem));
       const system = num(row.dataset.forecastSystem);
       const ordered = num(row.dataset.forecastOrdered);
+      /* Vừa sửa số kiểm tra: mốc baseline là tồn hệ thống hiện tại. */
+      if (checked !== null) row.dataset.forecastBaseline = String(system);
       const effective = checked === null ? system : checked;
       const needCell = row.querySelector("[data-forecast-need]");
       if (needCell) needCell.innerHTML = forecastNeedHTML(ordered, effective);
@@ -5925,7 +6170,7 @@ function bindDeliveryOrder(root) {
     });
   });
   root.querySelectorAll("[data-forecast-stock-reset]").forEach((btn) => btn.addEventListener("click", () => {
-    saveForecastStockCheck(deliveryDate, btn.dataset.forecastStockReset, null);
+    saveForecastStockCheck(deliveryDate, btn.dataset.forecastStockReset, null, null, { immediate: true });
     renderPreserving();
   }));
   const clearForecastBtn = root.querySelector("#deliveryClearForecastChecks");
@@ -6391,11 +6636,11 @@ function viewDelivery() {
       </div>
     </div>
     ${tableHTML([{ label: "Loại rau củ" }, { label: "Tổng cần giao", num: true }, { label: "Tồn hệ thống", num: true }, { label: "Tồn kiểm tra sáng nay", num: true }, { label: "Cần nhập sau trừ tồn", num: true }],
-      forecast.map((r) => `<tr class="${r.shortage > 0 ? "delivery-short-row" : ""}" data-forecast-row data-forecast-ordered="${r.ordered}" data-forecast-system="${r.available}">${cells([
+      forecast.map((r) => `<tr class="${r.shortage > 0 ? "delivery-short-row" : ""}" data-forecast-row data-forecast-ordered="${r.ordered}" data-forecast-system="${r.available}" data-forecast-baseline="${r.baseline === null || r.baseline === undefined ? "" : r.baseline}">${cells([
         { label: "Loại rau củ", html: `<b>${esc(r.product)}</b><div class="cell-note">${r.byCustomer.length} khách · ${r.orders} đơn</div><div class="forecast-customers">${r.byCustomer.map((c) => `<span class="delivery-chip">${esc(c.name)} · ${qtyUnitText(c.qty, r.unit)}</span>`).join(" ")}</div>`, wrap: true, pri: 1 },
         { label: "Tổng cần giao", num: true, pri: 2, html: `<b class="forecast-ordered-kg">${qtyUnitText(r.ordered, r.unit)}</b>` },
         { label: "Tồn hệ thống", num: true, pri: 3, html: r.available === null ? `<span class="cell-note">Không tính vào tồn kg</span>` : `${kg(r.available)}${r.available < 0 ? `<div class="cell-note">Tồn đang âm</div>` : ""}` },
-        { label: "Tồn kiểm tra sáng nay", num: true, pri: 4, html: r.available === null ? `<span class="cell-note">Kiểm tra tồn ${esc(r.unit)} bằng tay</span>` : `<span class="forecast-stock-check"><input type="text" inputmode="decimal" autocomplete="off" data-forecast-stock-check="${esc(r.product)}" value="${r.checked === null ? "" : String(r.checked).replace(".", ",")}" placeholder="${String(Math.max(0, r.available)).replace(".", ",")}" aria-label="Tồn kiểm tra sáng nay của ${esc(r.product)} tính bằng kg"><span>kg</span></span><div class="cell-note" data-forecast-stock-diff>${r.checked === null ? "Chưa kiểm tra: tính theo tồn hệ thống" : r.checked === r.available ? "Khớp tồn hệ thống" : `Lệch ${kg(Math.abs(Math.round((r.checked - r.available) * 10) / 10))} so với hệ thống`}</div><button class="forecast-stock-reset" type="button" data-forecast-stock-reset="${esc(r.product)}" ${r.checked === null ? "hidden" : ""}>Về tồn hệ thống</button>` },
+        { label: "Tồn kiểm tra sáng nay", num: true, pri: 4, html: r.available === null ? `<span class="cell-note">Kiểm tra tồn ${esc(r.unit)} bằng tay</span>` : `<span class="forecast-stock-check"><input type="text" inputmode="decimal" autocomplete="off" data-forecast-stock-check="${esc(r.product)}" value="${r.checked === null ? "" : String(r.checked).replace(".", ",")}" placeholder="${String(Math.max(0, r.available)).replace(".", ",")}" aria-label="Tồn kiểm tra sáng nay của ${esc(r.product)} tính bằng kg"><span>kg</span></span><div class="cell-note" data-forecast-stock-diff>${r.checked === null ? "Chưa kiểm tra: tính theo tồn hệ thống" : Math.round((r.effectiveAvailable - r.available) * 10) === 0 ? "Khớp tồn hệ thống" : `Lệch ${kg(Math.abs(Math.round((r.effectiveAvailable - r.available) * 10) / 10))} so với hệ thống`}</div><button class="forecast-stock-reset" type="button" data-forecast-stock-reset="${esc(r.product)}" ${r.checked === null ? "hidden" : ""}>Về tồn hệ thống</button>` },
         { label: "Cần nhập sau trừ tồn", num: true, pri: 5, html: r.available === null ? `<span class="pill orange">Kiểm tra tồn ${esc(r.unit)}</span>` : `<span data-forecast-need>${r.shortage > 0
           ? `<b class="delivery-import-kg">${kg(r.shortage)}</b>`
           : `<span class="pill green">Đủ hàng</span>${r.surplus > 0 ? `<div class="cell-note">Dư ${kg(r.surplus)}</div>` : ""}`}</span>` }
