@@ -3889,7 +3889,7 @@ function renderMsgOrder() {
   const body = $("#msgOrderBody");
   if (st.step === 1) {
     body.innerHTML = `
-      <p class="msg-order-intro">Dán tin Zalo hoặc tải ảnh đặt hàng. Dòng chưa chắc sẽ <strong>tô vàng</strong> để kiểm tra. Ảnh được gửi tới <strong>Google Gemini</strong> đọc thành đơn nháp, chưa bấm <strong>Lưu đơn</strong> thì chưa ghi vào hệ thống.</p>
+      <p class="msg-order-intro">Dán tin Zalo hoặc tải ảnh đặt hàng. Dòng chưa chắc sẽ <strong>tô vàng</strong> để kiểm tra. Chưa bấm <strong>Lưu đơn</strong> thì chưa ghi vào hệ thống.</p>
       <div class="form-grid">
         <div class="field full"><label for="msgCustomer">Khách sỉ đặt hàng</label>
           ${comboboxHTML("msgCustomer", st.customer, customerOptions(), { placeholder: "Chọn hoặc gõ tên khách", label: "Khách sỉ" })}</div>
