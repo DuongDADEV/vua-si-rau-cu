@@ -3268,3 +3268,21 @@ tr.delivery-dragging.delivery-settling{
 .msg-source-badge{display:inline-flex;align-items:center;gap:7px;max-width:100%}
 .msg-source-mascot{width:24px;height:24px;object-fit:contain;flex:0 0 auto}
 .msg-order-warn{display:block;width:fit-content;max-width:100%}
+
+/* Bong bóng thoại Súp Lơ: đang xử lý + đã đọc xong */
+.msg-read-status.is-ai{background:transparent;border:0;padding:2px 0;gap:10px;align-items:center;max-width:100%}
+.msg-read-mascot{width:46px;height:46px}
+.msg-read-bubble{position:relative;background:linear-gradient(180deg,#ffffff,#eef8f0);border:1.5px solid #8fce9f;color:#146c2e;border-radius:18px;padding:10px 16px;font-size:14px;font-weight:700;line-height:1.45;box-shadow:0 4px 14px rgba(20,108,46,.12);white-space:normal;overflow-wrap:anywhere}
+.msg-read-bubble::before{content:"";position:absolute;left:-7px;top:50%;width:12px;height:12px;background:#f4fbf5;border-left:1.5px solid #8fce9f;border-bottom:1.5px solid #8fce9f;transform:translateY(-50%) rotate(45deg);border-bottom-left-radius:3px}
+.msg-source-badge{background:transparent!important;border:0;padding:2px 0;gap:8px;align-items:center}
+.msg-source-mascot{width:32px;height:32px}
+.msg-source-bubble{position:relative;background:linear-gradient(180deg,#ffffff,#eef8f0);border:1.5px solid #8fce9f;color:#146c2e;border-radius:16px;padding:8px 14px;box-shadow:0 3px 10px rgba(20,108,46,.10);white-space:normal;overflow-wrap:anywhere}
+.msg-source-bubble::before{content:"";position:absolute;left:-6px;top:50%;width:10px;height:10px;background:#f4fbf5;border-left:1.5px solid #8fce9f;border-bottom:1.5px solid #8fce9f;transform:translateY(-50%) rotate(45deg);border-bottom-left-radius:3px}
+.msg-source-badge.is-ocr .msg-source-bubble,.msg-source-badge.is-mixed .msg-source-bubble{background:linear-gradient(180deg,#ffffff,#fff6e3);border-color:#eec27a;color:#8a5a00;box-shadow:0 3px 10px rgba(138,90,0,.10)}
+.msg-source-badge.is-ocr .msg-source-bubble::before,.msg-source-badge.is-mixed .msg-source-bubble::before{background:#fffaf0;border-color:#eec27a}
+@media (max-width:560px){.msg-read-mascot{width:40px;height:40px}.msg-read-bubble{font-size:13.5px;padding:9px 13px}.msg-source-mascot{width:28px;height:28px}}
+
+/* Súp Lơ to hơn cho rõ chuyển động */
+.msg-read-mascot{width:56px;height:56px}
+.msg-source-mascot{width:34px;height:34px}
+@media (max-width:560px){.msg-read-mascot{width:48px;height:48px}.msg-source-mascot{width:30px;height:30px}}

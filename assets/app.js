@@ -3930,7 +3930,7 @@ function renderMsgOrder() {
         try {
           const photoRows = await readOrderImagesSmart(st.images, st.customer, (msg, kind) => {
             status.hidden = false;
-            if (kind === "ai") status.innerHTML = `<img class="msg-read-mascot" src="https://nexflow.pro.vn/sot-rau-app/assets/sup-lo-focus.png?v=1" alt="" aria-hidden="true"><span>${esc(msg)}<span class="msg-read-dots" aria-hidden="true"><i>.</i><i>.</i><i>.</i></span></span>`;
+            if (kind === "ai") status.innerHTML = `<img class="msg-read-mascot" src="https://nexflow.pro.vn/sot-rau-app/assets/sup-lo-focus.png?v=1" alt="" aria-hidden="true"><span class="msg-read-bubble">${esc(msg)}<span class="msg-read-dots" aria-hidden="true"><i>.</i><i>.</i><i>.</i></span></span>`;
             else status.textContent = msg;
             status.className = "msg-read-status " + (kind === "ai" ? "is-ai" : "is-ocr");
             btn.textContent = kind === "ai" ? "AI đang đọc…" : "Đang đọc ảnh…";
@@ -3972,10 +3972,10 @@ function renderMsgOrder() {
   body.innerHTML = `
     <p class="msg-order-intro">Đơn của <b>${esc(st.customer)}</b> — kiểm tra từng món, sửa số lượng hoặc giá nếu chưa đúng, rồi bấm <b>Lưu đơn</b>.</p>
     ${st.images.length && st.readSource ? (st.readSource.ai && !st.readSource.ocr
-      ? `<p class="msg-source-badge is-ai"><img class="msg-source-mascot" src="https://nexflow.pro.vn/sot-rau-app/assets/sup-lo.png?v=1" alt="" aria-hidden="true"><span>Súp Lơ AI đã đọc xong</span></p>`
+      ? `<p class="msg-source-badge is-ai"><img class="msg-source-mascot" src="https://nexflow.pro.vn/sot-rau-app/assets/sup-lo.png?v=1" alt="" aria-hidden="true"><span class="msg-source-bubble">Súp Lơ AI đã đọc xong</span></p>`
       : st.readSource.ai
-        ? `<p class="msg-source-badge is-mixed"><img class="msg-source-mascot" src="https://nexflow.pro.vn/sot-rau-app/assets/sup-lo.png?v=1" alt="" aria-hidden="true"><span>Súp Lơ AI đọc ${st.readSource.ai} trang · OCR dự phòng ${st.readSource.ocr} trang${st.readSource.reason ? " (" + esc(st.readSource.reason) + ")" : ""}</span></p>`
-        : `<p class="msg-source-badge is-ocr"><img class="msg-source-mascot" src="https://nexflow.pro.vn/sot-rau-app/assets/sup-lo.png?v=1" alt="" aria-hidden="true"><span>Đọc bằng OCR dự phòng${st.readSource.reason ? " — " + esc(st.readSource.reason) : ""}</span></p>`) : ""}
+        ? `<p class="msg-source-badge is-mixed"><img class="msg-source-mascot" src="https://nexflow.pro.vn/sot-rau-app/assets/sup-lo.png?v=1" alt="" aria-hidden="true"><span class="msg-source-bubble">Súp Lơ AI đọc ${st.readSource.ai} trang · OCR dự phòng ${st.readSource.ocr} trang${st.readSource.reason ? " (" + esc(st.readSource.reason) + ")" : ""}</span></p>`
+        : `<p class="msg-source-badge is-ocr"><img class="msg-source-mascot" src="https://nexflow.pro.vn/sot-rau-app/assets/sup-lo.png?v=1" alt="" aria-hidden="true"><span class="msg-source-bubble">Đọc bằng OCR dự phòng${st.readSource.reason ? " — " + esc(st.readSource.reason) : ""}</span></p>`) : ""}
     ${(st.invoiceSummaries || []).map((x) => `<p class="msg-invoice-total${x.mismatch ? " is-mismatch" : ""}">${x.mismatch ? "⚠ " : ""}${esc(x.text)}</p>`).join("")}
     ${needCheck ? `<p class="msg-order-warn">⚠ ${needCheck} dòng vàng cần kiểm tra · chưa kiểm tra hết chưa lưu được</p>` : ""}
     ${st.images.length ? `<div class="msg-review-layout"><aside class="msg-review-photos">
