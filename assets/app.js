@@ -3540,7 +3540,7 @@ function aiMemoryCardHTML() {
   if (typeof DEMO !== "undefined" && DEMO) return "";
   if (!isOwner()) return "";
   return `<div class="card ai-memory-card" id="aiMemoryCard">
-    <div class="ai-memory-head"><h3>Trí nhớ AI của vựa</h3>
+    <div class="ai-memory-head"><div class="ai-memory-title"><img class="ai-memory-mascot" src="https://nexflow.pro.vn/sot-rau-app/assets/sup-lo-glasses.png?v=1" alt="" aria-hidden="true" width="148" height="156"><h3>Trí nhớ Súp Lơ AI của vựa</h3></div>
       <button type="button" class="btn ghost small" id="aiMemoryClear" hidden>Xoá hết</button></div>
     <p class="cell-note ai-memory-note">Khi bạn sửa tên hoặc đơn vị ở đơn nháp đọc từ ảnh rồi bấm Lưu đơn, Sọt Rau ghi nhớ cách hiểu đó cho riêng vựa này để lần sau đọc đúng hơn. Chỉ học từ đơn đã lưu, bạn xoá được bất cứ lúc nào.</p>
     <div id="aiMemoryBody"><p class="cell-note">Đang tải trí nhớ đã học…</p></div>
