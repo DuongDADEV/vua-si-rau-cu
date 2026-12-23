@@ -3286,3 +3286,6 @@ tr.delivery-dragging.delivery-settling{
 .msg-read-mascot{width:56px;height:56px}
 .msg-source-mascot{width:34px;height:34px}
 @media (max-width:560px){.msg-read-mascot{width:48px;height:48px}.msg-source-mascot{width:30px;height:30px}}
+
+/* Khối tóm tắt tổng phiếu vừa độ dài câu như khối cảnh báo vàng */
+.msg-invoice-total{display:block;width:fit-content;max-width:100%;white-space:normal;overflow-wrap:anywhere}
