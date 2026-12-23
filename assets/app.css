@@ -3227,3 +3227,14 @@ tr.delivery-dragging.delivery-settling{
   .table-wrap.debt-table .actions .row-menu-btn{width:44px;justify-self:end}
   .table-wrap.debt-table .actions .row-menu-btn:only-child{grid-column:2}
 }
+
+/* Chỉ báo nguồn đọc ảnh: AI Gemini hay OCR dự phòng (22/12/2026) */
+.msg-read-status{display:inline-flex;align-items:center;gap:7px;font-size:13px;font-weight:600;line-height:1.35;padding:6px 12px;border-radius:999px;border:1px solid}
+.msg-read-status::before{content:"";width:9px;height:9px;border-radius:50%;background:currentColor;animation:msgReadPulse 1s ease-in-out infinite}
+.msg-read-status.is-ai{background:#e7f6ec;border-color:#9fd8ae;color:#146c2e}
+.msg-read-status.is-ocr{background:#fff4e0;border-color:#f3d9a8;color:#8a5a00}
+@keyframes msgReadPulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.35;transform:scale(.7)}}
+@media (prefers-reduced-motion:reduce){.msg-read-status::before{animation:none}}
+.msg-source-badge{display:inline-block;margin:0 0 12px;font-size:13px;font-weight:700;line-height:1.35;padding:6px 12px;border-radius:999px;border:1px solid}
+.msg-source-badge.is-ai{background:#e7f6ec;border-color:#9fd8ae;color:#146c2e}
+.msg-source-badge.is-ocr,.msg-source-badge.is-mixed{background:#fff4e0;border-color:#f3d9a8;color:#8a5a00}
