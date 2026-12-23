@@ -1279,6 +1279,7 @@ async function executeOp(op) {
       }
       payload = { action: "bulk", operations };
       if (Array.isArray(op.aiMemory) && op.aiMemory.length) payload.aiMemory = op.aiMemory;
+      if (op.aiLearning) payload.aiLearning = op.aiLearning;
     } else if (op.type === "add") {
       const { sheetRow, ...rest } = deriveRecord(op.collection, op.record, serverDB);
       payload = { action: "append", collection: op.collection, record: rest };
@@ -3542,7 +3543,8 @@ function aiMemoryCardHTML() {
   return `<div class="card ai-memory-card" id="aiMemoryCard">
     <div class="ai-memory-head"><div class="ai-memory-title"><img class="ai-memory-mascot" src="https://nexflow.pro.vn/sot-rau-app/assets/sup-lo-glasses.png?v=1" alt="" aria-hidden="true" width="148" height="156"><h3>Trí nhớ Súp Lơ AI của vựa</h3></div>
       <button type="button" class="btn ghost small" id="aiMemoryClear" hidden>Xoá hết</button></div>
-    <p class="cell-note ai-memory-note">Khi bạn sửa tên hoặc đơn vị ở đơn nháp đọc từ ảnh rồi bấm Lưu đơn, Sọt Rau ghi nhớ cách hiểu đó cho riêng vựa này để lần sau đọc đúng hơn. Chỉ học từ đơn đã lưu, bạn xoá được bất cứ lúc nào.</p>
+    <p class="cell-note ai-memory-note">Khi bạn sửa tên hoặc đơn vị ở đơn nháp đọc từ ảnh rồi bấm Lưu đơn, Sọt Rau ghi nhớ cách hiểu đó cho riêng vựa này để lần sau đọc đúng hơn. Chỉ học từ đơn đã lưu, gồm tên viết tắt, đơn vị, mẫu bố cục ảnh và thống kê độ chính xác. Bạn xoá được bất cứ lúc nào.</p>
+    <div id="aiMemoryStats"></div>
     <div id="aiMemoryBody"><p class="cell-note">Đang tải trí nhớ đã học…</p></div>
   </div>`;
 }
@@ -3552,14 +3554,31 @@ async function loadAiMemoryCard() {
   try {
     const data = await apiFetch("/api/ai/memory");
     aiMemoryState = data.items || [];
+    aiMemoryState.layouts = data.layouts || [];
+    aiMemoryState.stats = data.stats || null;
   } catch (e) {
     body.innerHTML = `<p class="form-error">Chưa tải được trí nhớ AI (${esc(e.message)}).</p>`;
     return;
   }
   const clearBtn = $("#aiMemoryClear");
-  if (clearBtn) clearBtn.hidden = !aiMemoryState.length;
+  const layouts = aiMemoryState.layouts || [], stats = aiMemoryState.stats;
+  if (clearBtn) clearBtn.hidden = !(aiMemoryState.length || layouts.length || (stats && stats.images));
+  const statsEl = $("#aiMemoryStats");
+  if (statsEl) {
+    const docLabel = { hoa_don_tinh_tien: "Hoá đơn tính tiền", bang_dat_hang: "Bảng đặt hàng", ghi_chu_dat_hang: "Ghi chú đặt hàng" };
+    const ruleLabel = { so_tran_gam: "số trần là gam", so_tran_bo: "số trần là bó", so_tran_kg: "số trần là kg", tien_nghin_dong: "tiền theo nghìn đồng", goi_hang: "chỉ lấy GỌI HÀNG" };
+    statsEl.innerHTML = (!stats || !stats.images)
+      ? `<p class="cell-note ai-memory-stats">Chưa có thống kê độ chính xác. Đọc một ảnh, rà soát rồi lưu đơn, Súp Lơ sẽ bắt đầu đếm dòng phải sửa và dòng giữ nguyên.</p>`
+      : `<div class="ai-memory-stats">
+          <span><b>${stats.images}</b> ảnh đã lưu</span>
+          <span><b>${stats.unchangedRate === null ? "—" : String(stats.unchangedRate).replace(".", ",") + "%"}</b> dòng không phải sửa (${stats.unchangedRows}/${stats.totalRows})</span>
+          ${stats.recentImages >= 3 && stats.recentRate !== null ? `<span>Gần đây <b>${String(stats.recentRate).replace(".", ",")}%</b> (${stats.recentImages} ảnh mới nhất)</span>` : ""}
+          <span class="cell-note">Đã sửa: tên ${stats.editedName} · số lượng ${stats.editedQty} · đơn vị ${stats.editedUnit} · giá ${stats.editedPrice}</span>
+        </div>
+        ${layouts.length ? `<div class="ai-memory-layouts"><b>Mẫu bố cục đã nhớ</b>${layouts.map((l) => `<div class="cell-note">${esc(docLabel[l.documentType] || l.documentType)}${l.customer ? ` · khách ${esc(l.customer)}` : ""}${(l.columns || []).length ? ` · cột ${esc(l.columns.join(" | "))}` : ""}${(l.numberRules || []).length ? ` · ${esc(l.numberRules.map((r) => ruleLabel[r] || r).join(", "))}` : ""} · đã xác nhận ${l.count} lần</div>`).join("")}</div>` : ""}`;
+  }
   if (!aiMemoryState.length) {
-    body.innerHTML = `<p class="cell-note">Chưa có mục nào. Sửa một dòng ở đơn nháp đọc từ ảnh rồi lưu đơn, cách sửa sẽ hiện tại đây.</p>`;
+    body.innerHTML = `<p class="cell-note">Chưa có tên viết tắt nào được nhớ. Sửa một dòng ở đơn nháp đọc từ ảnh rồi lưu đơn, cách sửa sẽ hiện tại đây.</p>`;
     return;
   }
   body.innerHTML = `<div class="ai-memory-list">${aiMemoryState.map((m) => `
@@ -3585,7 +3604,7 @@ function bindAiMemoryCard() {
   if (!$("#aiMemoryCard")) return;
   if (clearBtn) clearBtn.addEventListener("click", async () => {
     if (!await appConfirm({ title: "Xoá hết trí nhớ AI của vựa?",
-      body: "Toàn bộ cách hiểu tên viết tắt và đơn vị đã học sẽ bị xoá. Đơn hàng và danh mục của vựa không bị ảnh hưởng.",
+      body: "Toàn bộ tên viết tắt, đơn vị, mẫu bố cục ảnh và thống kê độ chính xác đã học sẽ bị xoá. Đơn hàng và danh mục của vựa không bị ảnh hưởng.",
       confirmText: "Xoá hết", danger: true })) return;
     try {
       await apiFetch("/api/ai/memory", { method: "DELETE" });
@@ -4364,6 +4383,7 @@ function renderMsgOrder() {
           });
           st.readSource = photoRows.readSource || null;
           st.invoiceSummaries = photoRows.invoiceSummaries || [];
+          st.aiImages = photoRows.aiImages || [];
           rows = rows.concat(photoRows);
           if (!photoRows.length) rows.push({ raw: "", name: "", product: "", qty: 0, unit: "kg", price: 0, note: "", priceSource: "", status: "check", suggestions: [], confirmedNew: false, qtyMissing: true,
             ocrWarnings: ["Chưa đọc chắc dòng nào · thêm tay dòng có số lượng"], reviewed: false });
@@ -4592,9 +4612,35 @@ async function saveMsgOrder() {
   const aiMemory = rows.filter((r) => r.sourceImage).map((r) => ({
     readName: String(r.name || r.product || "").trim(), product: r.product,
     unit: String(r.unit || "kg").trim().toLowerCase() }));
+  /* Giai đoạn 2: so bản AI trả ra với bản người dùng chốt để đếm dòng
+     phải sửa, kèm mẫu bố cục của từng ảnh. Chỉ gửi khi lưu đơn. */
+  const aiImages = (st.aiImages || []).map((meta) => {
+    const imgRows = rows.filter((r) => r.sourceImage === meta.sourceImage && r.aiOriginal);
+    if (!imgRows.length) return null;
+    let unchanged = 0, eName = 0, eQty = 0, eUnit = 0, ePrice = 0;
+    const rules = new Set();
+    for (const r of imgRows) {
+      const o = r.aiOriginal;
+      const dName = msgNorm(r.product) !== msgNorm(o.product);
+      const dQty = Math.abs(num(r.qty) - num(o.qty)) > 0.0005;
+      const dUnit = String(r.unit || "kg").toLowerCase() !== String(o.unit || "kg").toLowerCase();
+      const dPrice = o.price > 0 && Math.abs(num(r.price) - o.price) > 0.5;
+      if (dName) eName++; if (dQty) eQty++; if (dUnit) eUnit++; if (dPrice) ePrice++;
+      if (!dName && !dQty && !dUnit && !dPrice) unchanged++;
+      if (o.convertedGrams) rules.add("so_tran_gam");
+      if (String(r.unit || "").toLowerCase() === "bó") rules.add("so_tran_bo");
+      if (meta.documentType === "hoa_don_tinh_tien") rules.add("tien_nghin_dong");
+      if ((meta.columns || []).some((c) => /gọi hàng|goi hang/i.test(c))) rules.add("goi_hang");
+    }
+    return { documentType: meta.documentType, columns: meta.columns || [],
+      customer: st.customer || meta.customer || "", numberRules: [...rules],
+      rowsTotal: imgRows.length, rowsUnchanged: unchanged,
+      editedName: eName, editedQty: eQty, editedUnit: eUnit, editedPrice: ePrice };
+  }).filter(Boolean);
+  const aiLearning = aiImages.length ? { images: aiImages } : null;
   closeMsgOrder();
   saveBulk(ops, `Đã lưu đơn ${records.length} món cho ${st.customer}, tổng ${money(total)}.`,
-    aiMemory.length ? { aiMemory } : {});
+    { ...(aiMemory.length ? { aiMemory } : {}), ...(aiLearning ? { aiLearning } : {}) });
   syncCustomerCreditDays(st.customer, st.creditDays);
 }
 /* Đọc ảnh đặt hàng ngay trong trình duyệt (thư viện miễn phí, tải khi cần).
@@ -5652,6 +5698,9 @@ function aiRowsToDraft(ai, customer, sourceImage) {
       }
     }
     if (price > 0) matched.priceSource = "giá trên phiếu";
+    matched.aiOriginal = { product: matched.product, qty: num(matched.qty),
+      unit: String(matched.unit || unit || "kg").toLowerCase(),
+      price: price > 0 ? price : 0, convertedGrams: convertedGrams || null };
     matched.sourceImage = sourceImage;
     matched.unitAmbiguous = !!r.unitAmbiguous;
     matched.unitOptions = Array.isArray(r.unitOptions) ? r.unitOptions : [];
@@ -5679,7 +5728,7 @@ async function readOrderImagesSmart(images, customer, onProgress) {
     rows.readSource = { ai: 0, ocr: images.length, reason: "Bản demo đọc bằng OCR trong trình duyệt" };
     return rows;
   }
-  const allRows = [], ocrImages = [], invoiceSummaries = [];
+  const allRows = [], ocrImages = [], invoiceSummaries = [], aiImages = [];
   let aiNotice = "", aiCount = 0, ocrReason = "";
   for (let idx = 0; idx < images.length; idx++) {
     try {
@@ -5689,6 +5738,8 @@ async function readOrderImagesSmart(images, customer, onProgress) {
       const rows = aiRowsToDraft(ai, customer, idx + 1);
       if (!rows.length) throw new Error("AI chưa đọc ra dòng nào");
       aiCount++;
+      aiImages.push({ sourceImage: idx + 1, documentType: ai.documentType || "ghi_chu_dat_hang",
+        columns: ai.columns || [], customer: customer || ai.customer || "" });
       if (rows.invoiceSummary) invoiceSummaries.push(rows.invoiceSummary);
       allRows.push(...rows);
     } catch (e) {
@@ -5705,6 +5756,7 @@ async function readOrderImagesSmart(images, customer, onProgress) {
   }
   allRows.readSource = { ai: aiCount, ocr: ocrImages.length, reason: ocrReason };
   allRows.invoiceSummaries = invoiceSummaries;
+  allRows.aiImages = aiImages;
   return allRows;
 }
 

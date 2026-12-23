@@ -3307,3 +3307,7 @@ tr.delivery-dragging.delivery-settling{
 .ai-memory-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid rgba(127,127,127,.18)}
 .ai-memory-main{min-width:0;overflow-wrap:anywhere;line-height:1.45}
 .ai-memory-main .cell-note{display:block;white-space:normal}
+.ai-memory-stats{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:baseline;background:rgba(46,125,50,.07);border-radius:10px;padding:10px 12px;margin:0 0 12px;line-height:1.45}
+.ai-memory-stats .cell-note{white-space:normal}
+.ai-memory-layouts{margin:0 0 12px;line-height:1.5}
+.ai-memory-layouts .cell-note{display:block;white-space:normal;overflow-wrap:anywhere}
