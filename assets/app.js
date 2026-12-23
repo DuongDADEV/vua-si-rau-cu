@@ -5112,7 +5112,9 @@ function aiImageDataUrl(file) {
 function aiRowsToDraft(ai, customer, sourceImage) {
   const rows = [];
   let sumAmount = 0, hasAmount = false;
-  const isInvoice = ai.documentType === "hoa_don_tinh_tien";
+  const columnText = (ai.columns || []).join(" | ").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d");
+  const isInvoice = /don gia|thanh tien|tong cong|tong tien/.test(columnText) ||
+    (ai.documentType === "hoa_don_tinh_tien" && !(ai.columns || []).length);
   for (const r of ai.rows || []) {
     const warnings = [];
     let qty = num(r.qty);
