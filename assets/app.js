@@ -1278,6 +1278,7 @@ async function executeOp(op) {
         }
       }
       payload = { action: "bulk", operations };
+      if (Array.isArray(op.aiMemory) && op.aiMemory.length) payload.aiMemory = op.aiMemory;
     } else if (op.type === "add") {
       const { sheetRow, ...rest } = deriveRecord(op.collection, op.record, serverDB);
       payload = { action: "append", collection: op.collection, record: rest };
@@ -3529,6 +3530,72 @@ function saveImportedCatalog() {
     { longRunning: catalogImportItems.length > 30 });
   catalogImportItems = [];
 }
+
+/* ---------- Trí nhớ AI của vựa (chủ vựa xem/xoá) ----------
+   Hệ thống chỉ ghi nhớ cách sửa sau khi đơn nháp được rà soát và lưu
+   thành công; trí nhớ tách riêng từng vựa trên máy chủ. Nhân viên không
+   xem/xoá được, bản demo không có máy chủ AI nên không hiện mục này. */
+let aiMemoryState = null;
+function aiMemoryCardHTML() {
+  if (typeof DEMO !== "undefined" && DEMO) return "";
+  if (!isOwner()) return "";
+  return `<div class="card ai-memory-card" id="aiMemoryCard">
+    <div class="ai-memory-head"><h3>Trí nhớ AI của vựa</h3>
+      <button type="button" class="btn ghost small" id="aiMemoryClear" hidden>Xoá hết</button></div>
+    <p class="cell-note ai-memory-note">Khi bạn sửa tên hoặc đơn vị ở đơn nháp đọc từ ảnh rồi bấm Lưu đơn, Sọt Rau ghi nhớ cách hiểu đó cho riêng vựa này để lần sau đọc đúng hơn. Chỉ học từ đơn đã lưu, bạn xoá được bất cứ lúc nào.</p>
+    <div id="aiMemoryBody"><p class="cell-note">Đang tải trí nhớ đã học…</p></div>
+  </div>`;
+}
+async function loadAiMemoryCard() {
+  const body = $("#aiMemoryBody");
+  if (!body) return;
+  try {
+    const data = await apiFetch("/api/ai/memory");
+    aiMemoryState = data.items || [];
+  } catch (e) {
+    body.innerHTML = `<p class="form-error">Chưa tải được trí nhớ AI (${esc(e.message)}).</p>`;
+    return;
+  }
+  const clearBtn = $("#aiMemoryClear");
+  if (clearBtn) clearBtn.hidden = !aiMemoryState.length;
+  if (!aiMemoryState.length) {
+    body.innerHTML = `<p class="cell-note">Chưa có mục nào. Sửa một dòng ở đơn nháp đọc từ ảnh rồi lưu đơn, cách sửa sẽ hiện tại đây.</p>`;
+    return;
+  }
+  body.innerHTML = `<div class="ai-memory-list">${aiMemoryState.map((m) => `
+    <div class="ai-memory-row">
+      <span class="ai-memory-main"><b>${esc(m.alias)}</b> → <b>${esc(m.product)}</b>${m.unit ? ` · ${esc(m.unit)}` : ""}
+        <span class="cell-note">đã xác nhận ${m.count} lần${m.lastConfirmedAt ? ` · gần nhất ${esc(m.lastConfirmedAt)}` : ""}</span></span>
+      <button type="button" class="btn small del" data-ai-memory-del="${m.id}" aria-label="Xoá mục ${esc(m.alias)}">Xoá</button>
+    </div>`).join("")}</div>`;
+  body.querySelectorAll("[data-ai-memory-del]").forEach((b) => b.addEventListener("click", async () => {
+    const item = aiMemoryState.find((x) => String(x.id) === b.dataset.aiMemoryDel);
+    if (!await appConfirm({ title: "Xoá mục trí nhớ AI?",
+      body: `Xoá cách hiểu <b>${esc(item ? item.alias : "")} → ${esc(item ? item.product : "")}</b>? Lần sau AI sẽ không áp dụng mục này nữa.`,
+      confirmText: "Xoá hẳn", danger: true })) return;
+    try {
+      await apiFetch("/api/ai/memory/" + b.dataset.aiMemoryDel, { method: "DELETE" });
+      toast("Đã xoá mục trí nhớ AI.", "success");
+      loadAiMemoryCard();
+    } catch (e) { toast("Chưa xoá được: " + e.message, "error"); }
+  }));
+}
+function bindAiMemoryCard() {
+  const clearBtn = $("#aiMemoryClear");
+  if (!$("#aiMemoryCard")) return;
+  if (clearBtn) clearBtn.addEventListener("click", async () => {
+    if (!await appConfirm({ title: "Xoá hết trí nhớ AI của vựa?",
+      body: "Toàn bộ cách hiểu tên viết tắt và đơn vị đã học sẽ bị xoá. Đơn hàng và danh mục của vựa không bị ảnh hưởng.",
+      confirmText: "Xoá hết", danger: true })) return;
+    try {
+      await apiFetch("/api/ai/memory", { method: "DELETE" });
+      toast("Đã xoá hết trí nhớ AI của vựa.", "success");
+      loadAiMemoryCard();
+    } catch (e) { toast("Chưa xoá được: " + e.message, "error"); }
+  });
+  loadAiMemoryCard();
+}
+
 function bindCatalogActions(root) {
   const exportBtn = $("#catalogExportBtn");
   if (exportBtn) exportBtn.addEventListener("click", exportCatalogExcel);
@@ -3536,6 +3603,7 @@ function bindCatalogActions(root) {
   if (importBtn) importBtn.addEventListener("click", openImportCatalog);
   const templateBtn = $("#catalogTemplateBtn");
   if (templateBtn) templateBtn.addEventListener("click", downloadCatalogTemplate);
+  bindAiMemoryCard();
 }
 
 /* --- Hộp thoại dùng chung cho tải Excel lên / nhân bản --- */
@@ -4248,7 +4316,7 @@ function renderMsgOrder() {
   const body = $("#msgOrderBody");
   if (st.step === 1) {
     body.innerHTML = `
-      <p class="msg-order-intro">Dán tin Zalo hoặc tải ảnh đặt hàng. Dòng chưa chắc sẽ <strong>tô vàng</strong> để kiểm tra. Chưa bấm <strong>Lưu đơn</strong> thì chưa ghi vào hệ thống.</p>
+      <p class="msg-order-intro">Dán tin Zalo hoặc tải ảnh đặt hàng. Dòng chưa chắc sẽ <strong>tô vàng</strong> để kiểm tra. Chưa bấm <strong>Lưu đơn</strong> thì chưa ghi vào hệ thống. Cách sửa tên/đơn vị ở đơn đã lưu được ghi nhớ riêng cho vựa để lần sau đọc đúng hơn.</p>
       <div class="form-grid">
         <div class="field full"><label for="msgCustomer">Khách sỉ đặt hàng</label>
           ${comboboxHTML("msgCustomer", st.customer, customerOptions(), { placeholder: "Chọn hoặc gõ tên khách", label: "Khách sỉ" })}</div>
@@ -4521,8 +4589,12 @@ async function saveMsgOrder() {
   }));
   ops.push({ type: "bulkAdd", collection: "sales", records });
   const total = sum(records, saleTotal);
+  const aiMemory = rows.filter((r) => r.sourceImage).map((r) => ({
+    readName: String(r.name || r.product || "").trim(), product: r.product,
+    unit: String(r.unit || "kg").trim().toLowerCase() }));
   closeMsgOrder();
-  saveBulk(ops, `Đã lưu đơn ${records.length} món cho ${st.customer}, tổng ${money(total)}.`);
+  saveBulk(ops, `Đã lưu đơn ${records.length} món cho ${st.customer}, tổng ${money(total)}.`,
+    aiMemory.length ? { aiMemory } : {});
   syncCustomerCreditDays(st.customer, st.creditDays);
 }
 /* Đọc ảnh đặt hàng ngay trong trình duyệt (thư viện miễn phí, tải khi cần).
@@ -5562,6 +5634,23 @@ function aiRowsToDraft(ai, customer, sourceImage) {
         msgNorm(matched.suggestions[0]) !== msgNorm(matched.product) &&
         !matched.ocrWarnings.some((w) => w.includes("Có phải")))
       matched.ocrWarnings = [...matched.ocrWarnings, `Tên trên phiếu: ${r.name} · Có phải ${matched.suggestions[0]}?`];
+    if (r.learned && r.learned.product) {
+      matched.learned = r.learned;
+      matched.product = r.learned.product;
+      matched.ocrWarnings = (matched.ocrWarnings || []).filter((w) => !w.includes("Có phải"));
+      if (r.learned.count >= 2) {
+        matched.ocrWarnings = matched.ocrWarnings.filter((w) =>
+          !/^AI chưa chắc/.test(w) && w !== r.note);
+        if (!matched.ocrWarnings.length) matched.status = "ok";
+      } else {
+        matched.ocrWarnings = [...matched.ocrWarnings, "Đã nhớ từ lần sửa trước · kiểm tra lại"];
+        matched.status = "check";
+      }
+      if (!num(matched.price)) {
+        const found = suggestedSalePrice(customer, matched.product, todayISO());
+        if (found) { matched.price = found.price; matched.priceSource = found.source; }
+      }
+    }
     if (price > 0) matched.priceSource = "giá trên phiếu";
     matched.sourceImage = sourceImage;
     matched.unitAmbiguous = !!r.unitAmbiguous;
@@ -7104,7 +7193,8 @@ function viewCatalog() {
       <button class="btn ghost btn-template" id="catalogTemplateBtn">File mẫu</button>
       <button class="btn ghost" data-add="catalog">+ Thêm loại rau củ</button>
     </div>
-    ${tableHTML([{ label: "Loại rau củ" }, { label: "Giá đề nghị", num: true }, { label: "Đơn giá", num: true }], body, "", { emptyText: searchText ? "Không có loại rau nào khớp tìm kiếm trong danh mục. Xoá từ khoá, hoặc bấm + Thêm loại rau củ nếu chưa có món này." : "Danh mục chưa có loại rau củ nào. Bấm + Thêm loại rau củ, hoặc Tải file Excel lên để nhập cả danh mục một lần." })}`;
+    ${tableHTML([{ label: "Loại rau củ" }, { label: "Giá đề nghị", num: true }, { label: "Đơn giá", num: true }], body, "", { emptyText: searchText ? "Không có loại rau nào khớp tìm kiếm trong danh mục. Xoá từ khoá, hoặc bấm + Thêm loại rau củ nếu chưa có món này." : "Danh mục chưa có loại rau củ nào. Bấm + Thêm loại rau củ, hoặc Tải file Excel lên để nhập cả danh mục một lần." })}
+    ${aiMemoryCardHTML()}`;
 }
 
 /* Hướng dẫn — bố cục y hệt bản Muse */

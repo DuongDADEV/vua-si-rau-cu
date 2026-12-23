@@ -3291,3 +3291,15 @@ tr.delivery-dragging.delivery-settling{
 .msg-invoice-total{display:block;width:fit-content;max-width:100%;white-space:normal;overflow-wrap:anywhere}
 
 .msg-order-intro strong{color:#1d7a3a;font-weight:700}
+.sub-banner{margin:12px 18px 0;padding:10px 14px;border:1px solid #f2c94c;background:#fff8e1;color:#7a5b00;border-radius:12px;font-size:14px;line-height:1.45}
+@media(max-width:760px){.sub-banner{margin:10px 12px 0}}
+
+/* Trí nhớ AI của vựa (Danh mục & Giá) */
+.ai-memory-card{margin-top:14px}
+.ai-memory-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.ai-memory-head h3{margin:0}
+.ai-memory-note{white-space:normal;overflow-wrap:anywhere;line-height:1.5;margin:8px 0 12px}
+.ai-memory-list{display:flex;flex-direction:column}
+.ai-memory-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid rgba(127,127,127,.18)}
+.ai-memory-main{min-width:0;overflow-wrap:anywhere;line-height:1.45}
+.ai-memory-main .cell-note{display:block;white-space:normal}
