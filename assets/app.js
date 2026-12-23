@@ -7190,7 +7190,7 @@ function viewCatalog() {
       <input type="search" id="searchBox" placeholder="Tìm loại rau…" value="${esc(searchText)}" aria-label="Tìm kiếm">
       <button class="btn btn-export" id="catalogExportBtn" style="--accent:${accentOf("catalog")}">Xuất Excel</button>
       <button class="btn btn-import" id="catalogImportBtn">Tải file Excel lên</button>
-      <button class="btn ghost btn-template" id="catalogTemplateBtn">File mẫu</button>
+      <button class="btn ghost btn-template" id="catalogTemplateBtn">Tải file mẫu</button>
       <button class="btn ghost" data-add="catalog">+ Thêm loại rau củ</button>
     </div>
     ${tableHTML([{ label: "Loại rau củ" }, { label: "Giá đề nghị", num: true }, { label: "Đơn giá", num: true }], body, "", { emptyText: searchText ? "Không có loại rau nào khớp tìm kiếm trong danh mục. Xoá từ khoá, hoặc bấm + Thêm loại rau củ nếu chưa có món này." : "Danh mục chưa có loại rau củ nào. Bấm + Thêm loại rau củ, hoặc Tải file Excel lên để nhập cả danh mục một lần." })}
@@ -7358,7 +7358,7 @@ const SECTION_INFO = {
       <ol>
         <li>Bấm <b>Thêm loại rau củ</b>, nhập tên, đơn vị và các mức giá.</li>
         <li>Giá thay đổi theo tuần thì sửa đơn giá tại đây.</li>
-        <li>Bấm <b>Xuất Excel</b> để tải danh mục về, <b>Tải file Excel lên</b> để nhập/cập nhật hàng loạt (mặt hàng đã có cập nhật giá, chưa có thì thêm mới), chưa có file thì tải <b>File mẫu</b>.</li>
+        <li>Bấm <b>Xuất Excel</b> để tải danh mục về, <b>Tải file Excel lên</b> để nhập/cập nhật hàng loạt (mặt hàng đã có cập nhật giá, chưa có thì thêm mới), chưa có file thì bấm <b>Tải file mẫu</b>.</li>
       </ol>
       <h3>Lưu ý</h3>
       <ul>
