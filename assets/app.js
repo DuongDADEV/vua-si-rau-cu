@@ -5684,12 +5684,14 @@ function aiRowsToDraft(ai, customer, sourceImage) {
       matched.learned = r.learned;
       matched.product = r.learned.product;
       matched.ocrWarnings = (matched.ocrWarnings || []).filter((w) => !w.includes("Có phải"));
-      if (r.learned.count >= 2) {
+      if (r.learned.trusted || (!r.learned.shared && r.learned.count >= 2)) {
         matched.ocrWarnings = matched.ocrWarnings.filter((w) =>
           !/^AI chưa chắc/.test(w) && w !== r.note);
         if (!matched.ocrWarnings.length) matched.status = "ok";
       } else {
-        matched.ocrWarnings = [...matched.ocrWarnings, "Đã nhớ từ lần sửa trước · kiểm tra lại"];
+        matched.ocrWarnings = [...matched.ocrWarnings, r.learned.shared
+          ? "Đã nhớ từ kho học chung · kiểm tra lại"
+          : "Đã nhớ từ lần sửa trước · kiểm tra lại"];
         matched.status = "check";
       }
       if (!num(matched.price)) {
