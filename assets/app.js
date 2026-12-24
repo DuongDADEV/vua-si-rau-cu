@@ -8229,6 +8229,7 @@ function assistantEnsureDom() {
     </div>
     <button type="button" class="sup-lo-mascot-btn" id="supLoMascotBtn" aria-label="Mở trợ lý Súp Lơ" aria-haspopup="menu" aria-expanded="false">
       <img id="supLoMascotImg" src="${assistantMascotSrc("happy")}" alt="" aria-hidden="true">
+      <span class="sup-lo-mascot-label" aria-hidden="true">Trợ lý Súp Lơ</span>
     </button>`;
   document.body.appendChild(root);
 

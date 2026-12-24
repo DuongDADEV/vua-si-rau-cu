@@ -3507,3 +3507,8 @@ details.dash-collapse[open]>summary::before{transform:rotate(90deg)}
 @media(prefers-reduced-motion:reduce){.sup-lo-mascot-btn img{animation:none}}
 @media print{.sup-lo-chat{display:none!important}}
 
+/* Nhãn nhỏ dưới chân linh vật để nhận biết Trợ lý Súp Lơ. */
+.sup-lo-mascot-btn{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:1px;width:102px;height:auto;min-height:92px}
+.sup-lo-mascot-label{display:inline-flex;align-items:center;justify-content:center;max-width:100%;padding:2px 8px;border:1px solid rgba(96,164,111,.45);border-radius:999px;background:rgba(255,255,255,.9);box-shadow:0 4px 10px rgba(20,83,45,.16);color:#14532d;font-size:11px;font-weight:800;line-height:1.25;letter-spacing:0;white-space:nowrap;pointer-events:none}
+.sup-lo-assistant.is-off .sup-lo-mascot-label{opacity:.78;filter:grayscale(.25)}
+@media(max-width:760px){.sup-lo-mascot-btn{width:94px;min-height:84px}.sup-lo-mascot-label{font-size:10.5px;padding:2px 7px}}
