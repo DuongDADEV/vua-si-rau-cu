@@ -3661,3 +3661,33 @@ details.dash-collapse[open]>summary::before{transform:rotate(90deg)}
   #debtTable .table-wrap table thead th:nth-child(6),#debtTable .table-wrap table tbody td:nth-child(6){width:144px!important;padding-inline:10px}
   #debtTable .table-wrap table thead th:nth-child(7),#debtTable .table-wrap table tbody td:nth-child(7){width:152px!important;padding-inline:10px}
 }
+
+/* Tiêu đề cột to hơn, đồng nhất mọi cột (24/12/2026):
+   trước đây cột Áp dụng của Báo giá bị quy tắc riêng 13,5px
+   (viết cho ô ngày) ghi đè nên to lệch so với Khách sỉ/Trạng
+   thái 11px. Nay mọi tiêu đề cột cùng 12,5px, một hàng. */
+@media(min-width:761px){
+  .table-wrap thead th,thead th{
+    font-size:12.5px!important;letter-spacing:0;padding-inline:6px;
+  }
+  .table-wrap th.actions-head{width:84px}
+  /* Vận chuyển 12,5px cần thêm chỗ: nới cột, thu Khách sỉ Bán sỉ */
+  .table-wrap.sales-table table thead th:nth-child(2),.table-wrap.sales-table table tbody td:nth-child(2){width:132px!important}
+  .table-wrap.sales-table table thead th:nth-child(7),.table-wrap.sales-table table tbody td:nth-child(7){width:104px!important}
+}
+
+/* Cột Ngày: dd/mm/yyyy trọn một hàng (24/12/2026), không tách
+   kiểu 24/12/202 rồi 6. Áp mọi bảng có ô nhãn Ngày/Áp dụng. */
+.table-wrap td[data-label="Ngày"],
+.table-wrap td[data-label="Áp dụng"]{white-space:nowrap}
+.table-wrap td[data-label="Ngày"] .cell-value,
+.table-wrap td[data-label="Áp dụng"] .cell-value{
+  white-space:nowrap;overflow-wrap:normal;word-break:normal;
+}
+@media(min-width:761px){
+  .table-wrap td[data-label="Ngày"]{min-width:104px}
+  .table-wrap.sales-table table thead th:nth-child(1),.table-wrap.sales-table table tbody td:nth-child(1){width:112px!important}
+  .table-wrap.sales-table.bulk-selecting table thead th:nth-child(2),.table-wrap.sales-table.bulk-selecting table tbody td:nth-child(2){width:112px!important}
+  .table-wrap.sales-table.bulk-selecting table thead th:nth-child(3),.table-wrap.sales-table.bulk-selecting table tbody td:nth-child(3){width:108px!important}
+  .table-wrap.sales-table.bulk-selecting table thead th:nth-child(4),.table-wrap.sales-table.bulk-selecting table tbody td:nth-child(4){width:108px!important}
+}
