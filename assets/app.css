@@ -3561,3 +3561,47 @@ details.dash-collapse[open]>summary::before{transform:rotate(90deg)}
 .sup-lo-chat-suggest-wrap.can-left .sup-lo-suggest-arrow.is-left,.sup-lo-chat-suggest-wrap.can-right .sup-lo-suggest-arrow.is-right{opacity:1;pointer-events:auto}
 .sup-lo-suggest-arrow:focus-visible{outline:3px solid #ff9f43;outline-offset:2px}
 @media(prefers-reduced-motion:reduce){.sup-lo-chat-suggestions{scroll-behavior:auto}}
+
+/* Trợ lý Súp Lơ: hộp chat phóng mở từ linh vật kiểu iPhone, nảy đàn hồi nhẹ;
+   đóng thu về phía linh vật; nút bấm co nhẹ khi nhấn. */
+.sup-lo-chat{transform-origin:calc(100% - 51px) calc(100% + 14px);will-change:transform,opacity}
+.sup-lo-chat.is-opening{animation:supLoChatIn .34s cubic-bezier(.25,1.12,.4,1) both}
+.sup-lo-chat.is-closing{animation:supLoChatOut .24s cubic-bezier(.5,0,.8,.4) both;pointer-events:none}
+@keyframes supLoChatIn{
+  0%{opacity:0;transform:scale(.52) translate(26px,34px)}
+  45%{opacity:1;transform:scale(.88) translate(6px,8px)}
+  72%{transform:scale(1.025) translate(0,-2px)}
+  88%{transform:scale(.994) translate(0,1px)}
+  100%{opacity:1;transform:scale(1) translate(0,0)}
+}
+@keyframes supLoChatOut{
+  0%{opacity:1;transform:scale(1) translate(0,0)}
+  100%{opacity:0;transform:scale(.55) translate(24px,32px)}
+}
+.sup-lo-mascot-btn{transition:transform .18s cubic-bezier(.22,1.32,.36,1)}
+.sup-lo-mascot-btn:active{transform:scale(.9)}
+.sup-lo-mascot-btn.is-tapped{animation:supLoMascotTap .36s cubic-bezier(.22,1.4,.36,1)}
+@keyframes supLoMascotTap{
+  0%{transform:scale(1)}30%{transform:scale(.87)}62%{transform:scale(1.07)}100%{transform:scale(1)}
+}
+.sup-lo-chat-send,.sup-lo-chat-chip,.sup-lo-chat-close,.sup-lo-chat-action,
+.sup-lo-chat-foot button,.sup-lo-action,.sup-lo-later,.sup-lo-menu button{
+  transition:transform .15s cubic-bezier(.22,1.32,.36,1),background-color .15s ease,filter .15s ease;
+  -webkit-tap-highlight-color:transparent;
+}
+.sup-lo-chat-send:active,.sup-lo-chat-action:active,.sup-lo-action:active{transform:scale(.94);filter:brightness(.96)}
+.sup-lo-chat-chip:active,.sup-lo-later:active{transform:scale(.93)}
+.sup-lo-chat-close:active{transform:scale(.86) rotate(-8deg)}
+.sup-lo-chat-foot button:active,.sup-lo-menu button:active{transform:scale(.96)}
+.sup-lo-suggest-arrow{transition:opacity .18s,transform .15s cubic-bezier(.22,1.32,.36,1)}
+.sup-lo-suggest-arrow:active{transform:translateY(-50%) scale(.86)}
+@media(max-width:760px){.sup-lo-chat{transform-origin:calc(100% - 47px) calc(100% + 12px)}}
+@media(prefers-reduced-motion:reduce){
+  .sup-lo-chat.is-opening,.sup-lo-chat.is-closing,.sup-lo-mascot-btn.is-tapped{animation:none}
+  .sup-lo-mascot-btn,.sup-lo-chat-send,.sup-lo-chat-chip,.sup-lo-chat-close,.sup-lo-chat-action,
+  .sup-lo-chat-foot button,.sup-lo-action,.sup-lo-later,.sup-lo-menu button,.sup-lo-suggest-arrow{transition:none}
+  .sup-lo-mascot-btn:active,.sup-lo-chat-send:active,.sup-lo-chat-chip:active,.sup-lo-chat-close:active,
+  .sup-lo-chat-action:active,.sup-lo-chat-foot button:active,.sup-lo-action:active,.sup-lo-later:active,
+  .sup-lo-menu button:active{transform:none}
+  .sup-lo-suggest-arrow:active{transform:translateY(-50%)}
+}

@@ -8303,12 +8303,33 @@ function assistantSyncViewport() {
   root.style.bottom = (keyboard + 12) + "px";
   panel.style.maxHeight = Math.max(320, Math.min(720, vv.height - 96)) + "px";
 }
+function assistantReducedMotion() {
+  return window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+function assistantPopMascot() {
+  const btn = document.querySelector("#supLoMascotBtn");
+  if (!btn || assistantReducedMotion()) return;
+  btn.classList.remove("is-tapped");
+  void btn.offsetWidth;
+  btn.classList.add("is-tapped");
+  setTimeout(() => btn.classList.remove("is-tapped"), 380);
+}
 function assistantOpenChat() {
   assistantEnsureDom();
   assistantHideBubble();
   assistantCloseMenu();
   const panel = document.querySelector("#supLoChat");
+  clearTimeout(assistantChatState.closeTimer);
+  panel.classList.remove("is-closing");
+  const wasHidden = panel.hidden;
   panel.hidden = false;
+  if (wasHidden && !assistantReducedMotion()) {
+    panel.classList.remove("is-opening");
+    void panel.offsetWidth;
+    panel.classList.add("is-opening");
+    setTimeout(() => panel.classList.remove("is-opening"), 400);
+  }
+  assistantPopMascot();
   document.querySelector("#supLoMascotBtn").setAttribute("aria-expanded", "true");
   assistantSetMood("glasses");
   assistantRenderSuggestions();
@@ -8322,19 +8343,34 @@ function assistantOpenChat() {
   }
   assistantSyncViewport();
   assistantChatScroll();
-  setTimeout(() => document.querySelector("#supLoChatInput")?.focus({ preventScroll: true }), 40);
+  setTimeout(() => {
+    if (!panel.hidden) document.querySelector("#supLoChatInput")?.focus({ preventScroll: true });
+  }, assistantReducedMotion() ? 40 : 300);
 }
 function assistantCloseChat() {
   const panel = document.querySelector("#supLoChat");
-  if (panel) panel.hidden = true;
+  if (!panel || panel.hidden || panel.classList.contains("is-closing")) return;
   const root = document.querySelector("#supLoAssistant");
-  if (root) root.style.bottom = "";
   const btn = document.querySelector("#supLoMascotBtn");
   if (btn) btn.setAttribute("aria-expanded", "false");
+  assistantPopMascot();
+  panel.classList.remove("is-opening");
+  if (assistantReducedMotion()) {
+    panel.hidden = true;
+    if (root) root.style.bottom = "";
+    return;
+  }
+  panel.classList.add("is-closing");
+  clearTimeout(assistantChatState.closeTimer);
+  assistantChatState.closeTimer = setTimeout(() => {
+    panel.hidden = true;
+    panel.classList.remove("is-closing");
+    if (root) root.style.bottom = "";
+  }, 250);
 }
 function assistantToggleChat() {
   const panel = document.querySelector("#supLoChat");
-  if (panel && !panel.hidden) assistantCloseChat(); else assistantOpenChat();
+  if (panel && !panel.hidden && !panel.classList.contains("is-closing")) assistantCloseChat(); else assistantOpenChat();
 }
 async function assistantAsk(rawQuestion) {
   const input = document.querySelector("#supLoChatInput");
