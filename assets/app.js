@@ -2773,7 +2773,7 @@ function cells(values) {
   }).join("");
 }
 function rowMenuBtn(collection, id, extra = "") {
-  return `<button type="button" class="btn small ghost row-menu-btn" data-row-menu data-menu-collection="${esc(collection)}" data-menu-id="${esc(id)}" ${extra} aria-haspopup="menu" aria-expanded="false" aria-label="Thêm tác vụ" title="Thêm tác vụ">⋮</button>`;
+  return `<button type="button" class="btn small ghost row-menu-btn" data-row-menu data-menu-collection="${esc(collection)}" data-menu-id="${esc(id)}" ${extra} aria-haspopup="dialog" aria-expanded="false" aria-label="Thêm tác vụ" title="Thêm tác vụ">⋮</button>`;
 }
 function rowActions(collection, id) {
   return `<td class="actions-cell"><div class="actions">${rowMenuBtn(collection, id)}</div></td>`;
@@ -7760,7 +7760,7 @@ window.addEventListener("resize", () => {
 });
 
 
-/* ---------- Trợ lý Súp Lơ giai đoạn 1 ----------
+/* ---------- Trợ lý Súp Lơ giai đoạn 1 + 2 ----------
    Súp Lơ nhỏ ở góc phải dưới: chào theo giờ + tên, nhắc một việc quan
    trọng nhất từ dữ liệu thật, tự tắt sau 5 giây hoặc bấm để tắt. Trạng
    thái nhắc lưu theo tài khoản/ngày (bản chính + bản cũ ở máy chủ; demo
@@ -7887,6 +7887,312 @@ function assistantMascotSrc(mood) {
   if (mood === "glasses") return assistantAsset("sup-lo-glasses.png?v=1");
   return assistantAsset("sup-lo.png?v=2");
 }
+
+/* ---------- Trợ lý Súp Lơ giai đoạn 2: hỏi đáp cách dùng ----------
+   Kho câu trả lời soạn sẵn chạy trước để nhanh, đúng và không tốn API.
+   Câu ngoài kho mới gửi máy chủ gọi AI với ngữ cảnh hướng dẫn Sọt Rau;
+   demo không có máy chủ AI nên chỉ dùng kho soạn sẵn. Lịch sử và câu
+   đang gõ nằm trong DOM/bộ nhớ phiên, đóng mở hộp không mất. */
+const assistantChatState = { messages: [], busy: false, mood: "happy", greeted: false };
+const ASSISTANT_KNOWLEDGE = [
+  { access: "debt", keys: ["thu tien", "khach tra tien", "tra mot phan", "tra du", "ghi tien khach tra"],
+    answer: "Vào Công nợ khách, tìm khách rồi bấm Thu tiền. Nhập số tiền khách trả hoặc bấm Trả đủ; hệ thống tự trừ vào đơn nợ cũ nhất trước, doanh thu và đơn bán giữ nguyên, không cần xoá đơn.",
+    section: "debt", actionLabel: "Mở Công nợ khách" },
+  { access: "debt", keys: ["han no", "dat han", "so ngay duoc no", "den han", "qua han", "nhac no"],
+    answer: "Hạn nợ lấy hồ sơ khách làm nguồn duy nhất. Vào Công nợ khách, bấm chữ Đặt hạn ngay hoặc menu ba chấm để đặt/sửa số ngày được nợ; sửa hạn sẽ áp dụng cho mọi đơn còn nợ của khách đó. Khách đã trả đủ thì không cần đặt hạn.",
+    section: "debt", actionLabel: "Mở Công nợ khách" },
+  { access: "all", keys: ["ton am", "am ton", "ban nhieu hon nhap", "sao ton", "ton kho sai"],
+    answer: "Tồn âm thường do bán nhiều hơn số đã nhập, thiếu phiếu nhập, ghi sai kg nhận thực hoặc chưa ghi hao hụt. Kiểm tra Nhập hàng và đơn bán của mặt hàng đó trước; đừng xoá đơn bán để chữa tồn vì sẽ sai doanh thu và công nợ.",
+    section: "stock", actionLabel: "Mở Tồn & hao hụt" },
+  { access: "all", keys: ["doc anh", "tai anh", "anh don", "anh hoa don", "dan tin", "zalo", "don nhap", "ocr", "sup lo ai doc"],
+    answer: "Vào Bán sỉ, bấm Dán tin nhắn đặt hàng, chọn khách rồi dán tin Zalo hoặc tải ảnh. Súp Lơ AI tạo đơn nháp, dòng chưa chắc tô vàng để bạn đối chiếu ảnh gốc và sửa tay; chưa bấm Lưu đơn thì chưa ghi vào hệ thống. Số trần như 200, 500 thường hiểu là gam rồi đổi thành 0,2kg, 0,5kg.",
+    section: "sales", actionLabel: "Mở Bán sỉ" },
+  { access: "owner", keys: ["gia han", "het han goi", "nang goi", "doi goi", "goi cuoc", "phi phan mem", "gia phan mem"],
+    answer: "Khi gần hết hạn, Súp Lơ sẽ nhắc còn mấy ngày. Bạn nhắn Zalo 0943 338 398 để gia hạn; gia hạn cộng tiếp từ hạn cũ nếu chưa hết hạn nên không mất ngày còn lại, dữ liệu vựa vẫn được giữ nguyên.",
+    actionLabel: "Nhắn Zalo gia hạn", actionHref: "https://zalo.me/0943338398" },
+  { access: "owner", keys: ["them nhan vien", "tao nhan vien", "tai khoan nhan vien", "phan quyen", "khoa nhan vien", "mat khau nhan vien"],
+    answer: "Chủ vựa vào Tài khoản nhân viên để tự tạo tài khoản, chọn mức Bán và giao hàng hoặc Thêm công nợ, đặt mật khẩu tạm và khoá/mở khi cần. Nhân viên bán/giao không xem công nợ và lãi lỗ; nhân viên thêm công nợ xem/thu nợ được nhưng vẫn không xem lãi lỗ.",
+    section: "staff", actionLabel: "Mở Tài khoản nhân viên" },
+  { access: "all", keys: ["bao gia", "bang gia tuan", "gia rieng tung khach", "xuat excel bao gia", "nhan ban bao gia"],
+    answer: "Vào Báo giá tuần để tải Excel báo giá lên, nhân bản bảng cho khách khác, sửa giá và bấm Xuất Excel gửi khách. Khi ghi đơn bán, giá trong bảng đang áp dụng theo ngày giao sẽ được gợi ý.",
+    section: "quotes", actionLabel: "Mở Báo giá tuần" },
+  { access: "all", keys: ["nhap hang", "phieu nhap", "kg nhan thuc", "gia von", "nha cung cap"],
+    answer: "Vào Nhập hàng, bấm Thêm đơn nhập rồi ghi ngày, mặt hàng, nhà cung cấp, kg nhận thực và giá vốn. Món lẻ chỉ biết tổng tiền thì chọn Hoá đơn tổng; hoá đơn tổng tính tiền nhập và lãi lỗ nhưng không tính tồn kho.",
+    section: "purchases", actionLabel: "Mở Nhập hàng" },
+  { access: "owner", keys: ["no nha cung cap", "tra nha cung cap", "con no ncc"],
+    answer: "Tiền đã trả và còn nợ nhà cung cấp xem ở Nhập hàng. Nhân viên không xem được phần này; chủ vựa kiểm tra từng phiếu nhập để biết còn nợ bao nhiêu.",
+    section: "purchases", actionLabel: "Mở Nhập hàng" },
+  { access: "all", keys: ["ghi don ban", "them don", "ban si", "kg can thuc", "hoa don tong"],
+    answer: "Vào Bán sỉ để thêm đơn bán hoặc dán tin nhắn/tải ảnh thành đơn nháp. Tiền hàng tính theo kg cân thực; cân xong sửa kg cân thực rồi lưu. Hoá đơn tổng dùng cho món lẻ chỉ biết tổng tiền, vẫn tính doanh thu/công nợ nhưng không tính tồn kho.",
+    section: "sales", actionLabel: "Mở Bán sỉ" },
+  { access: "all", keys: ["giao hang", "soan hang", "du tru nhap", "in phieu", "di giao", "chua giao"],
+    answer: "Vào Giao hàng hôm nay theo ba bước: 1 Dự trù nhập, 2 Soạn hàng, 3 Đi giao. Dự trù tách tổng cần giao và số cần nhập sau trừ tồn; soạn xong in phiếu, giao xong chuyển trạng thái Đã giao.",
+    section: "delivery", actionLabel: "Mở Giao hàng hôm nay" },
+  { access: "all", keys: ["hao hut", "hang hong", "hang heo", "ghi hao hut"],
+    answer: "Vào Tồn & hao hụt, bấm Ghi hao hụt và nhập kg hỏng/héo của mặt hàng. Hao hụt sẽ trừ vào tồn để số còn lại đúng hơn.",
+    section: "stock", actionLabel: "Mở Tồn & hao hụt" },
+  { access: "profit", keys: ["lai lo", "lai ngay", "chua tinh duoc lai", "chi phi ngay", "loi nhuan"],
+    answer: "Lãi ngày bằng doanh thu trừ tiền nhập trong kỳ và chi phí ngày. Nếu có doanh thu mà chưa ghi tiền nhập, hệ thống hiện Chưa tính được lãi để tránh lãi ảo. Cuối ngày vào Lãi lỗ theo ngày nhập chi phí chưa ghi trên đơn.",
+    section: "profit", actionLabel: "Mở Lãi lỗ theo ngày" },
+  { access: "all", keys: ["danh muc", "them loai rau", "them mat hang", "tai file mau", "excel danh muc", "gia de nghi"],
+    answer: "Vào Danh mục & Giá để thêm loại rau củ, đơn vị và giá. Muốn nhập hàng loạt thì bấm Tải file mẫu, điền Excel rồi Tải file Excel lên; mặt hàng đã có sẽ cập nhật giá, chưa có sẽ thêm mới.",
+    section: "catalog", actionLabel: "Mở Danh mục & Giá" },
+  { access: "all", keys: ["them khach", "khach moi", "ho so khach"],
+    answer: "Thêm khách ở Công nợ khách, hoặc thêm ngay khi ghi đơn bán nếu form có nút thêm khách. Nhập tên khách và số ngày được nợ nếu khách mua chịu.",
+    section: "debt", actionLabel: "Mở Công nợ khách", debtSection: true },
+  { access: "all", keys: ["tong quan", "bo loc ngay", "tuan nay", "thang nay", "tien da thu hom nay"],
+    answer: "Tổng quan có bộ lọc Hôm nay, Tuần này, Tháng này và Tùy chọn cho doanh thu, lãi và tiền đã thu. Tổng còn nợ, nợ đến hạn và đơn chưa giao luôn là trạng thái hiện tại.",
+    section: "dashboard", actionLabel: "Mở Tổng quan" },
+  { access: "all", keys: ["xoa nham", "khoi phuc", "xoa co lay lai", "sua don", "sua sai"],
+    answer: "Sửa thì bấm menu ba chấm ở dòng cần sửa rồi chọn Sửa. Xoá là xoá hẳn, không có nút khôi phục trong phần mềm, nên kiểm tra kỹ trước khi xác nhận; lỡ xoá thì nhập lại dòng đó.",
+    section: "guide", actionLabel: "Mở Hướng dẫn" },
+  { access: "all", keys: ["mat khau", "doi mat khau", "quen mat khau"],
+    answer: "Đổi mật khẩu trong Thông tin tài khoản ở cuối thanh menu. Nếu quên mật khẩu nhân viên, chủ vựa đặt lại mật khẩu tạm trong Tài khoản nhân viên; chủ vựa quên thì nhắn Zalo 0943 338 398 để được hỗ trợ.",
+    actionLabel: "Nhắn Zalo hỗ trợ", actionHref: "https://zalo.me/0943338398" },
+  { access: "owner", keys: ["tri nho sup lo", "ai hoc", "hoc chung", "xoa tri nho"],
+    answer: "Trí nhớ Súp Lơ AI nằm cuối Danh mục & Giá. Súp Lơ học tên viết tắt, đơn vị và mẫu ảnh từ đơn đã lưu của riêng vựa; xoá một mục chỉ bỏ cách hiểu đã học đó, AI vẫn đọc bằng tiêu chí gốc. Học chung do Admin bật/tắt cho từng vựa.",
+    section: "catalog", actionLabel: "Mở Danh mục & Giá" },
+  { access: "all", keys: ["gop y", "phan nan", "chua ung", "muon them tinh nang", "bao loi"],
+    answer: "Bạn kể Súp Lơ nghe chỗ chưa ưng hoặc tính năng muốn thêm nhé. Bấm nút Gửi góp ý, nội dung sẽ tới Admin để xem xét.",
+    feedback: true, actionLabel: "Gửi góp ý" },
+  { access: "all", keys: ["tat tro ly", "bat tro ly", "tat sup lo", "khong nhac nua"],
+    answer: "Bạn tắt/bật nhắc việc của Súp Lơ trong Thông tin tài khoản, hoặc bấm nút Tắt nhắc việc ở cuối hộp trò chuyện này. Tắt nhắc việc không xoá dữ liệu của vựa.",
+    actionLabel: "Tắt nhắc việc", toggleAssistant: true },
+  { access: "all", keys: ["huong dan", "cach dung", "bat dau", "nguoi moi", "quy trinh mot ngay"],
+    answer: "Vòng lặp một ngày là nhập hàng → bán sỉ → giao hàng → thu tiền → cuối ngày ghi hao hụt và chi phí. Mục Hướng dẫn sử dụng có quy trình đầy đủ và nút Xem lại hướng dẫn.",
+    section: "guide", actionLabel: "Mở Hướng dẫn" },
+  { access: "all", keys: ["xin chao", "chao sup lo", "hello", "hi sup lo"],
+    answer: "Chào bạn, Súp Lơ đây. Bạn hỏi mình cách thu tiền, đặt hạn nợ, đọc ảnh đơn, soạn hàng hay chỗ nào chưa rõ trong Sọt Rau nhé.",
+    mood: "happy" }
+];
+function assistantNormalizeText(value) {
+  return String(value || "").normalize("NFC").toLowerCase()
+    .normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d")
+    .replace(/[^a-z0-9]+/g, " ").trim().replace(/\s+/g, " ");
+}
+function assistantRole() {
+  if (ASSISTANT_CONFIG.demo) return "owner";
+  if (typeof currentUser === "undefined" || !currentUser) return "owner";
+  if (currentUser.role === "owner") return "owner";
+  return currentUser.permissionLevel === "debt" ? "debt" : "sales";
+}
+function assistantAccessAllowed(access) {
+  const role = assistantRole();
+  if (!access || access === "all") return true;
+  if (access === "debt") return role === "owner" || role === "debt";
+  if (access === "profit" || access === "owner") return role === "owner";
+  return false;
+}
+function assistantFindKnowledge(question) {
+  const q = " " + assistantNormalizeText(question) + " ";
+  let best = null;
+  for (const item of ASSISTANT_KNOWLEDGE) {
+    let score = 0;
+    for (const key of item.keys) {
+      const k = assistantNormalizeText(key);
+      if (k && q.includes(k)) score += k.split(" ").length * 3 + Math.min(k.length, 24);
+    }
+    if (score && (!best || score > best.score)) best = { item, score };
+  }
+  return best && best.score >= 6 ? best.item : null;
+}
+function assistantSuggestions() {
+  const role = assistantRole();
+  const base = ["Đọc ảnh đơn thế nào?", "Sao tồn bị âm?", "Soạn hàng và in phiếu ở đâu?"];
+  if (role === "owner" || role === "debt") base.unshift("Thu tiền ở đâu?", "Đặt hạn nợ thế nào?");
+  if (role === "owner") base.push("Thêm nhân viên thế nào?", "Gia hạn gói ra sao?");
+  return base.slice(0, 5);
+}
+function assistantSetMood(mood) {
+  assistantChatState.mood = mood || "happy";
+  const img = document.querySelector("#supLoMascotImg");
+  if (img) img.src = assistantMascotSrc(assistantChatState.mood);
+  const head = document.querySelector("#supLoChatMascot");
+  if (head) head.src = assistantMascotSrc(assistantChatState.mood);
+}
+function assistantChatScroll() {
+  const box = document.querySelector("#supLoChatMessages");
+  if (box) box.scrollTop = box.scrollHeight;
+}
+function assistantAppendMessage(role, text, options = {}) {
+  const box = document.querySelector("#supLoChatMessages");
+  if (!box) return null;
+  const row = document.createElement("div");
+  row.className = "sup-lo-chat-row " + (role === "user" ? "is-user" : "is-bot");
+  if (role !== "user") {
+    const img = document.createElement("img");
+    img.className = "sup-lo-chat-avatar";
+    img.src = assistantMascotSrc(options.mood || "glasses");
+    img.alt = ""; img.setAttribute("aria-hidden", "true");
+    row.appendChild(img);
+  }
+  const bubble = document.createElement("div");
+  bubble.className = "sup-lo-chat-bubble";
+  const p = document.createElement("p");
+  p.textContent = text;
+  bubble.appendChild(p);
+  const actions = [];
+  if (options.actionLabel && (options.section || options.actionHref || options.feedback || options.toggleAssistant)) {
+    const action = options.actionHref ? document.createElement("a") : document.createElement("button");
+    action.className = "sup-lo-chat-action";
+    action.textContent = options.actionLabel;
+    if (options.actionHref) {
+      action.href = options.actionHref; action.target = "_blank"; action.rel = "noopener";
+    } else {
+      action.type = "button";
+      action.addEventListener("click", async () => {
+        if (options.feedback) { assistantCloseChat(); openAssistantFeedback(options.feedbackText || ""); }
+        else if (options.toggleAssistant) {
+          try {
+            await assistantSetEnabled(!assistantStateCache.enabled);
+            assistantSyncChatToggle();
+            toast(assistantStateCache.enabled ? "Đã bật lại nhắc việc của Súp Lơ." : "Đã tắt nhắc việc của Súp Lơ.", "success");
+          } catch (e) { toast(e.message || "Chưa đổi được cài đặt trợ lý.", "error"); }
+        } else if (options.section && typeof go === "function") {
+          if (typeof sectionAllowed === "function" && !sectionAllowed(options.section)) {
+            toast("Tài khoản của bạn chưa có quyền vào mục này, bạn nhờ chủ vựa giúp nhé.", "info");
+            return;
+          }
+          assistantCloseChat(); go(options.section);
+        }
+      });
+    }
+    actions.push(action);
+  }
+  if (options.feedback && options.actionLabel !== "Gửi góp ý") {
+    const fb = document.createElement("button");
+    fb.type = "button"; fb.className = "sup-lo-chat-action is-ghost"; fb.textContent = "Gửi câu hỏi cho Admin";
+    fb.addEventListener("click", () => { assistantCloseChat(); openAssistantFeedback(options.feedbackText || ""); });
+    actions.push(fb);
+  }
+  if (actions.length) {
+    const wrap = document.createElement("div");
+    wrap.className = "sup-lo-chat-actions";
+    actions.forEach((a) => wrap.appendChild(a));
+    bubble.appendChild(wrap);
+  }
+  row.appendChild(bubble);
+  box.appendChild(row);
+  assistantChatScroll();
+  return row;
+}
+function assistantRenderSuggestions() {
+  const wrap = document.querySelector("#supLoChatSuggestions");
+  if (!wrap) return;
+  wrap.textContent = "";
+  for (const text of assistantSuggestions()) {
+    const btn = document.createElement("button");
+    btn.type = "button"; btn.className = "sup-lo-chat-chip"; btn.textContent = text;
+    btn.addEventListener("click", () => assistantAsk(text));
+    wrap.appendChild(btn);
+  }
+}
+function assistantSyncChatToggle() {
+  const btn = document.querySelector("#supLoChatToggleBtn");
+  if (btn) btn.textContent = assistantStateCache.enabled ? "Tắt nhắc việc" : "Bật nhắc việc";
+}
+function assistantSyncViewport() {
+  const root = document.querySelector("#supLoAssistant");
+  const panel = document.querySelector("#supLoChat");
+  if (!root || !panel || panel.hidden || !window.visualViewport) return;
+  const vv = window.visualViewport;
+  const keyboard = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+  root.style.bottom = (keyboard + 12) + "px";
+  panel.style.maxHeight = Math.max(320, Math.min(620, vv.height - 104)) + "px";
+}
+function assistantOpenChat() {
+  assistantEnsureDom();
+  assistantHideBubble();
+  assistantCloseMenu();
+  const panel = document.querySelector("#supLoChat");
+  panel.hidden = false;
+  document.querySelector("#supLoMascotBtn").setAttribute("aria-expanded", "true");
+  assistantSetMood("glasses");
+  assistantRenderSuggestions();
+  assistantSyncChatToggle();
+  if (!assistantChatState.greeted) {
+    assistantChatState.greeted = true;
+    const name = assistantUserName();
+    assistantAppendMessage("bot",
+      `${name ? "Chào " + name + ", " : "Chào bạn, "}Súp Lơ đây. Bạn hỏi mình cách dùng Sọt Rau nhé, ví dụ thu tiền ở đâu, sao tồn âm, hay đọc ảnh đơn thế nào.`,
+      { mood: "happy" });
+  }
+  assistantSyncViewport();
+  assistantChatScroll();
+  setTimeout(() => document.querySelector("#supLoChatInput")?.focus({ preventScroll: true }), 40);
+}
+function assistantCloseChat() {
+  const panel = document.querySelector("#supLoChat");
+  if (panel) panel.hidden = true;
+  const root = document.querySelector("#supLoAssistant");
+  if (root) root.style.bottom = "";
+  const btn = document.querySelector("#supLoMascotBtn");
+  if (btn) btn.setAttribute("aria-expanded", "false");
+}
+function assistantToggleChat() {
+  const panel = document.querySelector("#supLoChat");
+  if (panel && !panel.hidden) assistantCloseChat(); else assistantOpenChat();
+}
+async function assistantAsk(rawQuestion) {
+  const input = document.querySelector("#supLoChatInput");
+  const question = String(rawQuestion || (input ? input.value : "")).trim();
+  if (!question || assistantChatState.busy) return;
+  if (input && input.value.trim() === question) input.value = "";
+  assistantChatState.messages.push({ role: "user", text: question });
+  assistantAppendMessage("user", question);
+  assistantSetMood("glasses");
+  const found = assistantFindKnowledge(question);
+  if (found) {
+    if (!assistantAccessAllowed(found.access)) {
+      const text = "Phần này tài khoản của bạn chưa có quyền xem hoặc thao tác, nên Súp Lơ không hướng dẫn chi tiết ở đây. Bạn nhờ chủ vựa kiểm tra giúp nhé.";
+      assistantChatState.messages.push({ role: "bot", text });
+      assistantAppendMessage("bot", text, { mood: "focus" });
+      return;
+    }
+    const section = found.debtSection && !assistantAccessAllowed("debt") ? "sales" : found.section;
+    assistantChatState.messages.push({ role: "bot", text: found.answer });
+    assistantAppendMessage("bot", found.answer, {
+      mood: found.mood || "glasses", section,
+      actionLabel: found.actionLabel, actionHref: found.actionHref,
+      feedback: found.feedback, toggleAssistant: found.toggleAssistant,
+      feedbackText: found.feedback ? question : ""
+    });
+    return;
+  }
+  if (ASSISTANT_CONFIG.demo) {
+    const text = "Câu này Súp Lơ chưa chắc trong bản demo. Bạn thử hỏi cách thu tiền, đặt hạn nợ, đọc ảnh đơn, tồn âm hoặc soạn hàng nhé; ở bản chính, câu ngoài kho sẽ được AI hỗ trợ thêm.";
+    assistantChatState.messages.push({ role: "bot", text });
+    assistantAppendMessage("bot", text, { mood: "glasses", feedback: true, feedbackText: "Câu hỏi cho Súp Lơ: " + question });
+    return;
+  }
+  assistantChatState.busy = true;
+  const sendBtn = document.querySelector("#supLoChatSend");
+  if (sendBtn) { sendBtn.disabled = true; sendBtn.textContent = "Đang nghĩ…"; }
+  const typing = assistantAppendMessage("bot", "Chờ Súp Lơ một chút, mình đang kiểm tra hướng dẫn…", { mood: "focus" });
+  try {
+    const history = assistantChatState.messages.slice(-7, -1).map((m) => ({ role: m.role, text: m.text.slice(0, 500) }));
+    const data = await apiFetch("/api/assistant/chat", { method: "POST", body: { question: question.slice(0, 500), history } });
+    if (typing) typing.remove();
+    const answer = String(data.answer || "").trim() ||
+      "Câu này Súp Lơ chưa chắc. Bạn gửi câu hỏi cho Admin để được hỗ trợ đúng nhất nhé.";
+    assistantChatState.messages.push({ role: "bot", text: answer });
+    assistantAppendMessage("bot", answer, {
+      mood: data.uncertain ? "focus" : "glasses",
+      section: data.section || "", actionLabel: data.actionLabel || "",
+      feedback: !!data.uncertain, feedbackText: "Câu hỏi cho Súp Lơ: " + question
+    });
+  } catch (e) {
+    if (typing) typing.remove();
+    const text = "Súp Lơ chưa trả lời chắc câu này lúc này. Bạn gửi câu hỏi cho Admin, hoặc thử hỏi ngắn hơn về một màn hình cụ thể nhé.";
+    assistantChatState.messages.push({ role: "bot", text });
+    assistantAppendMessage("bot", text, { mood: "focus", feedback: true, feedbackText: "Câu hỏi cho Súp Lơ: " + question });
+  } finally {
+    assistantChatState.busy = false;
+    if (sendBtn) { sendBtn.disabled = false; sendBtn.textContent = "Gửi"; }
+    assistantChatScroll();
+  }
+}
+
 function assistantEnsureDom() {
   if (document.querySelector("#supLoAssistant")) return;
   const root = document.createElement("div");
@@ -7898,7 +8204,26 @@ function assistantEnsureDom() {
       <p id="supLoBubbleText"></p>
       <div class="sup-lo-bubble-actions" id="supLoBubbleActions"></div>
     </div>
+    <section class="sup-lo-chat" id="supLoChat" role="dialog" aria-label="Hỏi trợ lý Súp Lơ" hidden>
+      <div class="sup-lo-chat-head">
+        <img id="supLoChatMascot" src="${assistantMascotSrc("glasses")}" alt="" aria-hidden="true">
+        <div><b>Trợ lý Súp Lơ</b><small>Hỏi cách dùng Sọt Rau</small></div>
+        <button type="button" class="sup-lo-chat-close" id="supLoChatClose" aria-label="Đóng hộp trò chuyện">✕</button>
+      </div>
+      <div class="sup-lo-chat-messages" id="supLoChatMessages" aria-live="polite"></div>
+      <div class="sup-lo-chat-suggestions" id="supLoChatSuggestions"></div>
+      <form class="sup-lo-chat-form" id="supLoChatForm">
+        <input id="supLoChatInput" type="text" maxlength="500" autocomplete="off"
+          placeholder="Hỏi Súp Lơ, ví dụ: Thu tiền ở đâu?" aria-label="Câu hỏi cho Súp Lơ">
+        <button type="submit" class="sup-lo-chat-send" id="supLoChatSend">Gửi</button>
+      </form>
+      <div class="sup-lo-chat-foot">
+        <button type="button" id="supLoChatFeedbackBtn">Gửi góp ý</button>
+        <button type="button" id="supLoChatToggleBtn">Tắt nhắc việc</button>
+      </div>
+    </section>
     <div class="sup-lo-menu" id="supLoMenu" role="menu" hidden>
+      <button type="button" role="menuitem" id="supLoChatBtn">Hỏi Súp Lơ</button>
       <button type="button" role="menuitem" id="supLoFeedbackBtn">Gửi góp ý</button>
       <button type="button" role="menuitem" id="supLoToggleBtn">Tắt trợ lý Súp Lơ</button>
     </div>
@@ -7944,13 +8269,37 @@ function assistantEnsureDom() {
   bubble.addEventListener("focusin", assistantPauseBubbleTimer);
   bubble.addEventListener("focusout", assistantResumeBubbleTimer);
   root.querySelector("#supLoMascotBtn").addEventListener("click", () => {
-    assistantHideBubble();
-    const menu = root.querySelector("#supLoMenu");
-    const open = menu.hidden;
-    menu.hidden = !open;
-    root.querySelector("#supLoMascotBtn").setAttribute("aria-expanded", String(open));
-    if (open) root.querySelector("#supLoFeedbackBtn").focus({ preventScroll: true });
+    assistantToggleChat();
   });
+  root.querySelector("#supLoChatBtn").addEventListener("click", () => {
+    assistantCloseMenu();
+    assistantOpenChat();
+  });
+  root.querySelector("#supLoChatClose").addEventListener("click", assistantCloseChat);
+  root.querySelector("#supLoChatForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    assistantAsk();
+  });
+  root.querySelector("#supLoChatFeedbackBtn").addEventListener("click", () => {
+    assistantCloseChat();
+    openAssistantFeedback();
+  });
+  root.querySelector("#supLoChatToggleBtn").addEventListener("click", async () => {
+    const next = !assistantStateCache.enabled;
+    try {
+      await assistantSetEnabled(next);
+      assistantSyncChatToggle();
+      toast(next ? "Đã bật lại nhắc việc của Súp Lơ." : "Đã tắt nhắc việc của Súp Lơ.", "success");
+    } catch (e) {
+      assistantStateCache.enabled = !next;
+      assistantRenderVisibility();
+      toast(e.message || "Chưa đổi được cài đặt trợ lý.", "error");
+    }
+  });
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener("resize", assistantSyncViewport);
+    window.visualViewport.addEventListener("scroll", assistantSyncViewport);
+  }
   root.querySelector("#supLoFeedbackBtn").addEventListener("click", () => {
     assistantCloseMenu();
     openAssistantFeedback();
@@ -7973,6 +8322,7 @@ function assistantEnsureDom() {
   document.addEventListener("keydown", (e) => {
     if (e.key !== "Escape") return;
     if (!wrap.hidden) closeAssistantFeedback();
+    else if (!root.querySelector("#supLoChat").hidden) assistantCloseChat();
     else if (!root.querySelector("#supLoMenu").hidden) assistantCloseMenu();
     else if (!bubble.hidden) assistantHideBubble();
   });
@@ -8005,6 +8355,7 @@ function assistantRenderVisibility() {
   root.classList.toggle("is-off", !assistantStateCache.enabled);
   root.querySelector("#supLoToggleBtn").textContent =
     assistantStateCache.enabled ? "Tắt trợ lý Súp Lơ" : "Bật lại trợ lý Súp Lơ";
+  assistantSyncChatToggle();
   if (!assistantStateCache.enabled) { assistantHideBubble(); assistantCloseMenu(); }
 }
 function assistantSyncAccountToggle() {
@@ -8031,7 +8382,7 @@ async function assistantShowCandidate(candidate) {
   const root = document.querySelector("#supLoAssistant");
   const bubble = root.querySelector("#supLoBubble");
   const actions = root.querySelector("#supLoBubbleActions");
-  root.querySelector("#supLoMascotImg").src = assistantMascotSrc(candidate.mood);
+  assistantSetMood(candidate.mood);
   root.querySelector("#supLoBubbleText").textContent = candidate.text;
   actions.textContent = "";
   if (candidate.actionLabel) {
@@ -8063,12 +8414,18 @@ async function assistantShowCandidate(candidate) {
   bubble.hidden = false;
   assistantResumeBubbleTimer();
 }
-function openAssistantFeedback() {
+function openAssistantFeedback(prefill = "") {
   assistantEnsureDom();
   assistantHideBubble();
   assistantCloseMenu();
   const wrap = document.querySelector("#assistantFeedbackWrap");
   wrap.querySelector("#assistantFeedbackError").textContent = "";
+  const textEl = wrap.querySelector("#assistantFeedbackText");
+  if (prefill && !textEl.value.trim()) {
+    textEl.value = String(prefill).slice(0, 2000);
+    wrap.querySelector("#assistantFeedbackCount").textContent =
+      textEl.value.length.toLocaleString("vi-VN") + "/2.000";
+  }
   wrap.hidden = false;
   setTimeout(() => wrap.querySelector("#assistantFeedbackText").focus({ preventScroll: true }), 40);
 }
