@@ -8014,6 +8014,59 @@ function assistantChatScroll() {
   const box = document.querySelector("#supLoChatMessages");
   if (box) box.scrollTop = box.scrollHeight;
 }
+/* Highlight nhẹ cụm từ chính trong câu trả lời Súp Lơ: tên màn hình,
+   nút bấm và số liệu quan trọng, tối đa 4 cụm mỗi câu. Chỉ tạo text
+   node và span bằng DOM nên câu AI trả về không chèn được mã. */
+const ASSISTANT_HIGHLIGHT_TERMS = [
+  "Dán tin nhắn đặt hàng", "Trí nhớ Súp Lơ AI", "Xuất Excel gửi khách",
+  "Giao hàng hôm nay", "Tài khoản nhân viên", "Thông tin tài khoản",
+  "Tải file Excel lên", "Chưa tính được lãi", "Lãi lỗ theo ngày",
+  "Danh mục & Giá", "Hướng dẫn sử dụng", "Công nợ khách",
+  "Báo giá tuần", "Tồn & hao hụt", "Thêm đơn nhập", "Hoá đơn tổng",
+  "Tải file mẫu", "Dự trù nhập", "Đặt hạn ngay", "Gửi góp ý",
+  "Tắt nhắc việc", "Soạn hàng", "Ghi hao hụt", "kg cân thực",
+  "kg nhận thực", "Nhập hàng", "Đi giao", "Đã giao", "Thu tiền",
+  "Trả đủ", "Lưu đơn", "tô vàng", "Bán sỉ", "Tổng quan",
+  "hạn nợ", "tồn âm", "đơn nháp"
+];
+function assistantHighlightRanges(text) {
+  const lower = text.toLowerCase();
+  const candidates = [];
+  for (const term of ASSISTANT_HIGHLIGHT_TERMS) {
+    const idx = lower.indexOf(term.toLowerCase());
+    if (idx >= 0) candidates.push({ start: idx, end: idx + term.length, prio: 0 });
+  }
+  const numRe = /0943 338 398|\b\d{1,3}(?:[.,]\d{3})+(?:đ|kg)?|\b\d+(?:[.,]\d+)?\s?(?:kg|%|ngày|đơn|đ)/g;
+  let m;
+  while ((m = numRe.exec(text)) !== null) {
+    candidates.push({ start: m.index, end: m.index + m[0].length, prio: 1 });
+  }
+  candidates.sort((a, b) => a.prio - b.prio || a.start - b.start || (b.end - b.start) - (a.end - a.start));
+  const picked = [];
+  for (const c of candidates) {
+    if (picked.length >= 4) break;
+    if (picked.some((p) => c.start < p.end && c.end > p.start)) continue;
+    picked.push(c);
+  }
+  return picked.sort((a, b) => a.start - b.start);
+}
+function assistantRenderAnswerText(p, text, shownLen) {
+  const full = String(text || "");
+  const limit = shownLen == null ? full.length : Math.min(shownLen, full.length);
+  p.textContent = "";
+  let pos = 0;
+  for (const r of assistantHighlightRanges(full)) {
+    if (r.start >= limit) break;
+    if (r.start > pos) p.appendChild(document.createTextNode(full.slice(pos, Math.min(r.start, limit))));
+    const span = document.createElement("span");
+    span.className = "sup-lo-hl";
+    span.textContent = full.slice(r.start, Math.min(r.end, limit));
+    p.appendChild(span);
+    pos = Math.min(r.end, limit);
+    if (pos >= limit) break;
+  }
+  if (pos < limit) p.appendChild(document.createTextNode(full.slice(pos, limit)));
+}
 function assistantAppendMessage(role, text, options = {}) {
   const box = document.querySelector("#supLoChatMessages");
   if (!box) return null;
@@ -8029,7 +8082,7 @@ function assistantAppendMessage(role, text, options = {}) {
   const bubble = document.createElement("div");
   bubble.className = "sup-lo-chat-bubble";
   const p = document.createElement("p");
-  p.textContent = text;
+  if (role === "user") p.textContent = text; else assistantRenderAnswerText(p, text);
   bubble.appendChild(p);
   row.appendChild(bubble);
   box.appendChild(row);
@@ -8146,11 +8199,11 @@ async function assistantRevealAnswer(text, options = {}, typingRow = null, start
   let shown = "";
   for (let i = 0; i < chunks.length; i += perStep) {
     shown += chunks.slice(i, i + perStep).join("");
-    p.textContent = shown;
+    assistantRenderAnswerText(p, answer, shown.length);
     assistantChatScroll();
     if (i + perStep < chunks.length) await assistantWait(Math.max(30, typeMs / steps));
   }
-  p.textContent = answer;
+  assistantRenderAnswerText(p, answer);
   p.classList.remove("is-typing-text");
   row.classList.remove("is-typing");
   row.removeAttribute("aria-label");

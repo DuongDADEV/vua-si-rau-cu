@@ -3525,3 +3525,5 @@ details.dash-collapse[open]>summary::before{transform:rotate(90deg)}
 .sup-lo-chat-actions{animation:supLoChatActionIn .22s ease-out}
 @keyframes supLoChatActionIn{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:none}}
 @media(prefers-reduced-motion:reduce){.sup-lo-typing-dots i,.sup-lo-chat-bubble p.is-typing-text::after,.sup-lo-chat-actions{animation:none}}
+
+.sup-lo-hl{font-weight:700;color:#166534;background:#e7f4e4;border-radius:5px;padding:0 3px;margin:0 -1px;box-decoration-break:clone;-webkit-box-decoration-break:clone}
