@@ -7893,7 +7893,7 @@ function assistantMascotSrc(mood) {
    Câu ngoài kho mới gửi máy chủ gọi AI với ngữ cảnh hướng dẫn Sọt Rau;
    demo không có máy chủ AI nên chỉ dùng kho soạn sẵn. Lịch sử và câu
    đang gõ nằm trong DOM/bộ nhớ phiên, đóng mở hộp không mất. */
-const assistantChatState = { messages: [], busy: false, mood: "happy", greeted: false };
+const assistantChatState = { messages: [], busy: false, mood: "happy", greeted: false, asked: false, suggestionsOpen: true };
 const ASSISTANT_KNOWLEDGE = [
   { access: "debt", keys: ["thu tien", "khach tra tien", "tra mot phan", "tra du", "ghi tien khach tra"],
     answer: "Vào Công nợ khách, tìm khách rồi bấm Thu tiền. Nhập số tiền khách trả hoặc bấm Trả đủ; hệ thống tự trừ vào đơn nợ cũ nhất trước, doanh thu và đơn bán giữ nguyên, không cần xoá đơn.",
@@ -8212,9 +8212,17 @@ async function assistantRevealAnswer(text, options = {}, typingRow = null, start
   assistantChatScroll();
   return row;
 }
+function assistantSetSuggestions(open) {
+  assistantChatState.suggestionsOpen = !!open;
+  const wrap = document.querySelector("#supLoChatSuggestions");
+  if (wrap) wrap.hidden = !assistantChatState.suggestionsOpen;
+  const btn = document.querySelector("#supLoChatSuggestBtn");
+  if (btn) btn.textContent = assistantChatState.suggestionsOpen ? "Ẩn gợi ý" : "Câu hỏi gợi ý";
+}
 function assistantRenderSuggestions() {
   const wrap = document.querySelector("#supLoChatSuggestions");
   if (!wrap) return;
+  wrap.hidden = !assistantChatState.suggestionsOpen;
   wrap.textContent = "";
   for (const text of assistantSuggestions()) {
     const btn = document.createElement("button");
@@ -8234,7 +8242,7 @@ function assistantSyncViewport() {
   const vv = window.visualViewport;
   const keyboard = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
   root.style.bottom = (keyboard + 12) + "px";
-  panel.style.maxHeight = Math.max(320, Math.min(620, vv.height - 104)) + "px";
+  panel.style.maxHeight = Math.max(320, Math.min(720, vv.height - 96)) + "px";
 }
 function assistantOpenChat() {
   assistantEnsureDom();
@@ -8276,6 +8284,7 @@ async function assistantAsk(rawQuestion) {
   if (input && input.value.trim() === question) input.value = "";
   assistantChatState.messages.push({ role: "user", text: question });
   assistantAppendMessage("user", question);
+  if (!assistantChatState.asked) { assistantChatState.asked = true; assistantSetSuggestions(false); }
   assistantSetMood("glasses");
   assistantChatState.busy = true;
   const sendBtn = document.querySelector("#supLoChatSend");
@@ -8356,6 +8365,7 @@ function assistantEnsureDom() {
       </form>
       <div class="sup-lo-chat-foot">
         <button type="button" id="supLoChatFeedbackBtn">Gửi góp ý</button>
+        <button type="button" id="supLoChatSuggestBtn">Ẩn gợi ý</button>
         <button type="button" id="supLoChatToggleBtn">Tắt nhắc việc</button>
       </div>
     </section>
@@ -8418,6 +8428,7 @@ function assistantEnsureDom() {
     e.preventDefault();
     assistantAsk();
   });
+  root.querySelector("#supLoChatSuggestBtn").addEventListener("click", () => assistantSetSuggestions(!assistantChatState.suggestionsOpen));
   root.querySelector("#supLoChatFeedbackBtn").addEventListener("click", () => {
     assistantCloseChat();
     openAssistantFeedback();

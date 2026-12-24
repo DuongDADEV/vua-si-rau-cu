@@ -3527,3 +3527,20 @@ details.dash-collapse[open]>summary::before{transform:rotate(90deg)}
 @media(prefers-reduced-motion:reduce){.sup-lo-typing-dots i,.sup-lo-chat-bubble p.is-typing-text::after,.sup-lo-chat-actions{animation:none}}
 
 .sup-lo-hl{font-weight:700;color:#166534;background:#e7f4e4;border-radius:5px;padding:0 3px;margin:0 -1px;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+
+/* Hộp trò chuyện ưu tiên vùng đọc: cao cố định theo màn hình, gợi ý
+   một hàng cuộn ngang và tự ẩn sau câu hỏi đầu, ô nhập cố định dưới. */
+.sup-lo-chat{width:min(420px,calc(100vw - 32px));height:min(720px,calc(100dvh - 112px));max-height:min(720px,calc(100dvh - 112px))}
+.sup-lo-chat-head,.sup-lo-chat-form,.sup-lo-chat-foot{flex:0 0 auto}
+.sup-lo-chat-messages{flex:1 1 auto;min-height:0}
+.sup-lo-chat-suggestions{flex:0 0 auto;flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;padding:8px 12px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.sup-lo-chat-suggestions::-webkit-scrollbar{display:none}
+.sup-lo-chat-suggestions[hidden]{display:none}
+.sup-lo-chat-chip{flex:0 0 auto;white-space:nowrap}
+@media(max-width:760px){
+  .sup-lo-chat{width:calc(100vw - 20px);height:calc(100dvh - 96px);max-height:calc(100dvh - 96px)}
+  .sup-lo-chat-head{padding:8px 10px 6px}
+  .sup-lo-chat-head img{width:42px;height:42px}
+  .sup-lo-chat-messages{padding:10px;min-height:0}
+  .sup-lo-chat-suggestions{padding:7px 10px}
+}
