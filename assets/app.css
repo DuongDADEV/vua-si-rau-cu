@@ -3336,3 +3336,69 @@ details.dash-collapse[open]>summary::before{transform:rotate(90deg)}
   .kpi .label{white-space:normal}
   .dash-collapse>summary{font-size:15.5px}
 }
+
+/* Tổng quan: 7 thẻ số liệu hai hàng chính/phụ (24/12/2026) */
+.kpi-rows{display:flex;flex-direction:column;gap:12px}
+.grid.kpis-primary{grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;align-items:stretch}
+.grid.kpis-secondary{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:stretch}
+.grid.kpis-flex{grid-template-columns:repeat(auto-fit,minmax(215px,1fr))}
+.kpi{display:flex;flex-direction:column;min-width:0;height:100%;box-sizing:border-box}
+.kpi-main{min-height:118px;padding:16px 18px;border-top:4px solid var(--accent,#22a35a)}
+.kpi-sub{min-height:96px;padding:13px 16px;border-top:3px solid var(--accent,#64748b);background:color-mix(in srgb,var(--accent,#64748b) 6%,#ffffff);box-shadow:0 2px 8px rgba(23,48,31,.05)}
+.kpi .label{display:flex;align-items:center;gap:8px;min-width:0;white-space:nowrap}
+.kpi-label-text{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kpi .kpi-icon{width:28px;height:28px;flex:0 0 28px;border-radius:9px;background:color-mix(in srgb,var(--accent,#22a35a) 15%,#ffffff);color:color-mix(in srgb,var(--accent,#22a35a) 78%,#17301f)}
+.kpi-sub .kpi-icon{width:25px;height:25px;flex-basis:25px;border-radius:8px}
+.kpi .value{margin:7px 0 3px;font-size:clamp(20px,1.65vw,25px);line-height:1.22;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;word-break:normal}
+.kpi-sub .value{font-size:clamp(18px,1.35vw,21px)}
+.kpi .value.warn-value{font-size:clamp(18px,1.45vw,22px);color:#a96f00}
+.kpi-money .value{color:#147a3d}
+.kpi-profit .value.pos{color:#147a3d}
+.kpi-debt .value,.kpi-due .value{color:#c2610c}
+.kpi-delivery .value{color:#256fa8}
+.kpi-undelivered .value{color:#475569}
+.kpi .hint{margin-top:auto;padding-top:3px;font-size:12.5px;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:1080px){
+  .grid.kpis-primary{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .grid.kpis-secondary{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .grid.kpis-secondary>.kpi:last-child{grid-column:span 2}
+  .grid.kpis-flex{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .grid.kpis-secondary.kpis-flex>.kpi:last-child{grid-column:auto}
+}
+@media(max-width:760px){
+  .kpi-rows{gap:10px}
+  .grid.kpis-primary,.grid.kpis-secondary{gap:10px}
+  .kpi-main{min-height:106px;padding:13px 14px}
+  .kpi-sub{min-height:90px;padding:12px 14px}
+  .kpi .label{font-size:12.5px;gap:7px}
+  .kpi .kpi-icon{width:25px;height:25px;flex-basis:25px}
+  .kpi-sub .kpi-icon{width:23px;height:23px;flex-basis:23px}
+  .kpi .value{font-size:19px}
+  .kpi-sub .value{font-size:18px}
+  .kpi .value.warn-value{font-size:17px}
+  .kpi .hint{font-size:11.8px}
+}
+@media(max-width:390px){
+  .kpi-main,.kpi-sub{padding:12px}
+  .kpi .value{font-size:min(17.5px,4.7vw)}
+  .kpi-sub .value{font-size:17px}
+  .kpi .value.warn-value{font-size:15.5px}
+  .kpi .hint{font-size:11.3px}
+}
+
+/* Thanh lọc kỳ Tổng quan */
+.dash-filter{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+.dash-range-btn{appearance:none;border:1px solid #b9d8ae;background:#ffffff;color:#2c5b38;border-radius:999px;padding:8px 15px;font:inherit;font-size:13.5px;font-weight:650;cursor:pointer;line-height:1.2}
+.dash-range-btn:hover{border-color:#57b96a}
+.dash-range-btn.active{background:#1e7a34;border-color:#1e7a34;color:#ffffff}
+.dash-custom{display:inline-flex;align-items:center;gap:6px}
+.dash-custom input{font:inherit;font-size:13.5px;padding:7px 9px;border:1px solid #b9d8ae;border-radius:10px;background:#fff;color:#17301f;max-width:150px}
+.dash-period-label{margin-left:auto;font-size:13px;font-weight:650;color:#41634a;white-space:nowrap}
+@media(max-width:760px){
+  .dash-filter{gap:7px}
+  .dash-range-btn{padding:8px 10px;font-size:12.8px}
+  .dash-period-label{margin-left:0;width:100%}
+  .dash-custom{width:100%}
+  .dash-custom input{flex:1;min-width:0;max-width:none}
+}
+@media(max-width:400px){.dash-filter{gap:6px}.dash-range-btn{padding:8px 9px;font-size:12.3px}}

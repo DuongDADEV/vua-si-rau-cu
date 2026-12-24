@@ -2879,6 +2879,65 @@ const matchSearch = (obj) => !searchText || JSON.stringify(obj).toLowerCase().in
 
 /* Số liệu bổ sung Tổng quan (24/12/2026): tiền thực thu, nợ đến hạn,
    đơn chưa giao, so sánh doanh thu hôm qua, cảnh báo tồn âm rút gọn. */
+
+/* Bộ lọc kỳ Tổng quan: Hôm nay/Tuần này/Tháng này/Tùy chọn (24/12/2026).
+   Doanh thu, lãi, tiền đã thu, bán chạy và biểu đồ theo kỳ; công nợ tổng,
+   nợ đến hạn, đơn giao/chưa giao là trạng thái hiện tại. */
+let dashRange = { kind: "today", from: "", to: "" };
+function dashPeriod() {
+  const today = todayISO();
+  let from = today, to = today, label = "Hôm nay", short = dmy(today).slice(0, 5), prevLabel = "hôm qua";
+  if (dashRange.kind === "week") {
+    const d = new Date(today + "T00:00:00");
+    const dow = (d.getDay() + 6) % 7; /* thứ Hai = 0 */
+    from = addDaysISO(today, -dow); label = "Tuần này"; short = "tuần này"; prevLabel = "tuần trước";
+  } else if (dashRange.kind === "month") {
+    from = today.slice(0, 8) + "01"; label = "Tháng " + monthLabel(monthKeyOf(today)); short = "tháng này"; prevLabel = "tháng trước";
+  } else if (dashRange.kind === "custom") {
+    from = dashRange.from || today; to = dashRange.to || today;
+    if (from > to) [from, to] = [to, from];
+    label = dmy(from).slice(0, 5) + "–" + dmy(to).slice(0, 5); short = label; prevLabel = "kỳ trước";
+  }
+  const days = Math.round((new Date(to + "T00:00:00") - new Date(from + "T00:00:00")) / 86400000) + 1;
+  const prevTo = addDaysISO(from, -1), prevFrom = addDaysISO(prevTo, -(days - 1));
+  return { kind: dashRange.kind, from, to, days, label, short, prevFrom, prevTo, prevLabel };
+}
+function periodFigures(from, to) {
+  const inRange = (x) => x.date >= from && x.date <= to;
+  const sales = DB.sales.filter(inRange), purchases = DB.purchases.filter(inRange), costsRows = DB.dayCosts.filter(inRange);
+  const revenue = sum(sales, saleTotal), importCost = sum(purchases, buyTotal);
+  const costs = sum(sales, (s) => num(s.packFee) + num(s.shipFee)) +
+    sum(costsRows, (d) => num(d.packCost) + num(d.shipCost) + num(d.staffCount) * num(d.staffWage) + num(d.otherCost));
+  return { revenue, importCost, costs, profit: revenue - importCost - costs, orders: sales.length, sales };
+}
+function periodCollected(from, to) {
+  if (Array.isArray(DB.paymentsDaily)) {
+    const rows = DB.paymentsDaily.filter((p) => p.date >= from && p.date <= to);
+    return { amount: sum(rows, (p) => num(p.amount)), count: sum(rows, (p) => num(p.count)) };
+  }
+  const sales = DB.sales.filter((s) => s.date >= from && s.date <= to && num(s.paid) > 0);
+  return { amount: sum(sales, (s) => Math.round(num(s.paid))), count: sales.length };
+}
+function dashFilterHTML() {
+  const p = dashPeriod();
+  const btn = (kind, text) => `<button type="button" class="dash-range-btn${dashRange.kind === kind ? " active" : ""}" data-dash-range="${kind}" aria-pressed="${dashRange.kind === kind}">${text}</button>`;
+  return `<div class="dash-filter" role="group" aria-label="Lọc Tổng quan theo ngày">
+    ${btn("today", "Hôm nay")}${btn("week", "Tuần này")}${btn("month", "Tháng này")}${btn("custom", "Tùy chọn")}
+    ${dashRange.kind === "custom" ? `<span class="dash-custom"><input type="date" id="dashFrom" value="${p.from}" aria-label="Từ ngày"><span>–</span><input type="date" id="dashTo" value="${p.to}" aria-label="Đến ngày"></span>` : ""}
+    <span class="dash-period-label">${esc(p.label)}${dashRange.kind === "today" ? " · " + dmy(p.from) : ""}</span>
+  </div>`;
+}
+function bindDashFilter(content) {
+  content.querySelectorAll("[data-dash-range]").forEach((b) => b.addEventListener("click", () => {
+    dashRange.kind = b.dataset.dashRange;
+    if (dashRange.kind === "custom" && !dashRange.from) { dashRange.from = todayISO(); dashRange.to = todayISO(); }
+    render();
+  }));
+  const from = content.querySelector("#dashFrom"), to = content.querySelector("#dashTo");
+  if (from) from.addEventListener("change", () => { if (from.value) { dashRange.from = from.value; render(); } });
+  if (to) to.addEventListener("change", () => { if (to.value) { dashRange.to = to.value; render(); } });
+}
+
 function dashboardExtras() {
   const today = todayISO();
   const todaySales = DB.sales.filter((s) => s.date === today);
@@ -2916,15 +2975,21 @@ function negativeStockAlertHTML(negativeStock) {
 }
 function profitCardHTML(fig, latest) {
   const unknown = fig.revenue > 0 && fig.importCost === 0 && fig.costs === 0;
-  if (unknown) return `<div class="card kpi" style="--accent:#f2b705"><div class="label">${sectionIcon("profit", "kpi-icon")}Lãi ngày ${dmy(latest)}</div><div class="value warn-value">Chưa tính được lãi</div><div class="hint">⚠ Chưa ghi tiền nhập</div></div>`;
-  return `<div class="card kpi" style="--accent:#f2b705"><div class="label">${sectionIcon("profit", "kpi-icon")}Lãi ngày ${dmy(latest)}</div><div class="value ${fig.profit < 0 ? "neg" : "pos"}">${money(fig.profit)}</div><div class="hint">Sau tiền nhập và chi phí ngày</div></div>`;
+  if (unknown) return `<div class="card kpi kpi-main kpi-profit" style="--accent:#d9a400"><div class="label">${sectionIcon("profit", "kpi-icon")}<span class="kpi-label-text">Lãi ${esc(latest)}</span></div><div class="value warn-value">Chưa tính được lãi</div><div class="hint">⚠ Chưa ghi tiền nhập</div></div>`;
+  return `<div class="card kpi kpi-main kpi-profit" style="--accent:#d9a400"><div class="label">${sectionIcon("profit", "kpi-icon")}<span class="kpi-label-text">Lãi ${esc(latest)}</span></div><div class="value ${fig.profit < 0 ? "neg" : "pos"}">${money(fig.profit)}</div><div class="hint">Sau nhập + chi phí</div></div>`;
 }
 
 /* Tổng quan */
 function viewDashboard() {
   const dates = uniq(DB.sales.filter((x) => x.date <= todayISO()).map((s) => s.date));
   const latest = dates.length ? dates[dates.length - 1] : todayISO();
-  const fig = dayFigures(latest);
+  const period = dashPeriod();
+  const fig = periodFigures(period.from, period.to);
+  const prevFig = periodFigures(period.prevFrom, period.prevTo);
+  const collectedPeriod = periodCollected(period.from, period.to);
+  const comparePct = prevFig.revenue > 0 ? (fig.revenue - prevFig.revenue) / prevFig.revenue * 100 : null;
+  const compareShort = comparePct === null ? (fig.revenue > 0 ? "Kỳ trước chưa có" : "Chưa có doanh thu")
+    : `${comparePct >= 0 ? "▲" : "▼"} ${Math.abs(comparePct).toLocaleString("vi-VN", { maximumFractionDigits: 1 })}%`;
   const totalDebt = sum(allCustomers(), (c) => Math.max(0, c.debt));
   const warns = debtWarnings();
   const negativeStock = stockRows().filter((r) => r.stock < 0);
@@ -2933,9 +2998,10 @@ function viewDashboard() {
   /* Biểu đồ ngày: 14 ngày liên tục kết thúc ở ngày dữ liệu mới nhất (hoặc hôm nay nếu mới hơn),
      ngày không bán hiện 0 — đơn nợ cũ cách xa không bị nối thành xu hướng giả. */
   const latestAll = uniq([...DB.sales.map((s) => s.date), ...DB.purchases.map((s) => s.date), ...DB.dayCosts.map((d) => d.date)].filter((d) => d <= todayISO())).slice(-1)[0] || todayISO();
-  const rangeEnd = todayISO() > latestAll ? todayISO() : latestAll;
-  const rangeStart = addDaysISO(rangeEnd, -13);
-  const dailyRows = Array.from({ length: 14 }, (_, i) => {
+  const rangeEnd = period.kind === "today" ? (todayISO() > latestAll ? todayISO() : latestAll) : period.to;
+  const rangeStart = period.kind === "today" ? addDaysISO(rangeEnd, -13) : period.from;
+  const chartDays = Math.min(92, Math.round((new Date(rangeEnd + "T00:00:00") - new Date(rangeStart + "T00:00:00")) / 86400000) + 1);
+  const dailyRows = Array.from({ length: chartDays }, (_, i) => {
     const date = addDaysISO(rangeStart, i);
     const f = dayFigures(date);
     const orders = DB.sales.filter((x) => x.date === date).length;
@@ -2945,10 +3011,9 @@ function viewDashboard() {
   });
   const customers = allCustomers();
   /* Xếp hạng theo tháng hiện tại (theo dữ liệu mới nhất) để quyết định nhập hàng / chăm khách */
-  const periodKey = monthKeyOf(latestAll);
-  const periodLabel = `Tháng ${monthLabel(periodKey)} đến ${dmy(latestAll).slice(0, 5)}`;
-  const periodShort = `Tháng ${monthLabel(periodKey)}`;
-  const monthSales = DB.sales.filter((x) => monthKeyOf(x.date) === periodKey && x.date <= todayISO());
+  const periodLabel = period.label;
+  const periodShort = period.label;
+  const monthSales = fig.sales;
   const monthRevenue = sum(monthSales, saleTotal);
   const revenueByCustomer = customers.map((c) => {
       const rows = monthSales.filter((x) => x.customer === c.name);
@@ -2977,21 +3042,26 @@ function viewDashboard() {
     });
 
   return `
-  <div class="grid kpis">
-    <div class="card kpi" style="--accent:#35c759"><div class="label">${sectionIcon("sales", "kpi-icon")}Doanh thu ngày ${dmy(latest)}</div><div class="value">${money(fig.revenue)}</div><div class="hint">${delivery.length} đơn bán trong ngày · ${esc(ex.compareText)}</div></div>
-    <div class="card kpi" style="--accent:#2e9e6b"><div class="label">${sectionIcon("debt", "kpi-icon")}Tiền đã thu hôm nay</div><div class="value">${money(ex.collected)}</div><div class="hint">${ex.collectedCount} lượt thu · tiền mặt thực thu</div></div>
-    ${profitCardHTML(fig, latest)}
-    <div class="card kpi" style="--accent:#ff6b57"><div class="label">${sectionIcon("debt", "kpi-icon")}Tổng khách còn nợ</div><div class="value debt-value">${money(totalDebt)}</div><div class="hint">${warns.length} khách cần chú ý công nợ</div></div>
-    <div class="card kpi" style="--accent:#e64533"><div class="label">${sectionIcon("debt", "kpi-icon")}Nợ đến hạn / quá hạn</div><div class="value debt-value">${money(ex.dueAmount)}</div><div class="hint">${ex.dueCustomers} khách đã đến hạn trả</div></div>
-    <div class="card kpi" style="--accent:#5aa9e6"><div class="label">${sectionIcon("delivery", "kpi-icon")}Đơn giao ngày ${dmy(latest)}</div><div class="value">${delivery.length} đơn · ${kg(sum(delivery, kgRealOf))}</div><div class="hint">Kg cân thực cần giao</div></div>
-    <div class="card kpi" style="--accent:#7c6bd9"><div class="label">${sectionIcon("delivery", "kpi-icon")}Đơn chưa giao hôm nay</div><div class="value">${ex.undeliveredCount} đơn · ${kg(ex.undeliveredKg)}</div><div class="hint">${ex.undeliveredCustomers} khách chưa giao xong</div></div>
+  ${dashFilterHTML()}
+  <div class="kpi-rows">
+    <div class="grid kpis kpis-primary">
+      <div class="card kpi kpi-main kpi-money" style="--accent:#22a35a"><div class="label">${sectionIcon("sales", "kpi-icon")}<span class="kpi-label-text">Doanh thu ${esc(period.short)}</span></div><div class="value">${money(fig.revenue)}</div><div class="hint" title="${fig.orders} đơn · ${esc(compareShort)} so với ${esc(period.prevLabel)}">${fig.orders} đơn · ${esc(compareShort)}</div></div>
+      <div class="card kpi kpi-main kpi-money" style="--accent:#2e9e6b"><div class="label">${sectionIcon("debt", "kpi-icon")}<span class="kpi-label-text">Tiền đã thu</span></div><div class="value">${money(collectedPeriod.amount)}</div><div class="hint">${collectedPeriod.count} lượt · tiền mặt</div></div>
+      ${profitCardHTML(fig, period.short)}
+      <div class="card kpi kpi-main kpi-debt" style="--accent:#e07a2f"><div class="label">${sectionIcon("debt", "kpi-icon")}<span class="kpi-label-text">Tổng còn nợ</span></div><div class="value debt-value">${money(totalDebt)}</div><div class="hint">Hiện tại · ${warns.length} khách chú ý</div></div>
+    </div>
+    <div class="grid kpis kpis-secondary">
+      <div class="card kpi kpi-sub kpi-due" style="--accent:#d95d39"><div class="label">${sectionIcon("debt", "kpi-icon")}<span class="kpi-label-text">Nợ đến hạn</span></div><div class="value debt-value">${money(ex.dueAmount)}</div><div class="hint">Hiện tại · ${ex.dueCustomers} khách</div></div>
+      <div class="card kpi kpi-sub kpi-delivery" style="--accent:#3b82c4"><div class="label">${sectionIcon("delivery", "kpi-icon")}<span class="kpi-label-text">Tổng đơn giao</span></div><div class="value">${ex.todaySales.length} đơn · ${kg(sum(ex.todaySales, kgRealOf))}</div><div class="hint">Hiện tại · kg cân thực</div></div>
+      <div class="card kpi kpi-sub kpi-undelivered" style="--accent:#64748b"><div class="label">${sectionIcon("delivery", "kpi-icon")}<span class="kpi-label-text">Chưa giao</span></div><div class="value">${ex.undeliveredCount}/${ex.todaySales.length} đơn</div><div class="hint">Hiện tại · ${kg(ex.undeliveredKg)} · ${ex.undeliveredCustomers} khách</div></div>
+    </div>
   </div>
   ${(warns.length || negativeStock.length) ? `<div class="card" style="margin-top:14px"><h3>Cần chú ý ngay</h3><div class="alert-list">${warns.map((w) => `<div class="alert-row ${w.level}"><span class="alert-icon">⚠</span><span class="alert-text"><b>${esc(w.customer)}:</b> còn nợ ${money(w.debt)}&nbsp;&nbsp;<span class="alert-reason">${esc(w.shortReasons.join(" · "))}</span></span></div>`).join("")}${negativeStockAlertHTML(negativeStock)}</div></div>` : ""}
   <div class="grid two" style="margin-top:14px">
-    <div class="card chart-card"><h3>Doanh thu &amp; lãi theo ngày</h3><p class="chart-sub">14 ngày gần nhất</p>${revenueProfitChart(dailyRows, { emptyText: "Chưa có doanh thu/lãi 14 ngày gần nhất. Ghi đơn bán ở mục Bán sỉ để biểu đồ hiện số." })}</div>
+    <div class="card chart-card"><h3>Doanh thu &amp; lãi theo ngày</h3><p class="chart-sub">${period.kind === "today" ? "14 ngày gần nhất" : esc(period.label)}</p>${revenueProfitChart(dailyRows, { emptyText: "Chưa có doanh thu/lãi trong kỳ này. Ghi đơn bán ở mục Bán sỉ để biểu đồ hiện số." })}</div>
     <div class="card chart-card"><h3>Loại rau bán chạy</h3><p class="chart-sub">${esc(periodShort)} · kg cân thực</p>${hBarChart(topProducts, { emptyText: "Chưa có loại rau nào bán trong kỳ này. Ghi đơn bán ở mục Bán sỉ để xem rau bán chạy.", color: "#35c759", ariaLabel: "Biểu đồ loại rau bán chạy theo kg cân thực", unit: "kg", fmtTick: (v) => String(Math.round(v)), tip: (r) => `${r.label} — ${periodLabel}\nĐã bán: ${kg(r.value)} (${r.share} tổng kg)\nDoanh thu loại này: ${money(r.revenue)}\nTồn hiện tại: ${kg(r.stock)}${r.stock < 0 ? " ⚠ tồn âm, kiểm tra phiếu nhập" : ""}` })}</div>
     <div class="card chart-card"><h3>Còn nợ theo khách</h3>${debtPairChart(customers)}</div>
-    <div class="card chart-card"><h3>Doanh thu theo khách</h3><p class="chart-sub">${esc(periodShort)}</p>${hBarChart(revenueByCustomer, { emptyText: "Chưa có doanh thu theo khách trong kỳ này. Ghi đơn bán ở mục Bán sỉ để xem khách mua nhiều nhất.", color: "#f2b705", ariaLabel: "Biểu đồ doanh thu theo khách", tip: (r) => `${r.label} — ${periodLabel}\nDoanh thu: ${money(r.value)} (${r.share} tổng tháng)\nSố đơn: ${r.orders}\nCòn nợ hiện tại: ${money(Math.max(0, r.debt))}${r.risk ? ` ⚠ ${r.riskLabel}` : ""}` })}</div>
+    <div class="card chart-card"><h3>Doanh thu theo khách</h3><p class="chart-sub">${esc(periodShort)}</p>${hBarChart(revenueByCustomer, { emptyText: "Chưa có doanh thu theo khách trong kỳ này. Ghi đơn bán ở mục Bán sỉ để xem khách mua nhiều nhất.", color: "#f2b705", ariaLabel: "Biểu đồ doanh thu theo khách", tip: (r) => `${r.label} — ${periodLabel}\nDoanh thu: ${money(r.value)} (${r.share} tổng kỳ)\nSố đơn: ${r.orders}\nCòn nợ hiện tại: ${money(Math.max(0, r.debt))}${r.risk ? ` ⚠ ${r.riskLabel}` : ""}` })}</div>
   </div>
   <details class="card dash-collapse" style="margin-top:14px"><summary>Doanh thu theo tháng</summary>${monthlyChartCard(monthlyFigures())}</details>
   <details class="card today-full dash-collapse" style="margin-top:14px"><summary>Việc hôm nay</summary>
@@ -7622,6 +7692,7 @@ function render(animateEnter = false) {
   if (section === "delivery") bindDeliveryOrder(content);
   if (section === "debt") content.querySelectorAll("[data-debt-filter]").forEach((b) => b.addEventListener("click", () => { debtFilter = b.dataset.debtFilter; render(); }));
   bindChartTips(content);
+  if (section === "dashboard") bindDashFilter(content);
   bindSearch();
   const msgBtn = $("#msgOrderBtn");
   if (msgBtn) msgBtn.addEventListener("click", openMsgOrder);
