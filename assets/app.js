@@ -750,7 +750,7 @@ function monthlyFigures() {
   const latestAll = [...DB.sales.map((x) => x.date), ...DB.purchases.map((x) => x.date), ...DB.dayCosts.map((x) => x.date)].filter((d) => d && d <= todayISO()).sort().slice(-1)[0] || "";
   for (const r of byMonth.values()) {
     r.profit = r.revenue - r.importCost - r.costs;
-    r.noCost = r.revenue > 0 && r.importCost === 0 && r.costs === 0;
+    r.noCost = r.revenue > 0 && r.importCost === 0;
     const [yy, mm] = r.key.split("-").map(Number);
     const monthEnd = `${r.key}-${String(new Date(yy, mm, 0).getDate()).padStart(2, "0")}`;
     r.partial = r.key === monthKeyOf(latestAll) && latestAll < monthEnd;
@@ -784,7 +784,7 @@ function stockRows() {
     ...DB.purchases.filter((p) => !isLump(p)).map((p) => p.product),
     ...DB.sales.filter((x) => !isLump(x)).map((x) => x.product)]);
   return products.map((product) => {
-    const bought = sum(DB.purchases.filter((p) => p.product === product && !isLump(p) && p.date <= today), (p) => num(p.kgReal));
+    const bought = sum(DB.purchases.filter((p) => p.product === product && !isLump(p) && p.date <= today), kgRealOf);
     const sold = sum(DB.sales.filter((x) => x.product === product && !isLump(x) && x.date <= today), kgRealOf);
     const nonKgSold = DB.sales.filter((x) => x.product === product && !isLump(x) && x.date <= today && !isKgUnit(x))
       .map((x) => `${num(x.kgReal).toLocaleString("vi-VN", { maximumFractionDigits: 3 })} ${unitLabelOf(x)}`);
@@ -1057,6 +1057,8 @@ function normalize(d) {
       }
     }
   }
+  base.paymentsToday = d && d.paymentsToday && typeof d.paymentsToday === 'object' ? d.paymentsToday : null;
+  base.paymentsDaily = d && Array.isArray(d.paymentsDaily) ? d.paymentsDaily : null;
   return base;
 }
 /* Gọi máy chủ cùng địa chỉ /api/*; phiên đăng nhập đi kèm cookie.
@@ -1392,6 +1394,8 @@ function quoteGroupOptions() {
 function isStaffUser() {
   return typeof currentUser !== "undefined" && !!currentUser && currentUser.role === "staff";
 }
+const canSeeDebtUI = () => !isStaffUser() || currentUser.permissionLevel !== "sales";
+const canSeeProfitUI = () => !isStaffUser();
 const SCHEMAS = {
   catalog: {
     title: "loại rau củ",
@@ -2896,6 +2900,8 @@ function dashPeriod() {
   } else if (dashRange.kind === "custom") {
     from = dashRange.from || today; to = dashRange.to || today;
     if (from > to) [from, to] = [to, from];
+    if (to > today) to = today;
+    if (from > today) from = today;
     label = dmy(from).slice(0, 5) + "–" + dmy(to).slice(0, 5); short = label; prevLabel = "kỳ trước";
   }
   const days = Math.round((new Date(to + "T00:00:00") - new Date(from + "T00:00:00")) / 86400000) + 1;
@@ -2903,6 +2909,7 @@ function dashPeriod() {
   return { kind: dashRange.kind, from, to, days, label, short, prevFrom, prevTo, prevLabel };
 }
 function periodFigures(from, to) {
+  to = to > todayISO() ? todayISO() : to; /* đơn/phiếu ngày tương lai chưa ghi nhận */
   const inRange = (x) => x.date >= from && x.date <= to;
   const sales = DB.sales.filter(inRange), purchases = DB.purchases.filter(inRange), costsRows = DB.dayCosts.filter(inRange);
   const revenue = sum(sales, saleTotal), importCost = sum(purchases, buyTotal);
@@ -2911,6 +2918,7 @@ function periodFigures(from, to) {
   return { revenue, importCost, costs, profit: revenue - importCost - costs, orders: sales.length, sales };
 }
 function periodCollected(from, to) {
+  to = to > todayISO() ? todayISO() : to;
   if (Array.isArray(DB.paymentsDaily)) {
     const rows = DB.paymentsDaily.filter((p) => p.date >= from && p.date <= to);
     return { amount: sum(rows, (p) => num(p.amount)), count: sum(rows, (p) => num(p.count)) };
@@ -2923,7 +2931,7 @@ function dashFilterHTML() {
   const btn = (kind, text) => `<button type="button" class="dash-range-btn${dashRange.kind === kind ? " active" : ""}" data-dash-range="${kind}" aria-pressed="${dashRange.kind === kind}">${text}</button>`;
   return `<div class="dash-filter" role="group" aria-label="Lọc Tổng quan theo ngày">
     ${btn("today", "Hôm nay")}${btn("week", "Tuần này")}${btn("month", "Tháng này")}${btn("custom", "Tùy chọn")}
-    ${dashRange.kind === "custom" ? `<span class="dash-custom"><input type="date" id="dashFrom" value="${p.from}" aria-label="Từ ngày"><span>–</span><input type="date" id="dashTo" value="${p.to}" aria-label="Đến ngày"></span>` : ""}
+    ${dashRange.kind === "custom" ? `<span class="dash-custom"><input type="date" id="dashFrom" max="${todayISO()}" value="${p.from}" aria-label="Từ ngày"><span>–</span><input type="date" id="dashTo" max="${todayISO()}" value="${p.to}" aria-label="Đến ngày"></span>` : ""}
     <span class="dash-period-label">${esc(p.label)}${dashRange.kind === "today" ? " · " + dmy(p.from) : ""}</span>
   </div>`;
 }
@@ -2974,13 +2982,48 @@ function negativeStockAlertHTML(negativeStock) {
   return `<details class="alert-row red neg-stock"><summary><span class="alert-icon">⚠</span><span class="alert-text"><b>${sorted.length} mặt hàng tồn âm</b> · nặng nhất: ${esc(worst.product)} ${kg(worst.stock)}&nbsp;&nbsp;<span class="alert-reason">Bán nhiều hơn nhập · bấm xem chi tiết</span></span></summary><div class="neg-stock-list">${sorted.map((r) => `<div class="neg-stock-row"><span><b>${esc(r.product)}</b></span><span>tồn âm ${kg(r.stock)}</span></div>`).join("")}</div></details>`;
 }
 function profitCardHTML(fig, latest) {
-  const unknown = fig.revenue > 0 && fig.importCost === 0 && fig.costs === 0;
+  const unknown = fig.revenue > 0 && fig.importCost === 0;
   if (unknown) return `<div class="card kpi kpi-main kpi-profit" style="--accent:#d9a400"><div class="label">${sectionIcon("profit", "kpi-icon")}<span class="kpi-label-text">Lãi ${esc(latest)}</span></div><div class="value warn-value">Chưa tính được lãi</div><div class="hint">⚠ Chưa ghi tiền nhập</div></div>`;
   return `<div class="card kpi kpi-main kpi-profit" style="--accent:#d9a400"><div class="label">${sectionIcon("profit", "kpi-icon")}<span class="kpi-label-text">Lãi ${esc(latest)}</span></div><div class="value ${fig.profit < 0 ? "neg" : "pos"}">${money(fig.profit)}</div><div class="hint">Sau nhập + chi phí</div></div>`;
 }
 
 /* Tổng quan */
+/* Tổng quan cho nhân viên: chỉ việc bán/giao/tồn, không lãi lỗ, không công nợ */
+function viewDashboardStaff() {
+  const dates = uniq(DB.sales.filter((x) => x.date <= todayISO()).map((s) => s.date));
+  const latest = dates.length ? dates[dates.length - 1] : todayISO();
+  const delivery = DB.sales.filter((s) => s.date === latest);
+  const negativeStock = stockRows().filter((r) => r.stock < 0);
+  const customersToday = uniq(delivery.map((s) => s.customer)).length;
+  const ex = dashboardExtras();
+  const period = dashPeriod();
+  const fig = periodFigures(period.from, period.to);
+  const collectedPeriod = periodCollected(period.from, period.to);
+  return `
+  ${dashFilterHTML()}
+  <div class="kpi-rows">
+    <div class="grid kpis kpis-primary kpis-flex">
+      <div class="card kpi kpi-main kpi-money" style="--accent:#22a35a"><div class="label">${sectionIcon("sales", "kpi-icon")}<span class="kpi-label-text">Doanh thu ${esc(period.short)}</span></div><div class="value">${money(fig.revenue)}</div><div class="hint">${fig.orders} đơn trong kỳ</div></div>
+      ${canSeeDebtUI() ? `<div class="card kpi kpi-main kpi-money" style="--accent:#2e9e6b"><div class="label">${sectionIcon("debt", "kpi-icon")}<span class="kpi-label-text">Tiền đã thu</span></div><div class="value">${money(collectedPeriod.amount)}</div><div class="hint">${collectedPeriod.count} lượt · tiền mặt</div></div>
+      <div class="card kpi kpi-main kpi-due" style="--accent:#d95d39"><div class="label">${sectionIcon("debt", "kpi-icon")}<span class="kpi-label-text">Nợ đến hạn</span></div><div class="value debt-value">${money(ex.dueAmount)}</div><div class="hint">Hiện tại · ${ex.dueCustomers} khách</div></div>` : ""}
+      <div class="card kpi kpi-main kpi-delivery" style="--accent:#3b82c4"><div class="label">${sectionIcon("delivery", "kpi-icon")}<span class="kpi-label-text">Tổng đơn giao</span></div><div class="value">${ex.todaySales.length} đơn · ${kg(sum(ex.todaySales, kgRealOf))}</div><div class="hint">Hiện tại · ${uniq(ex.todaySales.map((x) => x.customer)).length} khách cần giao</div></div>
+    </div>
+    <div class="grid kpis kpis-secondary kpis-flex">
+      <div class="card kpi kpi-sub kpi-undelivered" style="--accent:#64748b"><div class="label">${sectionIcon("delivery", "kpi-icon")}<span class="kpi-label-text">Chưa giao</span></div><div class="value">${ex.undeliveredCount}/${ex.todaySales.length} đơn</div><div class="hint">Hiện tại · ${kg(ex.undeliveredKg)} · ${ex.undeliveredCustomers} khách</div></div>
+      <div class="card kpi kpi-sub" style="--accent:#8a9b34"><div class="label">${sectionIcon("stock", "kpi-icon")}<span class="kpi-label-text">Tồn cần chú ý</span></div><div class="value">${negativeStock.length} mặt hàng</div><div class="hint">${negativeStock.length ? "Tồn đang âm, kiểm tra phiếu nhập" : "Không có mặt hàng tồn âm"}</div></div>
+    </div>
+  </div>
+  ${negativeStock.length ? `<div class="card" style="margin-top:14px"><h3>Cần chú ý ngay</h3><div class="alert-list">${negativeStockAlertHTML(negativeStock)}</div></div>` : ""}
+  <details class="card today-full dash-collapse" style="margin-top:14px"><summary>Việc hôm nay</summary>
+      <p>1. Hàng về thì ghi ở mục <span class="jump-wrap"><button class="jump" data-go="purchases">Nhập hàng</button>.</span></p>
+      <p>2. Khách đặt hàng thì ghi ở <span class="jump-wrap"><button class="jump" data-go="sales">Bán sỉ</button>,</span> cân xong sửa kg cân thực.</p>
+      <p>3. Soạn và giao theo mục <span class="jump-wrap"><button class="jump" data-go="delivery">Giao hàng hôm nay</button>.</span></p>
+      ${canSeeDebtUI() ? `<p>4. Khách trả tiền thì vào <button class="jump" data-go="debt">Công nợ khách</button> bấm Thu tiền.</p>` : ""}
+  </details>`;
+}
+
 function viewDashboard() {
+  if (isStaffUser()) return viewDashboardStaff();
   const dates = uniq(DB.sales.filter((x) => x.date <= todayISO()).map((s) => s.date));
   const latest = dates.length ? dates[dates.length - 1] : todayISO();
   const period = dashPeriod();
@@ -3000,12 +3043,12 @@ function viewDashboard() {
   const latestAll = uniq([...DB.sales.map((s) => s.date), ...DB.purchases.map((s) => s.date), ...DB.dayCosts.map((d) => d.date)].filter((d) => d <= todayISO())).slice(-1)[0] || todayISO();
   const rangeEnd = period.kind === "today" ? (todayISO() > latestAll ? todayISO() : latestAll) : period.to;
   const rangeStart = period.kind === "today" ? addDaysISO(rangeEnd, -13) : period.from;
-  const chartDays = Math.min(92, Math.round((new Date(rangeEnd + "T00:00:00") - new Date(rangeStart + "T00:00:00")) / 86400000) + 1);
+  const chartDays = Math.min(732, Math.round((new Date(rangeEnd + "T00:00:00") - new Date(rangeStart + "T00:00:00")) / 86400000) + 1);
   const dailyRows = Array.from({ length: chartDays }, (_, i) => {
     const date = addDaysISO(rangeStart, i);
     const f = dayFigures(date);
     const orders = DB.sales.filter((x) => x.date === date).length;
-    const noCost = f.revenue > 0 && f.importCost === 0 && f.costs === 0;
+    const noCost = f.revenue > 0 && f.importCost === 0;
     return { label: dmy(date), shortLabel: dmy(date).slice(0, 5), revenue: f.revenue, profit: noCost ? 0 : f.profit, orders, noCost,
       note: noCost ? "Chưa ghi tiền nhập/chi phí ngày này nên lãi chưa đúng" : (orders === 0 ? "Không có đơn bán ngày này" : "") };
   });
@@ -3016,7 +3059,7 @@ function viewDashboard() {
   const monthSales = fig.sales;
   const monthRevenue = sum(monthSales, saleTotal);
   const revenueByCustomer = customers.map((c) => {
-      const rows = monthSales.filter((x) => x.customer === c.name);
+      const rows = monthSales.filter((x) => nameKeyOf(x.customer) === nameKeyOf(c.name));
       const value = sum(rows, saleTotal);
       const risk = debtRisk(c);
       return { label: c.name, value, text: money(value), valueText: fmtAxis(value), color: "#f2b705",
@@ -3028,11 +3071,12 @@ function viewDashboard() {
   for (const x of monthSales) {
     if (isLump(x)) continue; /* hoá đơn tổng không vào mặt hàng bán chạy */
     if (!byProduct[x.product]) byProduct[x.product] = { kgSold: 0, revenue: 0 };
-    byProduct[x.product].kgSold += num(x.kgReal);
+    const kgSold = kgRealOf(x); if (!(kgSold > 0)) continue; /* thùng/bó/quả không tính kg bán chạy */
+    byProduct[x.product].kgSold += kgSold;
     byProduct[x.product].revenue += saleTotal(x);
   }
   const monthKg = sum(Object.values(byProduct), (r) => r.kgSold);
-  const topProducts = Object.entries(byProduct).sort((a, b) => b[1].kgSold - a[1].kgSold).slice(0, 6)
+  const topProducts = Object.entries(byProduct).filter(([, r]) => r.kgSold > 0).sort((a, b) => b[1].kgSold - a[1].kgSold).slice(0, 6)
     .map(([label, r]) => {
       const stock = stockMap[label] ? stockMap[label].stock : 0;
       return { label, value: Math.round(r.kgSold * 10) / 10, text: kg(r.kgSold),
@@ -7337,7 +7381,7 @@ function viewProfit() {
     const d = addDaysISO(profitEnd, i - 6);
     const f = dayFigures(d);
     const orders = DB.sales.filter((x) => x.date === d).length;
-    const noCost = f.revenue > 0 && f.importCost === 0 && f.costs === 0;
+    const noCost = f.revenue > 0 && f.importCost === 0;
     return { label: dmy(d), value: f.profit, text: money(f.profit),
       tip: `${dmy(d)}\nDoanh thu: ${money(f.revenue)}\n${f.profit < 0 ? "Lỗ" : "Lãi"}: ${money(f.profit)}${f.revenue > 0 ? `\nTỷ lệ lãi: ${pctText(f.profit, f.revenue)}` : ""}\nSố đơn: ${orders}${noCost ? "\nChưa ghi tiền nhập/chi phí ngày này" : ""}` };
   });
