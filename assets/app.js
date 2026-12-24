@@ -2746,14 +2746,14 @@ function tableHTML(headers, rowsHTML, totalHTML, opts = {}) {
    Tiêu đề cột máy tính giữ nguyên (định nghĩa riêng ở tableHTML). */
 const MOBILE_LABELS = {
   "Thời gian áp dụng": "Áp dụng",
-  "Đến hạn / nợ cũ nhất": "Đến hạn",
+  "Đến hạn": "Đến hạn",
   "Thành tiền / đã trả": "Thành tiền",
   "Tổng / đã thu": "Tổng phải thu",
-  "Kg nhận / đặt": "Kg nhận",
-  "Kg cân / đặt": "Kg cân",
-  "Cần nhập sau trừ tồn": "Cần nhập",
-  "Tồn kiểm tra sáng nay": "Tồn kiểm tra",
-  "Còn nợ nhà cung cấp": "Còn nợ NCC",
+  "Kg nhận": "Kg nhận",
+  "Kg cân": "Kg cân",
+  "Cần nhập": "Cần nhập",
+  "Tồn kiểm tra": "Tồn kiểm tra",
+  "Còn nợ NCC": "Còn nợ NCC",
   "Bao bì / vận chuyển": "Bao bì / VC"
 };
 function cells(values) {
@@ -4176,7 +4176,7 @@ function viewQuotes() {
       <button class="btn ghost" data-add="quoteBooks">+ Thêm bảng trống</button>
     </div>
     ${filtered.length ? `<div class="table-wrap quote-list"><table><thead><tr>
-      <th>Khách sỉ</th><th>Áp dụng</th><th>Trạng thái</th><th class="num">Mặt hàng / nhà cung cấp</th><th class="actions-head">Thao tác</th>
+      <th>Khách sỉ</th><th>Áp dụng</th><th>Trạng thái</th><th class="num">Mặt hàng</th><th class="actions-head">Thao tác</th>
       </tr></thead><tbody>${rows}</tbody></table></div>`
       : `<p class="empty">${books.length ? "Không có bảng báo giá nào khớp tìm kiếm/lọc. Xoá từ khoá hoặc đổi bộ lọc khách/trạng thái ở trên." : "Chưa có bảng báo giá nào. Bấm “Tải file Excel báo giá lên” để lấy bảng giá có sẵn, hoặc bấm + Thêm bảng trống rồi nhập mặt hàng."}</p>`}
     ${detail}`;
@@ -4263,21 +4263,23 @@ function viewPurchases() {
     { label: "Ngày", html: dmy(p.date) },
     { label: "Loại rau củ", html: productCell(p), pri: 1, wrap: true },
     { label: "Nhà cung cấp", html: esc(p.supplier), wrap: true, pri: 2 },
-    { label: "Kg nhận / đặt", num: true, pri: 5, html: isLump(p) ? "—" : `${kg(p.kgReal)}<div class="cell-note">đặt ${kg(p.kgOrder)}</div>` },
-    { label: "Giá vốn/kg", num: true, html: isLump(p) ? "—" : money(p.price) },
-    { label: "Thành tiền", num: true, pri: 3, html: staff ? `<b>${money(buyTotal(p))}</b>` : `<b>${money(buyTotal(p))}</b><div class="cell-note">đã trả ${money(p.paid)}</div>` },
-    ...(staff ? [] : [{ label: "Còn nợ nhà cung cấp", num: true, pri: 4, html: buyDebt(p) > 0 ? `<span class="debt">${money(buyDebt(p))}</span>` : `<span class="pill green">Đã trả đủ</span>` }])
+    { label: "Kg nhận", num: true, pri: 5, html: isLump(p) ? "—" : `${kg(p.kgReal)}<div class="cell-note">đặt ${kg(p.kgOrder)}</div>` },
+    { label: "Giá vốn", num: true, html: isLump(p) ? "—" : money(p.price) },
+    { label: "Thành tiền", num: true, pri: 3, html: `<b>${money(buyTotal(p))}</b>` },
+    ...(staff ? [] : [{ label: "Đã trả", num: true, html: money(p.paid) }]),
+    ...(staff ? [] : [{ label: "Còn nợ NCC", num: true, pri: 4, html: buyDebt(p) > 0 ? `<span class="debt">${money(buyDebt(p))}</span>` : `<span class="pill green">Đã trả đủ</span>` }])
   ])}${rowActions("purchases", p.id)}</tr>`).join("");
   const total = rows.length ? `<tr class="total-row">${bulkSelectEmptyCell("purchases")}${cells([
     { label: "Tổng", html: "Tổng" }, { label: "", html: "" }, { label: "", html: "" },
-    { label: "Kg nhận / đặt", num: true, html: `${kg(sum(rows, kgRealOf))}<div class="cell-note">đặt ${kg(sum(rows, kgOrderOf))}</div>` },
+    { label: "Kg nhận", num: true, html: `${kg(sum(rows, kgRealOf))}<div class="cell-note">đặt ${kg(sum(rows, kgOrderOf))}</div>` },
     { label: "", html: "" },
-    { label: "Thành tiền", num: true, html: staff ? money(sum(rows, buyTotal)) : `${money(sum(rows, buyTotal))}<div class="cell-note">đã trả ${money(sum(rows, (p) => num(p.paid)))}</div>` },
-    ...(staff ? [] : [{ label: "Còn nợ nhà cung cấp", num: true, html: money(sum(rows, buyDebt)) }])
+    { label: "Thành tiền", num: true, html: money(sum(rows, buyTotal)) },
+    ...(staff ? [] : [{ label: "Đã trả", num: true, html: money(sum(rows, (p) => num(p.paid))) }]),
+    ...(staff ? [] : [{ label: "Còn nợ NCC", num: true, html: money(sum(rows, buyDebt)) }])
   ])}<td class="actions-cell"></td></tr>` : "";
   return `    ${toolbarHTML("purchases", "Thêm đơn nhập", "Tìm loại rau, nhà cung cấp, ngày…", bulkDeleteButtonHTML("purchases", rows))}
     ${bulkDeleteBarHTML("purchases", rows)}
-    ${tableHTML([{ label: "Ngày" }, { label: "Loại rau củ" }, { label: "Nhà cung cấp" }, { label: "Kg nhận / đặt", num: true }, { label: "Giá vốn/kg", num: true }, { label: staff ? "Thành tiền" : "Thành tiền / đã trả", num: true }, ...(staff ? [] : [{ label: "Còn nợ nhà cung cấp", num: true }])], body, total, { select: isBulkSelecting("purchases"), className: "product-table" + (isBulkSelecting("purchases") ? " bulk-selecting" : ""), emptyText: searchText ? "Không có đơn nhập nào khớp tìm kiếm. Xoá từ khoá hoặc tìm theo loại rau, nhà cung cấp, ngày khác." : "Chưa có đơn nhập hàng nào. Bấm + Thêm đơn nhập để ghi hàng vừa nhập về vựa." })}`;
+    ${tableHTML([{ label: "Ngày" }, { label: "Loại rau củ" }, { label: "Nhà cung cấp" }, { label: "Kg nhận", num: true }, { label: "Giá vốn", num: true }, { label: "Thành tiền", num: true }, ...(staff ? [] : [{ label: "Đã trả", num: true }, { label: "Còn nợ NCC", num: true }])], body, total, { select: isBulkSelecting("purchases"), className: "product-table" + (isBulkSelecting("purchases") ? " bulk-selecting" : ""), emptyText: searchText ? "Không có đơn nhập nào khớp tìm kiếm. Xoá từ khoá hoặc tìm theo loại rau, nhà cung cấp, ngày khác." : "Chưa có đơn nhập hàng nào. Bấm + Thêm đơn nhập để ghi hàng vừa nhập về vựa." })}`;
 }
 
 /* ---------- Mục 5: Đọc đơn từ tin nhắn Zalo (dán chữ / ảnh chụp) ----------
@@ -5997,19 +5999,23 @@ function viewSales() {
       { label: "Ngày", html: dmy(s.date) },
       { label: "Khách sỉ", html: `<b>${esc(s.customer)}</b>${s.date > todayISO() ? `<div class="cell-note">Đơn ngày tương lai · chưa tính công nợ</div>` : ""}`, wrap: true, pri: 2 },
       { label: "Loại rau củ", html: `${productCell(s)}${credit}`, wrap: true, pri: 1 },
-      { label: "Kg cân / đặt", num: true, pri: 5, html: isLump(s) ? "—" : `${qtyTextOf(s, "kgReal")}<div class="cell-note">đặt ${qtyTextOf(s, "kgOrder")}</div>` },
+      { label: "Kg cân", num: true, pri: 5, html: isLump(s) ? "—" : `${qtyTextOf(s, "kgReal")}<div class="cell-note">đặt ${qtyTextOf(s, "kgOrder")}</div>` },
       { label: "Giá/kg", num: true, html: isLump(s) ? "—" : money(s.price) },
-      { label: "Bao bì / vận chuyển", num: true, html: isLump(s) ? "—" : `${money(num(s.packFee))}<div class="cell-note">Vận chuyển ${money(num(s.shipFee))}</div>` },
-      { label: "Tổng / đã thu", num: true, pri: 3, html: `<b>${money(saleTotal(s))}</b><div class="cell-note">đã thu ${money(s.paid)}</div>` },
+      { label: "Bao bì", num: true, html: isLump(s) ? "—" : money(num(s.packFee)) },
+      { label: "Vận chuyển", num: true, html: isLump(s) ? "—" : money(num(s.shipFee)) },
+      { label: "Tổng", num: true, pri: 3, html: `<b>${money(saleTotal(s))}</b>` },
+      { label: "Đã thu", num: true, html: money(s.paid) },
       { label: "Còn nợ", num: true, pri: 4, html: debt > 0 ? `<span class="debt">${money(debt)}</span>` : `<span class="pill green">Đã trả đủ</span>` }
     ])}${rowActions("sales", s.id)}</tr>`;
   }).join("");
   const total = rows.length ? `<tr class="total-row">${bulkSelectEmptyCell("sales")}${cells([
     { label: "Tổng", html: "Tổng" }, { label: "", html: "" }, { label: "", html: "" },
-    { label: "Kg cân / đặt", num: true, html: `${kg(sum(rows, kgRealOf))}<div class="cell-note">đặt ${kg(sum(rows, kgOrderOf))}</div>` },
+    { label: "Kg cân", num: true, html: `${kg(sum(rows, kgRealOf))}<div class="cell-note">đặt ${kg(sum(rows, kgOrderOf))}</div>` },
     { label: "", html: "" },
-    { label: "Bao bì / vận chuyển", num: true, html: `${money(sum(rows, (s) => num(s.packFee)))}<div class="cell-note">Vận chuyển ${money(sum(rows, (s) => num(s.shipFee)))}</div>` },
-    { label: "Tổng / đã thu", num: true, html: `${money(sum(rows, saleTotal))}<div class="cell-note">đã thu ${money(sum(rows, (s) => num(s.paid)))}</div>` },
+    { label: "Bao bì", num: true, html: money(sum(rows, (s) => num(s.packFee))) },
+    { label: "Vận chuyển", num: true, html: money(sum(rows, (s) => num(s.shipFee))) },
+    { label: "Tổng", num: true, html: money(sum(rows, saleTotal)) },
+    { label: "Đã thu", num: true, html: money(sum(rows, (s) => num(s.paid))) },
     { label: "Còn nợ", num: true, html: money(sum(rows, saleDebt)) }
   ])}<td class="actions-cell"></td></tr>` : "";
   return `    <div class="toolbar">
@@ -6021,8 +6027,8 @@ function viewSales() {
     ${bulkDeleteBarHTML("sales", rows)}
     ${rows.length ? tableHTML([
       { label: "Ngày" }, { label: "Khách sỉ" }, { label: "Loại rau củ" },
-      { label: "Kg cân / đặt", num: true }, { label: "Giá/kg", num: true },
-      { label: "Bao bì / vận chuyển", num: true }, { label: "Tổng / đã thu", num: true },
+      { label: "Kg cân", num: true }, { label: "Giá/kg", num: true },
+      { label: "Bao bì", num: true }, { label: "Vận chuyển", num: true }, { label: "Tổng", num: true }, { label: "Đã thu", num: true },
       { label: "Còn nợ", num: true }
     ], body, total, {
       select: isBulkSelecting("sales"), actionsLabel: "",
@@ -7047,12 +7053,12 @@ function viewDelivery() {
 
   const packHTML = pack.length ? `<div class="card"><h3>Hàng cần lấy / soạn theo loại</h3>
     <p class="delivery-order-hint">Cần soạn tính kg cân thực, món chưa cân tính kg đặt. Cột còn trong vựa đã trừ hàng bán ngoài chuyến này.</p>
-    ${tableHTML([{ label: "Loại rau củ" }, { label: "Cần soạn", num: true }, { label: "Chia theo khách" }, { label: "Còn trong vựa", num: true }, { label: "Đủ / thiếu" }],
+    ${tableHTML([{ label: "Loại rau củ" }, { label: "Cần soạn", num: true }, { label: "Chia khách" }, { label: "Tồn vựa", num: true }, { label: "Đủ / thiếu" }],
       pack.map((r) => `<tr class="${r.shortage > 0 ? "delivery-short-row" : ""}">${cells([
         { label: "Loại rau củ", html: `<b>${esc(r.product)}</b><div class="cell-note">${r.orders} đơn</div>`, wrap: true, pri: 1 },
         { label: "Cần soạn", num: true, pri: 2, html: `<b>${qtyUnitText(r.need, r.unit)}</b><div class="cell-note">cân ${qtyUnitText(r.kgReal, r.unit)} · đặt ${qtyUnitText(r.kgOrder, r.unit)}</div>` },
-        { label: "Chia theo khách", wrap: true, pri: 3, html: r.byCustomer.map((c) => `<span class="delivery-chip">${esc(c.name)} · ${qtyUnitText(c.need, r.unit)}${c.weighed ? "" : " (chưa cân)"}</span>`).join(" ") },
-        { label: "Còn trong vựa", num: true, pri: 4, html: r.available === null ? `<span class="cell-note">Đơn vị ${esc(r.unit)} · kiểm tra tồn tay, không tính kg</span>` : kg(Math.max(0, r.available)) },
+        { label: "Chia khách", wrap: true, pri: 3, html: r.byCustomer.map((c) => `<span class="delivery-chip">${esc(c.name)} · ${qtyUnitText(c.need, r.unit)}${c.weighed ? "" : " (chưa cân)"}</span>`).join(" ") },
+        { label: "Tồn vựa", num: true, pri: 4, html: r.available === null ? `<span class="cell-note">Đơn vị ${esc(r.unit)} · kiểm tra tồn tay, không tính kg</span>` : kg(Math.max(0, r.available)) },
         { label: "Đủ / thiếu", pri: 5, html: r.available === null ? `<span class="pill orange">Kiểm tra tồn ${esc(r.unit)}</span>` : r.shortage > 0 ? `<span class="pill orange">Thiếu ${kg(r.shortage)}</span>` : `<span class="pill green">Đủ hàng</span>` }
       ])}</tr>`).join(""), "", { noActions: true, className: "delivery-pack-table" })}
     ${lumpCount ? `<p class="delivery-order-hint" style="margin-top:10px">Có ${lumpCount} hoá đơn tổng trong chuyến này: xem ghi chú ở danh sách đi giao và trên phiếu in, không tính kg soạn.</p>` : ""}
@@ -7079,13 +7085,13 @@ function viewDelivery() {
         <small id="forecastNeedNote">${needImport.length ? `${needImport.length} loại cần nhập` : "Đủ hàng, không cần nhập thêm"}</small>
       </div>
     </div>
-    ${tableHTML([{ label: "Loại rau củ" }, { label: "Tổng cần giao", num: true }, { label: "Tồn hệ thống", num: true }, { label: "Tồn kiểm tra sáng nay", num: true }, { label: "Cần nhập sau trừ tồn", num: true }],
+    ${tableHTML([{ label: "Loại rau củ" }, { label: "Cần giao", num: true }, { label: "Tồn hệ thống", num: true }, { label: "Tồn kiểm tra", num: true }, { label: "Cần nhập", num: true }],
       forecast.map((r) => `<tr class="${r.shortage > 0 ? "delivery-short-row" : ""}" data-forecast-row data-forecast-ordered="${r.ordered}" data-forecast-system="${r.available}" data-forecast-baseline="${r.baseline === null || r.baseline === undefined ? "" : r.baseline}">${cells([
         { label: "Loại rau củ", html: `<b>${esc(r.product)}</b><div class="cell-note">${r.byCustomer.length} khách · ${r.orders} đơn</div><div class="forecast-customers">${r.byCustomer.map((c) => `<span class="delivery-chip">${esc(c.name)} · ${qtyUnitText(c.qty, r.unit)}</span>`).join(" ")}</div>`, wrap: true, pri: 1 },
-        { label: "Tổng cần giao", num: true, pri: 2, html: `<b class="forecast-ordered-kg">${qtyUnitText(r.ordered, r.unit)}</b>` },
+        { label: "Cần giao", num: true, pri: 2, html: `<b class="forecast-ordered-kg">${qtyUnitText(r.ordered, r.unit)}</b>` },
         { label: "Tồn hệ thống", num: true, pri: 3, html: r.available === null ? `<span class="cell-note">Không tính vào tồn kg</span>` : `${kg(r.available)}${r.available < 0 ? `<div class="cell-note">Tồn đang âm</div>` : ""}` },
-        { label: "Tồn kiểm tra sáng nay", num: true, pri: 4, html: r.available === null ? `<span class="cell-note">Kiểm tra tồn ${esc(r.unit)} bằng tay</span>` : `<span class="forecast-stock-check"><input type="text" inputmode="decimal" autocomplete="off" data-forecast-stock-check="${esc(r.product)}" value="${r.checked === null ? "" : String(r.checked).replace(".", ",")}" placeholder="${String(Math.max(0, r.available)).replace(".", ",")}" aria-label="Tồn kiểm tra sáng nay của ${esc(r.product)} tính bằng kg"><span>kg</span></span><div class="cell-note" data-forecast-stock-diff>${r.checked === null ? "Chưa kiểm tra: tính theo tồn hệ thống" : Math.round((r.effectiveAvailable - r.available) * 10) === 0 ? "Khớp tồn hệ thống" : `Lệch ${kg(Math.abs(Math.round((r.effectiveAvailable - r.available) * 10) / 10))} so với hệ thống`}</div><button class="forecast-stock-reset" type="button" data-forecast-stock-reset="${esc(r.product)}" ${r.checked === null ? "hidden" : ""}>Về tồn hệ thống</button>` },
-        { label: "Cần nhập sau trừ tồn", num: true, pri: 5, html: r.available === null ? `<span class="pill orange">Kiểm tra tồn ${esc(r.unit)}</span>` : `<span data-forecast-need>${r.shortage > 0
+        { label: "Tồn kiểm tra", num: true, pri: 4, html: r.available === null ? `<span class="cell-note">Kiểm tra tồn ${esc(r.unit)} bằng tay</span>` : `<span class="forecast-stock-check"><input type="text" inputmode="decimal" autocomplete="off" data-forecast-stock-check="${esc(r.product)}" value="${r.checked === null ? "" : String(r.checked).replace(".", ",")}" placeholder="${String(Math.max(0, r.available)).replace(".", ",")}" aria-label="Tồn kiểm tra sáng nay của ${esc(r.product)} tính bằng kg"><span>kg</span></span><div class="cell-note" data-forecast-stock-diff>${r.checked === null ? "Chưa kiểm tra: tính theo tồn hệ thống" : Math.round((r.effectiveAvailable - r.available) * 10) === 0 ? "Khớp tồn hệ thống" : `Lệch ${kg(Math.abs(Math.round((r.effectiveAvailable - r.available) * 10) / 10))} so với hệ thống`}</div><button class="forecast-stock-reset" type="button" data-forecast-stock-reset="${esc(r.product)}" ${r.checked === null ? "hidden" : ""}>Về tồn hệ thống</button>` },
+        { label: "Cần nhập", num: true, pri: 5, html: r.available === null ? `<span class="pill orange">Kiểm tra tồn ${esc(r.unit)}</span>` : `<span data-forecast-need>${r.shortage > 0
           ? `<b class="delivery-import-kg">${kg(r.shortage)}</b>`
           : `<span class="pill green">Đủ hàng</span>${r.surplus > 0 ? `<div class="cell-note">Dư ${kg(r.surplus)}</div>` : ""}`}</span>` }
       ])}</tr>`).join(""), "", { noActions: true, className: "delivery-forecast-table" })}
@@ -7311,9 +7317,10 @@ function viewDebt() {
     return `<tr>${cells([
       { label: "Khách sỉ", html: `<b>${esc(c.name)}</b>`, wrap: true, pri: 1 },
       { label: "Hạn nợ", num: true, html: unset ? (canEditDebt && suggestSetDays ? `<button type="button" class="debt-days-link" data-debt-days="${esc(c.name)}" title="Bấm để đặt hạn nợ">Đặt hạn ngay</button>` : "Chưa đặt") : (num(c.creditDays) === 0 ? "Trả ngay" : `${num(c.creditDays)} ngày`), pri: 5 },
-      { label: "Tổng / đã thu", num: true, html: `${money(c.total)}<div class="cell-note">đã thu ${money(c.paid)}</div>` },
+      { label: "Tổng", num: true, html: money(c.total) },
+      { label: "Đã thu", num: true, html: money(c.paid) },
       { label: "Còn nợ", num: true, pri: 2, html: (c.debt > 0 ? `<span class="debt${st.key === "overdue" || st.key === "due" ? " over" : ""}">${money(c.debt)}</span>` : `<span class="pill green">Không còn nợ</span>`) + (c.futureCount ? `<div class="cell-note">${c.futureCount} đơn ngày tương lai (${money(c.futureDebt)}) chưa tính nợ</div>` : "") },
-      { label: "Đến hạn / nợ cũ nhất", html: c.debt > 0 && c.dueDate ? `<b class="debt-due-date">${dmy(c.dueDate)}</b><div class="cell-note debt-age-note"><span class="nowrap">nợ từ ${c.oldest ? dmy(c.oldest) : "—"}</span> · <span class="nowrap">${c.age} ngày</span></div>` : (c.debt > 0 && c.oldest ? `<b class="debt-due-date">${dmy(c.oldest)}</b><div class="cell-note debt-age-note"><span class="nowrap">nợ cũ nhất</span> · <span class="nowrap">${c.age} ngày</span></div>` : "—"), pri: 4 },
+      { label: "Đến hạn", html: c.debt > 0 && c.dueDate ? `<b class="debt-due-date">${dmy(c.dueDate)}</b><div class="cell-note debt-age-note"><span class="nowrap">nợ từ ${c.oldest ? dmy(c.oldest) : "—"}</span> · <span class="nowrap">${c.age} ngày</span></div>` : (c.debt > 0 && c.oldest ? `<b class="debt-due-date">${dmy(c.oldest)}</b><div class="cell-note debt-age-note"><span class="nowrap">nợ cũ nhất</span> · <span class="nowrap">${c.age} ngày</span></div>` : "—"), pri: 4 },
       { label: "Trạng thái", html: warn, pri: 3 }
     ])}${actions}</tr>`;
   }).join("");
@@ -7326,7 +7333,7 @@ function viewDebt() {
   return `    ${toolbarHTML("customers", "Thêm khách / hạn nợ", "Tìm khách…")}
     <div class="debt-filter" role="group" aria-label="Lọc công nợ theo trạng thái">${filterTabs}</div>
     <p><b>Tổng khách còn nợ: ${money(totalDebt)}</b></p>
-    <div id="debtTable">${body ? tableHTML([{ label: "Khách sỉ" }, { label: "Hạn nợ", num: true }, { label: "Tổng / đã thu", num: true }, { label: "Còn nợ", num: true }, { label: "Đến hạn / nợ cũ nhất" }, { label: "Trạng thái" }], body, "", { className: "debt-table" }) : `<p class="empty">${emptyText}</p>`}</div>
+    <div id="debtTable">${body ? tableHTML([{ label: "Khách sỉ" }, { label: "Hạn nợ", num: true }, { label: "Tổng", num: true }, { label: "Đã thu", num: true }, { label: "Còn nợ", num: true }, { label: "Đến hạn" }, { label: "Trạng thái" }], body, "", { className: "debt-table" }) : `<p class="empty">${emptyText}</p>`}</div>
     <div class="chart-next-grid">
       <div class="card chart-card chart-card-half"><h3>Còn nợ theo khách</h3>
         ${debtPairChart(allCustomers())}
@@ -7625,7 +7632,7 @@ const SECTION_INFO = {
       <ol>
         <li>Bấm <b>Thêm đơn nhập</b>, chọn ngày, loại rau củ, nhà cung cấp.</li>
         <li>Nhập <b>kg nhận thực</b> và giá vốn, web tự tính thành tiền.</li>
-        <li>Nhập số tiền đã trả; phần chưa trả sẽ hiện ở cột Còn nợ nhà cung cấp.</li>
+        <li>Nhập số tiền đã trả; phần chưa trả sẽ hiện ở cột Còn nợ NCC.</li>
       </ol>
       <h3>Lưu ý</h3>
       <ul>

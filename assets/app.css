@@ -3605,3 +3605,59 @@ details.dash-collapse[open]>summary::before{transform:rotate(90deg)}
   .sup-lo-menu button:active{transform:none}
   .sup-lo-suggest-arrow:active{transform:translateY(-50%)}
 }
+
+/* Tiêu đề cột một hàng duy nhất (24/12/2026): nhãn đã viết gọn
+   (Còn nợ NCC, Thành tiền, Đã trả, Bao bì, Vận chuyển, Đã thu...),
+   cột tiền gộp tách riêng. Tiêu đề không xuống dòng, không chồng
+   sang cột kề: chữ nhỏ nhẹ, căn giữa, đệm ngang gọn, cột thao tác
+   đủ rộng cho chữ THAO TÁC, bảng nhiều cột cột số chia hẹp lại. */
+@media(min-width:761px){
+  .table-wrap thead th{
+    white-space:nowrap;overflow:hidden;
+    font-size:11px;letter-spacing:.01em;line-height:1.25;
+    padding-inline:8px;vertical-align:middle;text-align:center;
+  }
+  .table-wrap thead th.num{text-align:center}
+  .table-wrap th.actions-head,.table-wrap td.actions-cell{width:76px;padding-inline:8px}
+  .table-wrap td.num{padding-inline:8px}
+  .table-wrap table:has(>thead>tr>th:nth-child(10):last-child) th.num,
+  .table-wrap table:has(>thead>tr>th:nth-child(10):last-child) td.num{width:10.5%}
+  .table-wrap table:has(>thead>tr>th:nth-child(11):last-child) th.num,
+  .table-wrap table:has(>thead>tr>th:nth-child(11):last-child) td.num{width:9.3%}
+  .table-wrap table:has(>thead>tr>th:nth-child(12):last-child) th.num,
+  .table-wrap table:has(>thead>tr>th:nth-child(12):last-child) td.num{width:8.4%}
+}
+
+/* Bán sỉ sau tách cột Bao bì/Vận chuyển/Tổng/Đã thu: chia lại
+   bề rộng cố định vừa khung, mọi tiêu đề một hàng. */
+@media(min-width:761px){
+  .table-wrap.sales-table table thead th:nth-child(1),.table-wrap.sales-table table tbody td:nth-child(1){width:96px!important;padding-inline:8px}
+  .table-wrap.sales-table table thead th:nth-child(2),.table-wrap.sales-table table tbody td:nth-child(2){width:140px!important;padding-inline:10px}
+  .table-wrap.sales-table table thead th:nth-child(3),.table-wrap.sales-table table tbody td:nth-child(3){width:128px!important;padding-inline:10px}
+  .table-wrap.sales-table table thead th:nth-child(4),.table-wrap.sales-table table tbody td:nth-child(4){width:84px!important}
+  .table-wrap.sales-table table thead th:nth-child(5),.table-wrap.sales-table table tbody td:nth-child(5){width:84px!important}
+  .table-wrap.sales-table table thead th:nth-child(6),.table-wrap.sales-table table tbody td:nth-child(6){width:80px!important}
+  .table-wrap.sales-table table thead th:nth-child(7),.table-wrap.sales-table table tbody td:nth-child(7){width:96px!important}
+  .table-wrap.sales-table table thead th:nth-child(8),.table-wrap.sales-table table tbody td:nth-child(8){width:104px!important;padding-right:8px}
+  .table-wrap.sales-table table thead th:nth-child(9),.table-wrap.sales-table table tbody td:nth-child(9){width:96px!important}
+  .table-wrap.sales-table table thead th:nth-child(10),.table-wrap.sales-table table tbody td:nth-child(10){width:104px!important}
+  .table-wrap.sales-table table thead th.actions-head,.table-wrap.sales-table table tbody td.actions-cell{width:76px!important;padding-inline:8px}
+  .table-wrap.sales-table.bulk-selecting table thead th:nth-child(1),.table-wrap.sales-table.bulk-selecting table tbody td:nth-child(1){width:48px!important}
+  .table-wrap.sales-table.bulk-selecting table thead th:nth-child(2),.table-wrap.sales-table.bulk-selecting table tbody td:nth-child(2){width:92px!important}
+  .table-wrap.sales-table.bulk-selecting table thead th:nth-child(3),.table-wrap.sales-table.bulk-selecting table tbody td:nth-child(3){width:116px!important}
+  .table-wrap.sales-table.bulk-selecting table thead th:nth-child(4),.table-wrap.sales-table.bulk-selecting table tbody td:nth-child(4){width:120px!important}
+  .table-wrap.sales-table.bulk-selecting table thead th:nth-child(5),.table-wrap.sales-table.bulk-selecting table tbody td:nth-child(5){width:80px!important}
+  .table-wrap.sales-table.bulk-selecting table thead th:nth-child(6),.table-wrap.sales-table.bulk-selecting table tbody td:nth-child(6){width:80px!important}
+  .table-wrap.sales-table.bulk-selecting table thead th:nth-child(7),.table-wrap.sales-table.bulk-selecting table tbody td:nth-child(7){width:76px!important}
+  .table-wrap.sales-table.bulk-selecting table thead th:nth-child(8),.table-wrap.sales-table.bulk-selecting table tbody td:nth-child(8){width:92px!important}
+  .table-wrap.sales-table.bulk-selecting table thead th:nth-child(9),.table-wrap.sales-table.bulk-selecting table tbody td:nth-child(9){width:100px!important}
+  .table-wrap.sales-table.bulk-selecting table thead th:nth-child(10),.table-wrap.sales-table.bulk-selecting table tbody td:nth-child(10){width:92px!important}
+  .table-wrap.sales-table.bulk-selecting table thead th:nth-child(11),.table-wrap.sales-table.bulk-selecting table tbody td:nth-child(11){width:100px!important}
+  /* Công nợ sau tách Tổng/Đã thu: cột lùi một vị trí, chia lại. */
+  #debtTable .table-wrap table thead th:nth-child(2),#debtTable .table-wrap table tbody td:nth-child(2){width:84px!important}
+  #debtTable .table-wrap table thead th:nth-child(3),#debtTable .table-wrap table tbody td:nth-child(3){width:108px!important}
+  #debtTable .table-wrap table thead th:nth-child(4),#debtTable .table-wrap table tbody td:nth-child(4){width:108px!important}
+  #debtTable .table-wrap table thead th:nth-child(5),#debtTable .table-wrap table tbody td:nth-child(5){width:116px!important;padding-inline:8px}
+  #debtTable .table-wrap table thead th:nth-child(6),#debtTable .table-wrap table tbody td:nth-child(6){width:144px!important;padding-inline:10px}
+  #debtTable .table-wrap table thead th:nth-child(7),#debtTable .table-wrap table tbody td:nth-child(7){width:152px!important;padding-inline:10px}
+}
