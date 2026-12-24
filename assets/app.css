@@ -3311,3 +3311,24 @@ tr.delivery-dragging.delivery-settling{
 .ai-memory-stats .cell-note{white-space:normal}
 .ai-memory-layouts{margin:0 0 12px;line-height:1.5}
 .ai-memory-layouts .cell-note{display:block;white-space:normal;overflow-wrap:anywhere}
+
+/* Tổng quan nâng cấp 24/12/2026: thêm thẻ tiền thu/nợ đến hạn/chưa giao,
+   cảnh báo tồn âm rút gọn, khối tháng + việc hôm nay thu gọn */
+.grid.kpis{grid-template-columns:repeat(auto-fit,minmax(215px,1fr))}
+.kpi .value.warn-value{color:#b7791f;font-size:20px;line-height:1.3}
+.month-profit.warn{color:#b7791f;font-weight:700;white-space:normal}
+details.neg-stock{display:block}
+details.neg-stock>summary{cursor:pointer;list-style:none;display:flex;gap:8px;align-items:flex-start}
+details.neg-stock>summary::-webkit-details-marker{display:none}
+.neg-stock-list{margin-top:8px;border-top:1px solid rgba(230,69,51,.25);padding-top:6px;display:flex;flex-direction:column;gap:4px}
+.neg-stock-row{display:flex;justify-content:space-between;gap:12px;font-size:13.5px}
+.dash-collapse>summary{cursor:pointer;font-size:17px;font-weight:700;color:#17301f;list-style-position:outside}
+.dash-collapse .monthly-full{border:0;box-shadow:none;padding:8px 0 0;background:transparent}
+.dash-collapse .monthly-full>h3{display:none}
+@media(max-width:760px){
+  .grid.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .kpi .value{font-size:19px}
+  .kpi .value.warn-value{font-size:17px}
+  .kpi .label{white-space:normal}
+  .dash-collapse>summary{font-size:15.5px}
+}

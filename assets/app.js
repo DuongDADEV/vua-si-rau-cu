@@ -2712,7 +2712,7 @@ function monthlySummaryHTML(months) {
       <span class="month-name">${esc(r.displayLabel || r.label)}</span>
       <span class="month-orders">${r.orders} đơn${r.noCost ? " · chưa ghi tiền nhập" : ""}</span>
       <span class="month-revenue">${money(r.revenue)}</span>
-      <span class="month-profit ${r.profit < 0 ? "neg" : "pos"}">${money(r.profit)}</span>
+      ${r.noCost ? `<span class="month-profit warn">Chưa tính được lãi</span>` : `<span class="month-profit ${r.profit < 0 ? "neg" : "pos"}">${money(r.profit)}</span>`}
     </div>`).join("");
   return `<div class="month-summary" role="table" aria-label="Tổng hợp doanh thu và lãi theo tháng">
     <div class="month-row month-head" role="row"><span>Tháng</span><span>Số đơn</span><span>Doanh thu</span><span>Lãi/lỗ</span></div>
@@ -2721,7 +2721,7 @@ function monthlySummaryHTML(months) {
 }
 function monthlyChartCard(months) {
   const rows = months.map((r) => ({
-    label: r.displayLabel || r.label, shortLabel: r.label, revenue: r.revenue, profit: r.profit, orders: r.orders,
+    label: r.displayLabel || r.label, shortLabel: r.label, revenue: r.revenue, profit: r.noCost ? 0 : r.profit, orders: r.orders,
     noCost: r.noCost,
     note: [r.partial ? `Tháng chưa hết, số liệu đến ${dmy(r.lastDate)}` : "", r.noCost ? "Chưa ghi tiền nhập/chi phí tháng này nên lãi chưa đúng" : ""].filter(Boolean).join("\n")
   }));
@@ -2876,6 +2876,50 @@ function bindSearch() {
 }
 const matchSearch = (obj) => !searchText || JSON.stringify(obj).toLowerCase().includes(searchText.toLowerCase());
 
+
+/* Số liệu bổ sung Tổng quan (24/12/2026): tiền thực thu, nợ đến hạn,
+   đơn chưa giao, so sánh doanh thu hôm qua, cảnh báo tồn âm rút gọn. */
+function dashboardExtras() {
+  const today = todayISO();
+  const todaySales = DB.sales.filter((s) => s.date === today);
+  const pay = DB.paymentsToday && DB.paymentsToday.date === today ? DB.paymentsToday : null;
+  const collected = pay ? num(pay.amount) : sum(todaySales, (s) => Math.round(num(s.paid)));
+  const collectedCount = pay ? num(pay.count) : todaySales.filter((s) => num(s.paid) > 0).length;
+  let dueAmount = 0, dueCustomers = 0;
+  const canDebt = typeof canSeeDebtUI !== "function" || canSeeDebtUI();
+  for (const c of canDebt ? allCustomers() : []) {
+    if (c.debt <= 0 || !hasCreditDays(c.creditDays)) continue;
+    const days = Math.max(0, Math.round(Number(c.creditDays)));
+    const amt = sum((c.lots || []).filter((l) => addDaysISO(l.date, days) <= today), (l) => l.remaining);
+    if (amt > 0) { dueAmount += amt; dueCustomers += 1; }
+  }
+  const groups = deliveryGroups(todaySales, today);
+  const undeliveredGroups = groups.filter((g) => deliveryStatusOf(g, today) !== "da_giao");
+  const undeliveredRows = undeliveredGroups.flatMap((g) => g.rows);
+  const undeliveredKg = sum(undeliveredRows, kgRealOf);
+  const todayRevenue = sum(todaySales, saleTotal);
+  const yesterdayRevenue = sum(DB.sales.filter((s) => s.date === addDaysISO(today, -1)), saleTotal);
+  let compareText;
+  if (yesterdayRevenue > 0) {
+    const pct = (todayRevenue - yesterdayRevenue) / yesterdayRevenue * 100;
+    compareText = `${pct >= 0 ? "▲" : "▼"} ${Math.abs(pct).toLocaleString("vi-VN", { maximumFractionDigits: 1 })}% so với hôm qua`;
+  } else compareText = todayRevenue > 0 ? "Hôm qua chưa có doanh thu" : "Hôm qua cũng chưa có doanh thu";
+  return { today, todaySales, collected: canDebt ? collected : 0, collectedCount: canDebt ? collectedCount : 0, dueAmount, dueCustomers,
+    undeliveredCount: undeliveredRows.length, undeliveredCustomers: undeliveredGroups.length,
+    undeliveredKg, todayRevenue, yesterdayRevenue, compareText };
+}
+function negativeStockAlertHTML(negativeStock) {
+  if (!negativeStock.length) return "";
+  const sorted = [...negativeStock].sort((a, b) => a.stock - b.stock);
+  const worst = sorted[0];
+  return `<details class="alert-row red neg-stock"><summary><span class="alert-icon">⚠</span><span class="alert-text"><b>${sorted.length} mặt hàng tồn âm</b> · nặng nhất: ${esc(worst.product)} ${kg(worst.stock)}&nbsp;&nbsp;<span class="alert-reason">Bán nhiều hơn nhập · bấm xem chi tiết</span></span></summary><div class="neg-stock-list">${sorted.map((r) => `<div class="neg-stock-row"><span><b>${esc(r.product)}</b></span><span>tồn âm ${kg(r.stock)}</span></div>`).join("")}</div></details>`;
+}
+function profitCardHTML(fig, latest) {
+  const unknown = fig.revenue > 0 && fig.importCost === 0 && fig.costs === 0;
+  if (unknown) return `<div class="card kpi" style="--accent:#f2b705"><div class="label">${sectionIcon("profit", "kpi-icon")}Lãi ngày ${dmy(latest)}</div><div class="value warn-value">Chưa tính được lãi</div><div class="hint">⚠ Chưa ghi tiền nhập</div></div>`;
+  return `<div class="card kpi" style="--accent:#f2b705"><div class="label">${sectionIcon("profit", "kpi-icon")}Lãi ngày ${dmy(latest)}</div><div class="value ${fig.profit < 0 ? "neg" : "pos"}">${money(fig.profit)}</div><div class="hint">Sau tiền nhập và chi phí ngày</div></div>`;
+}
+
 /* Tổng quan */
 function viewDashboard() {
   const dates = uniq(DB.sales.filter((x) => x.date <= todayISO()).map((s) => s.date));
@@ -2885,6 +2929,7 @@ function viewDashboard() {
   const warns = debtWarnings();
   const negativeStock = stockRows().filter((r) => r.stock < 0);
   const delivery = DB.sales.filter((s) => s.date === latest);
+  const ex = dashboardExtras();
   /* Biểu đồ ngày: 14 ngày liên tục kết thúc ở ngày dữ liệu mới nhất (hoặc hôm nay nếu mới hơn),
      ngày không bán hiện 0 — đơn nợ cũ cách xa không bị nối thành xu hướng giả. */
   const latestAll = uniq([...DB.sales.map((s) => s.date), ...DB.purchases.map((s) => s.date), ...DB.dayCosts.map((d) => d.date)].filter((d) => d <= todayISO())).slice(-1)[0] || todayISO();
@@ -2895,7 +2940,7 @@ function viewDashboard() {
     const f = dayFigures(date);
     const orders = DB.sales.filter((x) => x.date === date).length;
     const noCost = f.revenue > 0 && f.importCost === 0 && f.costs === 0;
-    return { label: dmy(date), shortLabel: dmy(date).slice(0, 5), revenue: f.revenue, profit: f.profit, orders, noCost,
+    return { label: dmy(date), shortLabel: dmy(date).slice(0, 5), revenue: f.revenue, profit: noCost ? 0 : f.profit, orders, noCost,
       note: noCost ? "Chưa ghi tiền nhập/chi phí ngày này nên lãi chưa đúng" : (orders === 0 ? "Không có đơn bán ngày này" : "") };
   });
   const customers = allCustomers();
@@ -2933,25 +2978,28 @@ function viewDashboard() {
 
   return `
   <div class="grid kpis">
-    <div class="card kpi" style="--accent:#35c759"><div class="label">${sectionIcon("sales", "kpi-icon")}Doanh thu ngày ${dmy(latest)}</div><div class="value">${money(fig.revenue)}</div><div class="hint">${delivery.length} đơn bán trong ngày</div></div>
-    <div class="card kpi" style="--accent:#f2b705"><div class="label">${sectionIcon("profit", "kpi-icon")}Lãi ngày ${dmy(latest)}</div><div class="value ${fig.profit < 0 ? "neg" : "pos"}">${money(fig.profit)}</div><div class="hint">Sau tiền nhập và chi phí ngày</div></div>
+    <div class="card kpi" style="--accent:#35c759"><div class="label">${sectionIcon("sales", "kpi-icon")}Doanh thu ngày ${dmy(latest)}</div><div class="value">${money(fig.revenue)}</div><div class="hint">${delivery.length} đơn bán trong ngày · ${esc(ex.compareText)}</div></div>
+    <div class="card kpi" style="--accent:#2e9e6b"><div class="label">${sectionIcon("debt", "kpi-icon")}Tiền đã thu hôm nay</div><div class="value">${money(ex.collected)}</div><div class="hint">${ex.collectedCount} lượt thu · tiền mặt thực thu</div></div>
+    ${profitCardHTML(fig, latest)}
     <div class="card kpi" style="--accent:#ff6b57"><div class="label">${sectionIcon("debt", "kpi-icon")}Tổng khách còn nợ</div><div class="value debt-value">${money(totalDebt)}</div><div class="hint">${warns.length} khách cần chú ý công nợ</div></div>
+    <div class="card kpi" style="--accent:#e64533"><div class="label">${sectionIcon("debt", "kpi-icon")}Nợ đến hạn / quá hạn</div><div class="value debt-value">${money(ex.dueAmount)}</div><div class="hint">${ex.dueCustomers} khách đã đến hạn trả</div></div>
     <div class="card kpi" style="--accent:#5aa9e6"><div class="label">${sectionIcon("delivery", "kpi-icon")}Đơn giao ngày ${dmy(latest)}</div><div class="value">${delivery.length} đơn · ${kg(sum(delivery, kgRealOf))}</div><div class="hint">Kg cân thực cần giao</div></div>
+    <div class="card kpi" style="--accent:#7c6bd9"><div class="label">${sectionIcon("delivery", "kpi-icon")}Đơn chưa giao hôm nay</div><div class="value">${ex.undeliveredCount} đơn · ${kg(ex.undeliveredKg)}</div><div class="hint">${ex.undeliveredCustomers} khách chưa giao xong</div></div>
   </div>
-  ${(warns.length || negativeStock.length) ? `<div class="card" style="margin-top:14px"><h3>Cần chú ý ngay</h3><div class="alert-list">${warns.map((w) => `<div class="alert-row ${w.level}"><span class="alert-icon">⚠</span><span class="alert-text"><b>${esc(w.customer)}:</b> còn nợ ${money(w.debt)}&nbsp;&nbsp;<span class="alert-reason">${esc(w.shortReasons.join(" · "))}</span></span></div>`).join("")}${negativeStock.map((r) => `<div class="alert-row red"><span class="alert-icon">⚠</span><span class="alert-text"><b>${esc(r.product)}:</b> tồn âm ${kg(r.stock)}&nbsp;&nbsp;<span class="alert-reason">Bán nhiều hơn nhập</span></span></div>`).join("")}</div></div>` : ""}
+  ${(warns.length || negativeStock.length) ? `<div class="card" style="margin-top:14px"><h3>Cần chú ý ngay</h3><div class="alert-list">${warns.map((w) => `<div class="alert-row ${w.level}"><span class="alert-icon">⚠</span><span class="alert-text"><b>${esc(w.customer)}:</b> còn nợ ${money(w.debt)}&nbsp;&nbsp;<span class="alert-reason">${esc(w.shortReasons.join(" · "))}</span></span></div>`).join("")}${negativeStockAlertHTML(negativeStock)}</div></div>` : ""}
   <div class="grid two" style="margin-top:14px">
     <div class="card chart-card"><h3>Doanh thu &amp; lãi theo ngày</h3><p class="chart-sub">14 ngày gần nhất</p>${revenueProfitChart(dailyRows, { emptyText: "Chưa có doanh thu/lãi 14 ngày gần nhất. Ghi đơn bán ở mục Bán sỉ để biểu đồ hiện số." })}</div>
     <div class="card chart-card"><h3>Loại rau bán chạy</h3><p class="chart-sub">${esc(periodShort)} · kg cân thực</p>${hBarChart(topProducts, { emptyText: "Chưa có loại rau nào bán trong kỳ này. Ghi đơn bán ở mục Bán sỉ để xem rau bán chạy.", color: "#35c759", ariaLabel: "Biểu đồ loại rau bán chạy theo kg cân thực", unit: "kg", fmtTick: (v) => String(Math.round(v)), tip: (r) => `${r.label} — ${periodLabel}\nĐã bán: ${kg(r.value)} (${r.share} tổng kg)\nDoanh thu loại này: ${money(r.revenue)}\nTồn hiện tại: ${kg(r.stock)}${r.stock < 0 ? " ⚠ tồn âm, kiểm tra phiếu nhập" : ""}` })}</div>
     <div class="card chart-card"><h3>Còn nợ theo khách</h3>${debtPairChart(customers)}</div>
     <div class="card chart-card"><h3>Doanh thu theo khách</h3><p class="chart-sub">${esc(periodShort)}</p>${hBarChart(revenueByCustomer, { emptyText: "Chưa có doanh thu theo khách trong kỳ này. Ghi đơn bán ở mục Bán sỉ để xem khách mua nhiều nhất.", color: "#f2b705", ariaLabel: "Biểu đồ doanh thu theo khách", tip: (r) => `${r.label} — ${periodLabel}\nDoanh thu: ${money(r.value)} (${r.share} tổng tháng)\nSố đơn: ${r.orders}\nCòn nợ hiện tại: ${money(Math.max(0, r.debt))}${r.risk ? ` ⚠ ${r.riskLabel}` : ""}` })}</div>
   </div>
-  <div style="margin-top:14px">${monthlyChartCard(monthlyFigures())}</div>
-  <div class="card today-full" style="margin-top:14px"><h3>Việc hôm nay</h3>
+  <details class="card dash-collapse" style="margin-top:14px"><summary>Doanh thu theo tháng</summary>${monthlyChartCard(monthlyFigures())}</details>
+  <details class="card today-full dash-collapse" style="margin-top:14px"><summary>Việc hôm nay</summary>
       <p>1. Nhập hàng buổi sáng ở mục <span class="jump-wrap"><button class="jump" data-go="purchases">Nhập hàng</button>.</span></p>
       <p>2. Khách đặt hàng thì ghi ở <span class="jump-wrap"><button class="jump" data-go="sales">Bán sỉ</button>,</span> cân xong sửa kg cân thực.</p>
       <p>3. Soạn hàng theo mục <span class="jump-wrap"><button class="jump" data-go="delivery">Giao hàng hôm nay</button>.</span></p>
       <p>4. Cuối ngày nhập chi phí ở <button class="jump" data-go="profit">Lãi lỗ theo ngày</button> để xem lãi thật.</p>
-  </div>`;
+  </details>`;
 }
 
 /* ---------- Báo giá theo bảng ---------- */
