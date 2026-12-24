@@ -8005,10 +8005,153 @@ function assistantFindKnowledge(question) {
 }
 function assistantSuggestions() {
   const role = assistantRole();
-  const base = ["Đọc ảnh đơn thế nào?", "Sao tồn bị âm?", "Soạn hàng và in phiếu ở đâu?"];
-  if (role === "owner" || role === "debt") base.unshift("Thu tiền ở đâu?", "Đặt hạn nợ thế nào?");
-  if (role === "owner") base.push("Thêm nhân viên thế nào?", "Gia hạn gói ra sao?");
-  return base.slice(0, 5);
+  const base = ["Còn bao nhiêu đơn chưa giao?", "Rau nào bán chạy nhất tuần này?",
+    "Đọc ảnh đơn thế nào?", "Sao tồn bị âm?"];
+  if (role === "owner" || role === "debt") base.unshift("Hôm nay thu bao nhiêu?", "Khách nào nợ nhiều nhất?");
+  if (role === "owner") base.push("Tháng này lãi bao nhiêu?");
+  return base.slice(0, 7);
+}
+
+/* ---------- Trợ lý Súp Lơ giai đoạn 3: hỏi số liệu vựa ----------
+   Nhận diện ý định tại giao diện; số tính trực tiếp từ dữ liệu vựa
+   bằng logic Tổng quan đã kiểm chứng, AI không bịa số. Bản chính và
+   bản cũ gửi ý định lên máy chủ tính và chặn quyền ở máy chủ; demo
+   tính tại chỗ từ dữ liệu mẫu. Câu tự do không nhận diện được mới
+   nhờ AI phân loại ý định ở máy chủ rồi hệ thống lấy số thật. */
+const ASSISTANT_DATA_INTENTS = {
+  collected: { access: "debt", section: "debt", actionLabel: "Mở Công nợ khách" },
+  revenue: { access: "all", section: "dashboard", actionLabel: "Mở Tổng quan" },
+  profit: { access: "profit", section: "profit", actionLabel: "Mở Lãi lỗ theo ngày" },
+  debtTotal: { access: "debt", section: "debt", actionLabel: "Mở Công nợ khách" },
+  debtTop: { access: "debt", section: "debt", actionLabel: "Mở Công nợ khách" },
+  debtDue: { access: "debt", section: "debt", actionLabel: "Mở Công nợ khách" },
+  supplierDebt: { access: "owner", section: "purchases", actionLabel: "Mở Nhập hàng" },
+  undelivered: { access: "all", section: "delivery", actionLabel: "Mở Giao hàng hôm nay" },
+  deliveryToday: { access: "all", section: "delivery", actionLabel: "Mở Giao hàng hôm nay" },
+  topProduct: { access: "all", section: "dashboard", actionLabel: "Mở Tổng quan" },
+  negativeStock: { access: "all", section: "stock", actionLabel: "Mở Tồn & hao hụt" }
+};
+function assistantDataPeriod(q) {
+  if (/hom qua/.test(q)) return "yesterday";
+  if (/tuan truoc/.test(q)) return "lastWeek";
+  if (/thang truoc/.test(q)) return "lastMonth";
+  if (/tuan/.test(q)) return "week";
+  if (/thang/.test(q)) return "month";
+  return "today";
+}
+function assistantDataIntent(question) {
+  const q = " " + assistantNormalizeText(question) + " ";
+  const has = (...keys) => keys.some((k) => q.includes(k));
+  const howTo = has(" o dau", " the nao", " cach ", " lam sao", " huong dan", " sao ton", " vi sao", " tai sao");
+  const strongMark = has("bao nhieu", "khach nao", "mon nao", "mat hang nao", "con may", "nhieu nhat", "lau nhat");
+  if (howTo && !strongMark) return null;
+  const dataMark = strongMark || has("tong", "hom nay", "tuan", "thang", "chua giao", "ban chay", "con no", "den han", "qua han");
+  if (!dataMark) return null;
+  let intent = "";
+  if (has("no nha cung cap", "no ncc", "con no ncc")) intent = "supplierDebt";
+  else if (has("chua giao")) intent = "undelivered";
+  else if (has("ban chay", "ban nhieu nhat", "rau nao ban")) intent = "topProduct";
+  else if (has("ton am") && has("mon nao", "mat hang nao", "bao nhieu", "danh sach", "co ton am", "nao dang")) intent = "negativeStock";
+  else if (has("no nhieu nhat", "no lau nhat", "khach nao no")) intent = "debtTop";
+  else if (has("den han", "qua han") && has("bao nhieu", "khach nao", "tong", "hom nay", "may khach")) intent = "debtDue";
+  else if (has("thu duoc", "thu bao nhieu", "tien da thu", "da thu", "thu tien") &&
+    has("bao nhieu", "duoc", "tong", "hom nay", "tuan", "thang")) intent = "collected";
+  else if (has("lai", "loi nhuan", "lo bao nhieu") && has("bao nhieu", "hom nay", "tuan", "thang", "tong")) intent = "profit";
+  else if (has("doanh thu", "ban duoc", "tien ban")) intent = "revenue";
+  else if (has("tong con no", "con no bao nhieu", "khach con no", "tong no", "no tong")) intent = "debtTotal";
+  else if (has("don giao", "giao bao nhieu", "giao may don", "tong don")) intent = "deliveryToday";
+  if (!intent) return null;
+  return { intent, period: assistantDataPeriod(q) };
+}
+function assistantPeriodRange(period) {
+  const today = todayISO();
+  if (period === "yesterday") { const d = addDaysISO(today, -1); return { from: d, to: d, label: "Hôm qua" }; }
+  if (period === "week" || period === "lastWeek") {
+    const dow = (new Date(today + "T00:00:00").getDay() + 6) % 7;
+    const monday = addDaysISO(today, -dow);
+    if (period === "week") return { from: monday, to: today, label: "Tuần này" };
+    return { from: addDaysISO(monday, -7), to: addDaysISO(monday, -1), label: "Tuần trước" };
+  }
+  if (period === "month" || period === "lastMonth") {
+    const first = today.slice(0, 8) + "01";
+    if (period === "month") return { from: first, to: today, label: "Tháng này" };
+    const prevEnd = addDaysISO(first, -1);
+    return { from: prevEnd.slice(0, 8) + "01", to: prevEnd, label: "Tháng trước" };
+  }
+  return { from: today, to: today, label: "Hôm nay" };
+}
+function assistantDataAnswerLocal(intent, period) {
+  const meta = ASSISTANT_DATA_INTENTS[intent];
+  const range = assistantPeriodRange(period);
+  const ex = dashboardExtras();
+  let answer = "";
+  if (intent === "collected") {
+    const c = periodCollected(range.from, range.to);
+    answer = `${range.label} vựa đã thu ${money(c.amount)} qua ${c.count} lượt thu. Đây là tiền khách trả thật trong kỳ, tách khỏi doanh thu ghi nhận khi bán.`;
+  } else if (intent === "revenue") {
+    const f = periodFigures(range.from, range.to);
+    answer = `${range.label} doanh thu ${money(f.revenue)} từ ${f.orders} đơn bán. Doanh thu ghi nhận ngay khi ghi đơn, khách chưa trả thì phần còn lại nằm ở Công nợ khách.`;
+  } else if (intent === "profit") {
+    const f = periodFigures(range.from, range.to);
+    if (f.revenue > 0 && f.importCost === 0) {
+      answer = `${range.label} chưa tính được lãi vì có doanh thu ${money(f.revenue)} nhưng chưa ghi tiền nhập. Bạn ghi phiếu nhập rồi Súp Lơ tính lại nhé.`;
+    } else {
+      const word = f.profit < 0 ? `lỗ ${money(-f.profit)}` : `lãi ${money(f.profit)}`;
+      answer = `${range.label} ${word}: doanh thu ${money(f.revenue)} trừ tiền nhập ${money(f.importCost)} và chi phí ${money(f.costs)}.`;
+    }
+  } else if (intent === "debtTotal" || intent === "debtTop" || intent === "debtDue") {
+    const customers = allCustomers().filter((c) => c.debt > 0);
+    const total = sum(customers, (c) => c.debt);
+    if (intent === "debtTotal") {
+      answer = customers.length
+        ? `Hiện tại khách còn nợ tổng ${money(total)} ở ${customers.length} khách. Nợ đến hạn hoặc quá hạn là ${money(ex.dueAmount)} của ${ex.dueCustomers} khách.`
+        : "Hiện tại không khách nào còn nợ, vựa thu đủ rồi nhé.";
+    } else if (intent === "debtTop") {
+      if (!customers.length) answer = "Hiện tại không khách nào còn nợ nhé.";
+      else {
+        const top = [...customers].sort((a, b) => b.debt - a.debt)[0];
+        const oldest = [...customers].sort((a, b) => b.age - a.age)[0];
+        answer = `Khách nợ nhiều nhất là ${top.name} với ${money(top.debt)}. Nợ lâu nhất là ${oldest.name}, khoản cũ nhất ${oldest.age} ngày, còn nợ ${money(oldest.debt)}.`;
+      }
+    } else {
+      answer = ex.dueAmount > 0
+        ? `Hiện tại có ${money(ex.dueAmount)} nợ đến hạn hoặc quá hạn của ${ex.dueCustomers} khách. Bạn vào Công nợ khách bấm Thu tiền để nhắc thu trước nhé.`
+        : "Hiện tại chưa có khoản nợ nào đến hạn hoặc quá hạn nhé.";
+    }
+  } else if (intent === "supplierDebt") {
+    const today = todayISO();
+    const rows = DB.purchases.filter((p) => p.date <= today);
+    const owing = rows.filter((p) => buyTotal(p) - Math.round(num(p.paid)) > 0);
+    const total = sum(owing, (p) => buyTotal(p) - Math.round(num(p.paid)));
+    const suppliers = new Set(owing.map((p) => String(p.supplier || "").trim()).filter(Boolean));
+    answer = total > 0
+      ? `Hiện tại vựa còn nợ nhà cung cấp ${money(total)}${suppliers.size ? ` ở ${suppliers.size} nhà cung cấp` : ""}, tính từ các phiếu nhập chưa trả đủ.`
+      : "Hiện tại vựa không còn nợ nhà cung cấp trên các phiếu nhập đã ghi nhé.";
+  } else if (intent === "undelivered") {
+    answer = ex.todaySales.length
+      ? `Hôm nay còn ${ex.undeliveredCount}/${ex.todaySales.length} đơn chưa giao, ${kg(ex.undeliveredKg)} cho ${ex.undeliveredCustomers} khách.`
+      : "Hôm nay chưa có đơn giao nào được ghi nhé.";
+  } else if (intent === "deliveryToday") {
+    answer = ex.todaySales.length
+      ? `Hôm nay có ${ex.todaySales.length} đơn giao, tổng ${kg(sum(ex.todaySales, kgRealOf))} cân thực, trong đó còn ${ex.undeliveredCount} đơn chưa giao.`
+      : "Hôm nay chưa có đơn giao nào được ghi nhé.";
+  } else if (intent === "topProduct") {
+    const by = {};
+    for (const s of DB.sales.filter((x) => x.date >= range.from && x.date <= range.to && !isLump(x))) {
+      const k = kgRealOf(s); if (!(k > 0)) continue;
+      by[s.product] = (by[s.product] || 0) + k;
+    }
+    const top = Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 3);
+    answer = top.length
+      ? `${range.label} bán chạy nhất là ${top[0][0]} với ${kg(top[0][1])}${top.length > 1 ? `, tiếp theo ${top.slice(1).map(([n, v]) => `${n} ${kg(v)}`).join(", ")}` : ""}. Chỉ tính kg cân thực, không tính thùng/bó/quả.`
+      : `${range.label} chưa có mặt hàng kg nào bán ra để xếp hạng nhé.`;
+  } else if (intent === "negativeStock") {
+    const neg = stockRows().filter((r) => r.stock < 0).sort((a, b) => a.stock - b.stock);
+    answer = neg.length
+      ? `Có ${neg.length} mặt hàng tồn âm: ${neg.slice(0, 5).map((r) => `${r.product} ${kg(r.stock)}`).join(", ")}${neg.length > 5 ? ` và ${neg.length - 5} mặt hàng nữa` : ""}. Thường do thiếu phiếu nhập hoặc ghi sai kg nhận thực.`
+      : "Hiện tại không mặt hàng nào tồn âm nhé.";
+  }
+  return { answer, section: meta.section, actionLabel: meta.actionLabel, mood: "glasses" };
 }
 function assistantSetMood(mood) {
   assistantChatState.mood = mood || "happy";
@@ -8345,8 +8488,11 @@ function assistantOpenChat() {
   if (!assistantChatState.greeted) {
     assistantChatState.greeted = true;
     const name = assistantUserName();
+    const greetExamples = assistantRole() === "sales"
+      ? "ví dụ còn bao nhiêu đơn chưa giao, rau nào bán chạy nhất tuần này, hay đọc ảnh đơn thế nào"
+      : "ví dụ hôm nay thu bao nhiêu, khách nào nợ nhiều nhất, hay thu tiền ở đâu";
     assistantAppendMessage("bot",
-      `${name ? "Chào " + name + ", " : "Chào bạn, "}Súp Lơ đây. Bạn có thể hỏi mình cách dùng Sọt Rau nhé, ví dụ thu tiền ở đâu, sao tồn âm, hay đọc ảnh đơn thế nào.`,
+      `${name ? "Chào " + name + ", " : "Chào bạn, "}Súp Lơ đây. Bạn có thể hỏi mình cách dùng Sọt Rau hoặc số liệu của vựa nhé, ${greetExamples}.`,
       { mood: "happy" });
   }
   assistantSyncViewport();
@@ -8395,6 +8541,36 @@ async function assistantAsk(rawQuestion) {
   const startedAt = Date.now();
   const typing = assistantReducedMotion() ? null : assistantAppendTyping("focus");
   try {
+    const dataAsk = assistantDataIntent(question);
+    if (dataAsk) {
+      const meta = ASSISTANT_DATA_INTENTS[dataAsk.intent];
+      const deniedText = "Phần số liệu này tài khoản của bạn chưa có quyền xem, nên Súp Lơ không trả lời ở đây. Bạn nhờ chủ vựa kiểm tra giúp nhé.";
+      if (!assistantAccessAllowed(meta.access)) {
+        assistantChatState.messages.push({ role: "bot", text: deniedText });
+        await assistantRevealAnswer(deniedText, { mood: "focus" }, typing, 0);
+        return;
+      }
+      let result = null;
+      if (!ASSISTANT_CONFIG.demo) {
+        try {
+          const data = await apiFetch("/api/assistant/data", { method: "POST", body: dataAsk });
+          if (data.denied) {
+            const text = data.answer || deniedText;
+            assistantChatState.messages.push({ role: "bot", text });
+            await assistantRevealAnswer(text, { mood: "focus" }, typing, startedAt);
+            return;
+          }
+          if (data.answer) result = data;
+        } catch (e) { result = null; }
+      }
+      if (!result) result = assistantDataAnswerLocal(dataAsk.intent, dataAsk.period);
+      assistantChatState.messages.push({ role: "bot", text: result.answer });
+      await assistantRevealAnswer(result.answer, {
+        mood: "glasses", section: result.section || meta.section,
+        actionLabel: result.actionLabel || meta.actionLabel
+      }, typing, startedAt);
+      return;
+    }
     const found = assistantFindKnowledge(question);
     if (found) {
       if (!assistantAccessAllowed(found.access)) {
