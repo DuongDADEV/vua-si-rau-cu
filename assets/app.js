@@ -8632,7 +8632,7 @@ function assistantEnsureDom() {
     <section class="sup-lo-chat" id="supLoChat" role="dialog" aria-label="Hỏi trợ lý Súp Lơ" hidden>
       <div class="sup-lo-chat-head">
         <img id="supLoChatMascot" src="${assistantMascotSrc("glasses")}" alt="" aria-hidden="true">
-        <div><b>Trợ lý Súp Lơ</b><small>Hỏi cách dùng Sọt Rau</small></div>
+        <div><b>Trợ lý Súp Lơ</b><small>Hỏi cách dùng hoặc số liệu vựa</small></div>
         <button type="button" class="sup-lo-chat-close" id="supLoChatClose" aria-label="Đóng hộp trò chuyện">✕</button>
       </div>
       <div class="sup-lo-chat-messages" id="supLoChatMessages" aria-live="polite"></div>
