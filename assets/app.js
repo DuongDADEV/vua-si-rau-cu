@@ -8338,7 +8338,7 @@ function assistantOpenChat() {
     assistantChatState.greeted = true;
     const name = assistantUserName();
     assistantAppendMessage("bot",
-      `${name ? "Chào " + name + ", " : "Chào bạn, "}Súp Lơ đây. Bạn hỏi mình cách dùng Sọt Rau nhé, ví dụ thu tiền ở đâu, sao tồn âm, hay đọc ảnh đơn thế nào.`,
+      `${name ? "Chào " + name + ", " : "Chào bạn, "}Súp Lơ đây. Bạn có thể hỏi mình cách dùng Sọt Rau nhé, ví dụ thu tiền ở đâu, sao tồn âm, hay đọc ảnh đơn thế nào.`,
       { mood: "happy" });
   }
   assistantSyncViewport();
