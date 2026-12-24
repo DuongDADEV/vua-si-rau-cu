@@ -3512,3 +3512,16 @@ details.dash-collapse[open]>summary::before{transform:rotate(90deg)}
 .sup-lo-mascot-label{display:inline-flex;align-items:center;justify-content:center;max-width:100%;padding:2px 8px;border:1px solid rgba(96,164,111,.45);border-radius:999px;background:rgba(255,255,255,.9);box-shadow:0 4px 10px rgba(20,83,45,.16);color:#14532d;font-size:11px;font-weight:800;line-height:1.25;letter-spacing:0;white-space:nowrap;pointer-events:none}
 .sup-lo-assistant.is-off .sup-lo-mascot-label{opacity:.78;filter:grayscale(.25)}
 @media(max-width:760px){.sup-lo-mascot-btn{width:94px;min-height:84px}.sup-lo-mascot-label{font-size:10.5px;padding:2px 7px}}
+
+/* Trợ lý Súp Lơ đang gõ: ba chấm động rồi chữ hiện dần. */
+.sup-lo-typing-bubble{display:inline-flex;align-items:center;min-height:20px;padding:12px 14px}
+.sup-lo-typing-dots{display:inline-flex;align-items:center;gap:5px}
+.sup-lo-typing-dots i{width:8px;height:8px;border-radius:50%;background:#2e9e4f;opacity:.35;animation:supLoTypingDot 1.05s ease-in-out infinite}
+.sup-lo-typing-dots i:nth-child(2){animation-delay:.16s}
+.sup-lo-typing-dots i:nth-child(3){animation-delay:.32s}
+@keyframes supLoTypingDot{0%,60%,100%{transform:translateY(0);opacity:.35}30%{transform:translateY(-4px);opacity:1}}
+.sup-lo-chat-bubble p.is-typing-text::after{content:"";display:inline-block;width:2px;height:1em;margin-left:2px;vertical-align:-2px;background:#2e9e4f;animation:supLoTypingCaret .8s steps(1) infinite}
+@keyframes supLoTypingCaret{0%,49%{opacity:1}50%,100%{opacity:0}}
+.sup-lo-chat-actions{animation:supLoChatActionIn .22s ease-out}
+@keyframes supLoChatActionIn{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.sup-lo-typing-dots i,.sup-lo-chat-bubble p.is-typing-text::after,.sup-lo-chat-actions{animation:none}}

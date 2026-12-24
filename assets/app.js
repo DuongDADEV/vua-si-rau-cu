@@ -8031,6 +8031,13 @@ function assistantAppendMessage(role, text, options = {}) {
   const p = document.createElement("p");
   p.textContent = text;
   bubble.appendChild(p);
+  row.appendChild(bubble);
+  box.appendChild(row);
+  if (!options.deferActions) assistantAppendChatActions(bubble, options);
+  assistantChatScroll();
+  return row;
+}
+function assistantAppendChatActions(bubble, options = {}) {
   const actions = [];
   if (options.actionLabel && (options.section || options.actionHref || options.feedback || options.toggleAssistant)) {
     const action = options.actionHref ? document.createElement("a") : document.createElement("button");
@@ -8071,8 +8078,84 @@ function assistantAppendMessage(role, text, options = {}) {
     actions.forEach((a) => wrap.appendChild(a));
     bubble.appendChild(wrap);
   }
+  assistantChatScroll();
+}
+
+/* Hiệu ứng Súp Lơ đang gõ: ba chấm động trước, rồi chữ hiện dần theo
+   cụm từ, nút hành động hiện sau khi chữ xong. Tổng chờ tối đa ~3 giây;
+   câu gọi AI đã chờ thật thì không cộng thêm trễ thừa. Giảm chuyển
+   động thì hiện ngay. Đóng/mở hộp không mất trạng thái vì bong bóng
+   và bộ hẹn giờ vẫn nằm trong DOM. */
+function assistantReducedMotion() {
+  return !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+}
+function assistantWait(ms) { return new Promise((resolve) => setTimeout(resolve, ms)); }
+function assistantAppendTyping(mood) {
+  const box = document.querySelector("#supLoChatMessages");
+  if (!box) return null;
+  const row = document.createElement("div");
+  row.className = "sup-lo-chat-row is-bot is-typing";
+  row.setAttribute("aria-label", "Súp Lơ đang gõ");
+  row.setAttribute("aria-busy", "true");
+  const img = document.createElement("img");
+  img.className = "sup-lo-chat-avatar";
+  img.src = assistantMascotSrc(mood || "focus");
+  img.alt = ""; img.setAttribute("aria-hidden", "true");
+  row.appendChild(img);
+  const bubble = document.createElement("div");
+  bubble.className = "sup-lo-chat-bubble sup-lo-typing-bubble";
+  const dots = document.createElement("span");
+  dots.className = "sup-lo-typing-dots";
+  dots.setAttribute("aria-hidden", "true");
+  dots.innerHTML = "<i></i><i></i><i></i>";
+  bubble.appendChild(dots);
   row.appendChild(bubble);
   box.appendChild(row);
+  assistantChatScroll();
+  return row;
+}
+async function assistantRevealAnswer(text, options = {}, typingRow = null, startedAt = 0) {
+  const answer = String(text || "");
+  if (assistantReducedMotion()) {
+    if (typingRow) typingRow.remove();
+    return assistantAppendMessage("bot", answer, options);
+  }
+  const row = typingRow || assistantAppendTyping(options.mood || "glasses");
+  if (!row) return assistantAppendMessage("bot", answer, options);
+  const bubble = row.querySelector(".sup-lo-chat-bubble");
+  const avatar = row.querySelector(".sup-lo-chat-avatar");
+  if (avatar) avatar.src = assistantMascotSrc(options.mood || "glasses");
+  // Ba chấm: câu soạn sẵn chờ nhẹ theo độ dài; câu AI đã chờ thật
+  // (startedAt) thì chỉ bù phần còn thiếu tới mức tối thiểu tự nhiên.
+  const dotsMs = Math.max(800, Math.min(1500, 700 + answer.length * 3));
+  const elapsed = startedAt ? Date.now() - startedAt : 0;
+  if (elapsed < dotsMs) await assistantWait(dotsMs - elapsed);
+  // Chữ hiện dần theo cụm từ; đã chờ lâu thì hiện nhanh hơn.
+  const typeMs = elapsed > 2000
+    ? Math.max(250, Math.min(600, answer.length * 3))
+    : Math.max(500, Math.min(1500, answer.length * 11));
+  bubble.classList.remove("sup-lo-typing-bubble");
+  bubble.textContent = "";
+  const p = document.createElement("p");
+  p.className = "is-typing-text";
+  bubble.appendChild(p);
+  row.setAttribute("aria-label", "Súp Lơ đang trả lời");
+  const chunks = answer.match(/\S+\s*/g) || [answer];
+  const steps = Math.max(4, Math.min(chunks.length, Math.round(typeMs / 55)));
+  const perStep = Math.ceil(chunks.length / steps);
+  let shown = "";
+  for (let i = 0; i < chunks.length; i += perStep) {
+    shown += chunks.slice(i, i + perStep).join("");
+    p.textContent = shown;
+    assistantChatScroll();
+    if (i + perStep < chunks.length) await assistantWait(Math.max(30, typeMs / steps));
+  }
+  p.textContent = answer;
+  p.classList.remove("is-typing-text");
+  row.classList.remove("is-typing");
+  row.removeAttribute("aria-label");
+  row.removeAttribute("aria-busy");
+  assistantAppendChatActions(bubble, options);
   assistantChatScroll();
   return row;
 }
@@ -8141,51 +8224,52 @@ async function assistantAsk(rawQuestion) {
   assistantChatState.messages.push({ role: "user", text: question });
   assistantAppendMessage("user", question);
   assistantSetMood("glasses");
-  const found = assistantFindKnowledge(question);
-  if (found) {
-    if (!assistantAccessAllowed(found.access)) {
-      const text = "Phần này tài khoản của bạn chưa có quyền xem hoặc thao tác, nên Súp Lơ không hướng dẫn chi tiết ở đây. Bạn nhờ chủ vựa kiểm tra giúp nhé.";
-      assistantChatState.messages.push({ role: "bot", text });
-      assistantAppendMessage("bot", text, { mood: "focus" });
-      return;
-    }
-    const section = found.debtSection && !assistantAccessAllowed("debt") ? "sales" : found.section;
-    assistantChatState.messages.push({ role: "bot", text: found.answer });
-    assistantAppendMessage("bot", found.answer, {
-      mood: found.mood || "glasses", section,
-      actionLabel: found.actionLabel, actionHref: found.actionHref,
-      feedback: found.feedback, toggleAssistant: found.toggleAssistant,
-      feedbackText: found.feedback ? question : ""
-    });
-    return;
-  }
-  if (ASSISTANT_CONFIG.demo) {
-    const text = "Câu này Súp Lơ chưa chắc trong bản demo. Bạn thử hỏi cách thu tiền, đặt hạn nợ, đọc ảnh đơn, tồn âm hoặc soạn hàng nhé; ở bản chính, câu ngoài kho sẽ được AI hỗ trợ thêm.";
-    assistantChatState.messages.push({ role: "bot", text });
-    assistantAppendMessage("bot", text, { mood: "glasses", feedback: true, feedbackText: "Câu hỏi cho Súp Lơ: " + question });
-    return;
-  }
   assistantChatState.busy = true;
   const sendBtn = document.querySelector("#supLoChatSend");
-  if (sendBtn) { sendBtn.disabled = true; sendBtn.textContent = "Đang nghĩ…"; }
-  const typing = assistantAppendMessage("bot", "Chờ Súp Lơ một chút, mình đang kiểm tra hướng dẫn…", { mood: "focus" });
+  if (sendBtn) { sendBtn.disabled = true; sendBtn.textContent = "Đang gõ…"; }
+  const startedAt = Date.now();
+  const typing = assistantReducedMotion() ? null : assistantAppendTyping("focus");
   try {
-    const history = assistantChatState.messages.slice(-7, -1).map((m) => ({ role: m.role, text: m.text.slice(0, 500) }));
-    const data = await apiFetch("/api/assistant/chat", { method: "POST", body: { question: question.slice(0, 500), history } });
-    if (typing) typing.remove();
-    const answer = String(data.answer || "").trim() ||
-      "Câu này Súp Lơ chưa chắc. Bạn gửi câu hỏi cho Admin để được hỗ trợ đúng nhất nhé.";
-    assistantChatState.messages.push({ role: "bot", text: answer });
-    assistantAppendMessage("bot", answer, {
-      mood: data.uncertain ? "focus" : "glasses",
-      section: data.section || "", actionLabel: data.actionLabel || "",
-      feedback: !!data.uncertain, feedbackText: "Câu hỏi cho Súp Lơ: " + question
-    });
-  } catch (e) {
-    if (typing) typing.remove();
-    const text = "Súp Lơ chưa trả lời chắc câu này lúc này. Bạn gửi câu hỏi cho Admin, hoặc thử hỏi ngắn hơn về một màn hình cụ thể nhé.";
-    assistantChatState.messages.push({ role: "bot", text });
-    assistantAppendMessage("bot", text, { mood: "focus", feedback: true, feedbackText: "Câu hỏi cho Súp Lơ: " + question });
+    const found = assistantFindKnowledge(question);
+    if (found) {
+      if (!assistantAccessAllowed(found.access)) {
+        const text = "Phần này tài khoản của bạn chưa có quyền xem hoặc thao tác, nên Súp Lơ không hướng dẫn chi tiết ở đây. Bạn nhờ chủ vựa kiểm tra giúp nhé.";
+        assistantChatState.messages.push({ role: "bot", text });
+        await assistantRevealAnswer(text, { mood: "focus" }, typing, 0);
+        return;
+      }
+      const section = found.debtSection && !assistantAccessAllowed("debt") ? "sales" : found.section;
+      assistantChatState.messages.push({ role: "bot", text: found.answer });
+      await assistantRevealAnswer(found.answer, {
+        mood: found.mood || "glasses", section,
+        actionLabel: found.actionLabel, actionHref: found.actionHref,
+        feedback: found.feedback, toggleAssistant: found.toggleAssistant,
+        feedbackText: found.feedback ? question : ""
+      }, typing, 0);
+      return;
+    }
+    if (ASSISTANT_CONFIG.demo) {
+      const text = "Câu này Súp Lơ chưa chắc trong bản demo. Bạn thử hỏi cách thu tiền, đặt hạn nợ, đọc ảnh đơn, tồn âm hoặc soạn hàng nhé; ở bản chính, câu ngoài kho sẽ được AI hỗ trợ thêm.";
+      assistantChatState.messages.push({ role: "bot", text });
+      await assistantRevealAnswer(text, { mood: "glasses", feedback: true, feedbackText: "Câu hỏi cho Súp Lơ: " + question }, typing, 0);
+      return;
+    }
+    try {
+      const history = assistantChatState.messages.slice(-7, -1).map((m) => ({ role: m.role, text: m.text.slice(0, 500) }));
+      const data = await apiFetch("/api/assistant/chat", { method: "POST", body: { question: question.slice(0, 500), history } });
+      const answer = String(data.answer || "").trim() ||
+        "Câu này Súp Lơ chưa chắc. Bạn gửi câu hỏi cho Admin để được hỗ trợ đúng nhất nhé.";
+      assistantChatState.messages.push({ role: "bot", text: answer });
+      await assistantRevealAnswer(answer, {
+        mood: data.uncertain ? "focus" : "glasses",
+        section: data.section || "", actionLabel: data.actionLabel || "",
+        feedback: !!data.uncertain, feedbackText: "Câu hỏi cho Súp Lơ: " + question
+      }, typing, startedAt);
+    } catch (e) {
+      const text = "Súp Lơ chưa trả lời chắc câu này lúc này. Bạn gửi câu hỏi cho Admin, hoặc thử hỏi ngắn hơn về một màn hình cụ thể nhé.";
+      assistantChatState.messages.push({ role: "bot", text });
+      await assistantRevealAnswer(text, { mood: "focus", feedback: true, feedbackText: "Câu hỏi cho Súp Lơ: " + question }, typing, startedAt);
+    }
   } finally {
     assistantChatState.busy = false;
     if (sendBtn) { sendBtn.disabled = false; sendBtn.textContent = "Gửi"; }
