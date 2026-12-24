@@ -70,6 +70,7 @@ function debounceSearch(apply) {
 const MODAL_CLOSE_SELECTORS = {
   modalWrap: "#modalCancel",
   accountModalWrap: "#acctClose",
+  assistantFeedbackWrap: "#assistantFeedbackCancel",
   infoModalWrap: "#infoModalOk",
   deleteWrap: "#deleteCancel",
   appConfirmWrap: "#appConfirmCancel",
@@ -7758,6 +7759,395 @@ window.addEventListener("resize", () => {
   }, 200);
 });
 
+
+/* ---------- Trợ lý Súp Lơ giai đoạn 1 ----------
+   Súp Lơ nhỏ ở góc phải dưới: chào theo giờ + tên, nhắc một việc quan
+   trọng nhất từ dữ liệu thật, tự tắt sau 5 giây hoặc bấm để tắt. Trạng
+   thái nhắc lưu theo tài khoản/ngày (bản chính + bản cũ ở máy chủ; demo
+   ở trình duyệt) nên không nhắc lại cùng loại trong ngày. Khoảng tuần
+   một lần hỏi góp ý; góp ý bản chính/bản cũ gửi về Admin, demo không gửi. */
+const ASSISTANT_CONFIG = { mode: "server", assetBase: "https://nexflow.pro.vn/sot-rau-app/assets/", demo: false, hideWhenOff: false };
+const assistantStateCache = { loaded: false, enabled: true, shownTypes: [], feedbackDue: false, date: "" };
+let assistantBubbleTimer = null;
+let assistantCurrentType = "";
+let assistantInitStarted = false;
+function assistantAsset(name) { return ASSISTANT_CONFIG.assetBase + name; }
+function assistantUserName() {
+  const full = typeof currentUser !== "undefined" && currentUser
+    ? String(currentUser.fullName || currentUser.username || "").trim() : "";
+  const words = full.split(/\s+/).filter(Boolean);
+  return words.length > 2 ? words.slice(-2).join(" ") : full;
+}
+function assistantGreetingPrefix() {
+  const h = new Date().getHours();
+  const part = h < 4 ? "Khuya rồi" : h < 11 ? "Chào buổi sáng" : h < 14 ? "Chào buổi trưa" : h < 18 ? "Chào buổi chiều" : "Chào buổi tối";
+  const name = assistantUserName();
+  return name ? `${part}, ${name}!` : `${part}!`;
+}
+function assistantCanSeeDebt() {
+  return typeof canSeeDebtUI !== "function" || canSeeDebtUI();
+}
+function assistantCandidate() {
+  const prefix = assistantGreetingPrefix();
+  const daysLeft = typeof currentUser !== "undefined" && currentUser && currentUser.subscription
+    ? currentUser.subscription.daysLeft : null;
+  const expiry = (daysLeft !== null && daysLeft !== undefined && daysLeft >= 0 && daysLeft <= 7) ? {
+    type: "expiry", mood: "focus",
+    text: `${prefix} Gói Sọt Rau ${daysLeft === 0 ? "hết hạn hôm nay" : `còn ${daysLeft} ngày nữa là hết hạn`} rồi. Nhắn Zalo 0943 338 398 để gia hạn nhé, dữ liệu vẫn được giữ nguyên.`,
+    actionLabel: "Nhắn Zalo gia hạn", actionHref: "https://zalo.me/0943338398"
+  } : null;
+  if (expiry && daysLeft <= 3) return expiry;
+  let ex = null;
+  try { ex = dashboardExtras(); } catch (e) { ex = null; }
+  if (ex && assistantCanSeeDebt() && ex.dueCustomers > 0 && ex.dueAmount > 0) {
+    return { type: "debt", mood: "focus",
+      text: `${prefix} Có ${ex.dueCustomers} khách nợ đến hạn hoặc quá hạn, tổng ${money(ex.dueAmount)}. Mình nhắc thu tiền trước nhé.`,
+      actionLabel: "Xem công nợ", section: "debt" };
+  }
+  if (ex && ex.undeliveredCount > 0) {
+    return { type: "delivery", mood: "focus",
+      text: `${prefix} Hôm nay còn ${ex.undeliveredCount} đơn chưa giao cho ${ex.undeliveredCustomers} khách (${kg(ex.undeliveredKg)}). Soạn hàng rồi mình đi giao nhé.`,
+      actionLabel: "Xem giao hàng", section: "delivery" };
+  }
+  let negative = [];
+  try { negative = stockRows().filter((r) => r.stock < 0).sort((a, b) => a.stock - b.stock); } catch (e) { negative = []; }
+  if (negative.length) {
+    return { type: "stock", mood: "focus",
+      text: `${prefix} Có ${negative.length} mặt hàng đang tồn âm, nặng nhất là ${negative[0].product} ${kg(negative[0].stock)}. Kiểm tra lại phiếu nhập hoặc đơn bán nhé.`,
+      actionLabel: "Xem tồn kho", section: "stock" };
+  }
+  if (expiry) return expiry;
+  if (assistantStateCache.feedbackDue) {
+    return { type: "feedback", mood: "glasses", alsoRecord: ["greeting"],
+      text: `${prefix} Dùng Sọt Rau có chỗ nào chưa ưng, hay muốn thêm tính năng gì không? Kể Súp Lơ nghe nhé.`,
+      actionLabel: "Góp ý ngay", feedback: true };
+  }
+  const cheer = [
+    "Hôm nay mình soạn đúng, giao đủ, thu đúng nhé!",
+    "Một ngày mới ở vựa bắt đầu rồi, Súp Lơ ở góc này cổ vũ nhé!",
+    "Chúc vựa hôm nay đơn đều, hàng tươi, tiền về gọn nhé!",
+    "Mình bắt đầu nhẹ nhàng thôi: xem đơn, soạn hàng, rồi giao thật chuẩn nhé!"
+  ];
+  const daySeed = Number(todayISO().replace(/-/g, "")) || 0;
+  return { type: "greeting", mood: "happy", text: `${prefix} ${cheer[daySeed % cheer.length]}` };
+}
+function assistantDemoRead() {
+  try {
+    const raw = JSON.parse(localStorage.getItem("sotrau-demo-assistant.v1") || "{}");
+    return raw && typeof raw === "object" ? raw : {};
+  } catch (e) { return {}; }
+}
+function assistantDemoWrite(next) {
+  try { localStorage.setItem("sotrau-demo-assistant.v1", JSON.stringify(next)); } catch (e) { /* bỏ qua */ }
+}
+async function assistantLoadState() {
+  if (ASSISTANT_CONFIG.demo) {
+    const saved = assistantDemoRead();
+    const today = todayISO();
+    const shown = saved.shown && Array.isArray(saved.shown[today]) ? saved.shown[today] : [];
+    const last = saved.lastFeedbackPromptAt ? new Date(saved.lastFeedbackPromptAt) : null;
+    Object.assign(assistantStateCache, {
+      loaded: true, enabled: saved.enabled !== false, shownTypes: shown, date: today,
+      feedbackDue: !last || isNaN(last) || Date.now() - last.getTime() >= 7 * 86400000
+    });
+    return assistantStateCache;
+  }
+  const data = await apiFetch("/api/assistant/state");
+  Object.assign(assistantStateCache, { loaded: true }, data.assistant || {});
+  return assistantStateCache;
+}
+async function assistantRecord(type) {
+  if (!assistantStateCache.shownTypes.includes(type)) assistantStateCache.shownTypes.push(type);
+  if (type === "feedback") assistantStateCache.feedbackDue = false;
+  if (ASSISTANT_CONFIG.demo) {
+    const saved = assistantDemoRead();
+    const today = todayISO();
+    saved.shown = saved.shown && typeof saved.shown === "object" ? saved.shown : {};
+    saved.shown[today] = [...new Set([...(saved.shown[today] || []), type])];
+    if (type === "feedback") saved.lastFeedbackPromptAt = new Date().toISOString();
+    assistantDemoWrite(saved);
+    return;
+  }
+  await apiFetch("/api/assistant/reminders", { method: "POST", body: { type } });
+}
+async function assistantSetEnabled(enabled) {
+  assistantStateCache.enabled = !!enabled;
+  if (typeof currentUser !== "undefined" && currentUser) currentUser.assistantEnabled = !!enabled;
+  if (ASSISTANT_CONFIG.demo) {
+    const saved = assistantDemoRead(); saved.enabled = !!enabled; assistantDemoWrite(saved);
+  } else {
+    const data = await apiFetch("/api/assistant/settings", { method: "PUT", body: { enabled: !!enabled } });
+    if (data.assistant) Object.assign(assistantStateCache, data.assistant);
+  }
+  assistantRenderVisibility();
+  assistantSyncAccountToggle();
+}
+function assistantMascotSrc(mood) {
+  if (mood === "focus") return assistantAsset("sup-lo-focus.png?v=2");
+  if (mood === "glasses") return assistantAsset("sup-lo-glasses.png?v=1");
+  return assistantAsset("sup-lo.png?v=2");
+}
+function assistantEnsureDom() {
+  if (document.querySelector("#supLoAssistant")) return;
+  const root = document.createElement("div");
+  root.id = "supLoAssistant";
+  root.className = "sup-lo-assistant";
+  root.hidden = true;
+  root.innerHTML = `
+    <div class="sup-lo-bubble" id="supLoBubble" role="status" aria-live="polite" hidden>
+      <p id="supLoBubbleText"></p>
+      <div class="sup-lo-bubble-actions" id="supLoBubbleActions"></div>
+    </div>
+    <div class="sup-lo-menu" id="supLoMenu" role="menu" hidden>
+      <button type="button" role="menuitem" id="supLoFeedbackBtn">Gửi góp ý</button>
+      <button type="button" role="menuitem" id="supLoToggleBtn">Tắt trợ lý Súp Lơ</button>
+    </div>
+    <button type="button" class="sup-lo-mascot-btn" id="supLoMascotBtn" aria-label="Mở trợ lý Súp Lơ" aria-haspopup="menu" aria-expanded="false">
+      <img id="supLoMascotImg" src="${assistantMascotSrc("happy")}" alt="" aria-hidden="true">
+    </button>`;
+  document.body.appendChild(root);
+
+  const wrap = document.createElement("div");
+  wrap.className = "modal-wrap assistant-feedback-wrap";
+  wrap.id = "assistantFeedbackWrap";
+  wrap.hidden = true;
+  wrap.innerHTML = `
+    <div class="modal assistant-feedback-modal" role="dialog" aria-modal="true" aria-labelledby="assistantFeedbackTitle">
+      <div class="modal-head">
+        <h2 id="assistantFeedbackTitle">Góp ý cho Sọt Rau</h2>
+        <button type="button" class="icon-btn" id="assistantFeedbackClose" aria-label="Đóng">✕</button>
+      </div>
+      <div class="assistant-feedback-head">
+        <img src="${assistantMascotSrc("glasses")}" alt="" aria-hidden="true">
+        <p>${ASSISTANT_CONFIG.demo
+          ? "Bản demo chỉ để xem thử hộp góp ý, nội dung bạn nhập <b>không được gửi đi</b>."
+          : "Bạn muốn thêm gì, hay chỗ nào dùng chưa ưng? Viết ngắn gọn thôi, Súp Lơ sẽ gửi tới Admin."}</p>
+      </div>
+      <form id="assistantFeedbackForm" novalidate>
+        <label class="assistant-feedback-label" for="assistantFeedbackText">Mong muốn hoặc điều chưa ưng</label>
+        <textarea id="assistantFeedbackText" rows="5" maxlength="2000" placeholder="Ví dụ: Tôi muốn nút in phiếu giao hàng to hơn trên điện thoại…"></textarea>
+        <div class="assistant-feedback-meta"><span id="assistantFeedbackError" role="alert"></span><span id="assistantFeedbackCount">0/2.000</span></div>
+        <div class="modal-actions">
+          <button type="button" class="btn ghost" id="assistantFeedbackCancel">Để sau</button>
+          <button type="submit" class="btn primary" id="assistantFeedbackSend">${ASSISTANT_CONFIG.demo ? "Xem thử gửi" : "Gửi góp ý"}</button>
+        </div>
+      </form>
+    </div>`;
+  document.body.appendChild(wrap);
+
+  const bubble = root.querySelector("#supLoBubble");
+  bubble.addEventListener("click", (e) => {
+    if (!e.target.closest("button,a")) assistantHideBubble();
+  });
+  bubble.addEventListener("mouseenter", assistantPauseBubbleTimer);
+  bubble.addEventListener("mouseleave", assistantResumeBubbleTimer);
+  bubble.addEventListener("focusin", assistantPauseBubbleTimer);
+  bubble.addEventListener("focusout", assistantResumeBubbleTimer);
+  root.querySelector("#supLoMascotBtn").addEventListener("click", () => {
+    assistantHideBubble();
+    const menu = root.querySelector("#supLoMenu");
+    const open = menu.hidden;
+    menu.hidden = !open;
+    root.querySelector("#supLoMascotBtn").setAttribute("aria-expanded", String(open));
+    if (open) root.querySelector("#supLoFeedbackBtn").focus({ preventScroll: true });
+  });
+  root.querySelector("#supLoFeedbackBtn").addEventListener("click", () => {
+    assistantCloseMenu();
+    openAssistantFeedback();
+  });
+  root.querySelector("#supLoToggleBtn").addEventListener("click", async () => {
+    const next = !assistantStateCache.enabled;
+    assistantCloseMenu();
+    try {
+      await assistantSetEnabled(next);
+      toast(next ? "Đã bật lại trợ lý Súp Lơ." : "Đã tắt nhắc việc của trợ lý Súp Lơ.", "success");
+    } catch (e) {
+      assistantStateCache.enabled = !next;
+      assistantRenderVisibility();
+      toast(e.message || "Chưa đổi được cài đặt trợ lý.", "error");
+    }
+  });
+  document.addEventListener("click", (e) => {
+    if (!root.contains(e.target)) assistantCloseMenu();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    if (!wrap.hidden) closeAssistantFeedback();
+    else if (!root.querySelector("#supLoMenu").hidden) assistantCloseMenu();
+    else if (!bubble.hidden) assistantHideBubble();
+  });
+  wrap.addEventListener("click", (e) => { if (e.target === wrap) closeAssistantFeedback(); });
+  wrap.querySelector("#assistantFeedbackClose").addEventListener("click", closeAssistantFeedback);
+  wrap.querySelector("#assistantFeedbackCancel").addEventListener("click", closeAssistantFeedback);
+  const text = wrap.querySelector("#assistantFeedbackText");
+  text.addEventListener("input", () => {
+    wrap.querySelector("#assistantFeedbackCount").textContent =
+      text.value.length.toLocaleString("vi-VN") + "/2.000";
+    wrap.querySelector("#assistantFeedbackError").textContent = "";
+  });
+  wrap.querySelector("#assistantFeedbackForm").addEventListener("submit", submitAssistantFeedback);
+}
+function assistantCloseMenu() {
+  const root = document.querySelector("#supLoAssistant");
+  if (!root) return;
+  root.querySelector("#supLoMenu").hidden = true;
+  root.querySelector("#supLoMascotBtn").setAttribute("aria-expanded", "false");
+}
+function assistantRenderVisibility() {
+  assistantEnsureDom();
+  const root = document.querySelector("#supLoAssistant");
+  const app = document.querySelector("#appLayout");
+  const inApp = !app || !app.hidden;
+  /* Bản chính tắt hẳn thì ẩn Súp Lơ, bật lại trong Thông tin tài khoản.
+     Demo/bản cũ không có hộp tài khoản nên giữ Súp Lơ nhỏ để bật lại/góp ý,
+     nhưng không tự hiện bong bóng nhắc khi đang tắt. */
+  root.hidden = !inApp || (!assistantStateCache.enabled && ASSISTANT_CONFIG.hideWhenOff);
+  root.classList.toggle("is-off", !assistantStateCache.enabled);
+  root.querySelector("#supLoToggleBtn").textContent =
+    assistantStateCache.enabled ? "Tắt trợ lý Súp Lơ" : "Bật lại trợ lý Súp Lơ";
+  if (!assistantStateCache.enabled) { assistantHideBubble(); assistantCloseMenu(); }
+}
+function assistantSyncAccountToggle() {
+  const toggle = document.querySelector("#acctAssistantToggle");
+  if (toggle) toggle.checked = !!assistantStateCache.enabled;
+}
+function assistantPauseBubbleTimer() {
+  if (assistantBubbleTimer) { clearTimeout(assistantBubbleTimer); assistantBubbleTimer = null; }
+}
+function assistantResumeBubbleTimer() {
+  const bubble = document.querySelector("#supLoBubble");
+  if (!bubble || bubble.hidden) return;
+  assistantPauseBubbleTimer();
+  assistantBubbleTimer = setTimeout(assistantHideBubble, 5000);
+}
+function assistantHideBubble() {
+  assistantPauseBubbleTimer();
+  const bubble = document.querySelector("#supLoBubble");
+  if (bubble) bubble.hidden = true;
+  assistantCurrentType = "";
+}
+async function assistantShowCandidate(candidate) {
+  assistantEnsureDom();
+  const root = document.querySelector("#supLoAssistant");
+  const bubble = root.querySelector("#supLoBubble");
+  const actions = root.querySelector("#supLoBubbleActions");
+  root.querySelector("#supLoMascotImg").src = assistantMascotSrc(candidate.mood);
+  root.querySelector("#supLoBubbleText").textContent = candidate.text;
+  actions.textContent = "";
+  if (candidate.actionLabel) {
+    const action = candidate.actionHref ? document.createElement("a") : document.createElement("button");
+    action.className = "sup-lo-action";
+    action.textContent = candidate.actionLabel;
+    if (candidate.actionHref) {
+      action.href = candidate.actionHref;
+      action.target = "_blank";
+      action.rel = "noopener";
+      action.addEventListener("click", assistantHideBubble);
+    } else {
+      action.type = "button";
+      action.addEventListener("click", () => {
+        assistantHideBubble();
+        if (candidate.feedback) openAssistantFeedback();
+        else if (candidate.section && typeof go === "function") go(candidate.section);
+      });
+    }
+    actions.appendChild(action);
+  }
+  const later = document.createElement("button");
+  later.type = "button";
+  later.className = "sup-lo-later";
+  later.textContent = candidate.feedback ? "Để sau" : "Đã rõ";
+  later.addEventListener("click", assistantHideBubble);
+  actions.appendChild(later);
+  assistantCurrentType = candidate.type;
+  bubble.hidden = false;
+  assistantResumeBubbleTimer();
+}
+function openAssistantFeedback() {
+  assistantEnsureDom();
+  assistantHideBubble();
+  assistantCloseMenu();
+  const wrap = document.querySelector("#assistantFeedbackWrap");
+  wrap.querySelector("#assistantFeedbackError").textContent = "";
+  wrap.hidden = false;
+  setTimeout(() => wrap.querySelector("#assistantFeedbackText").focus({ preventScroll: true }), 40);
+}
+function closeAssistantFeedback() {
+  const wrap = document.querySelector("#assistantFeedbackWrap");
+  if (wrap) wrap.hidden = true;
+}
+async function submitAssistantFeedback(e) {
+  e.preventDefault();
+  const wrap = document.querySelector("#assistantFeedbackWrap");
+  const textEl = wrap.querySelector("#assistantFeedbackText");
+  const errorEl = wrap.querySelector("#assistantFeedbackError");
+  const sendBtn = wrap.querySelector("#assistantFeedbackSend");
+  const message = textEl.value.trim();
+  if (message.length < 3) {
+    errorEl.textContent = "Bạn viết rõ hơn một chút nhé (ít nhất 3 ký tự).";
+    textEl.focus();
+    return;
+  }
+  sendBtn.disabled = true;
+  sendBtn.textContent = ASSISTANT_CONFIG.demo ? "Đang xem thử…" : "Đang gửi…";
+  try {
+    if (ASSISTANT_CONFIG.demo) {
+      await assistantRecord("feedback");
+      closeAssistantFeedback();
+      textEl.value = "";
+      wrap.querySelector("#assistantFeedbackCount").textContent = "0/2.000";
+      toast("Bản demo không gửi góp ý đi. Ở bản chính, góp ý sẽ tới Admin.", "info");
+    } else {
+      await apiFetch("/api/assistant/feedback", { method: "POST", body: { message } });
+      assistantStateCache.feedbackDue = false;
+      if (!assistantStateCache.shownTypes.includes("feedback")) assistantStateCache.shownTypes.push("feedback");
+      closeAssistantFeedback();
+      textEl.value = "";
+      wrap.querySelector("#assistantFeedbackCount").textContent = "0/2.000";
+      toast("Súp Lơ đã gửi góp ý của bạn tới Admin rồi nhé.", "success");
+    }
+  } catch (err) {
+    errorEl.textContent = err.message || "Chưa gửi được góp ý, bạn thử lại nhé.";
+  } finally {
+    sendBtn.disabled = false;
+    sendBtn.textContent = ASSISTANT_CONFIG.demo ? "Xem thử gửi" : "Gửi góp ý";
+  }
+}
+async function initAssistant() {
+  if (assistantInitStarted) return;
+  assistantInitStarted = true;
+  assistantEnsureDom();
+  try {
+    await assistantLoadState();
+  } catch (e) {
+    /* Trợ lý lỗi không được chặn việc chính; vẫn cho mở hộp góp ý/tắt bật. */
+    assistantStateCache.loaded = true;
+    assistantStateCache.enabled = typeof currentUser === "undefined" || !currentUser || currentUser.assistantEnabled !== false;
+  }
+  assistantRenderVisibility();
+  assistantSyncAccountToggle();
+  if (!assistantStateCache.enabled) return;
+  /* Không chồng lên tour chào mừng lần đầu: chờ tour xong mới chào/nhắc,
+     và chỉ ghi nhận đã nhắc khi bong bóng thật sự hiện. */
+  for (let i = 0; i < 600; i++) {
+    const tourOpen = !!document.querySelector("#tourWrap");
+    const firstTourPending = typeof currentUser !== "undefined" && currentUser &&
+      currentUser.onboardingSeen === false && !tourOpen && i < 4;
+    if (!tourOpen && !firstTourPending) break;
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    if (!assistantStateCache.enabled) return;
+  }
+  if (!DB) return;
+  const candidate = assistantCandidate();
+  if (assistantStateCache.shownTypes.includes(candidate.type)) return;
+  try {
+    await assistantRecord(candidate.type);
+    for (const extra of candidate.alsoRecord || []) await assistantRecord(extra);
+  } catch (e) { /* vẫn hiện một lần trong phiên này */ }
+  if (assistantStateCache.enabled) await assistantShowCandidate(candidate);
+}
+
+
 /* ---------- Khởi động ---------- */
 $("#burger").addEventListener("click", () => {
   $("#sidebar").classList.add("open"); $("#scrim").classList.add("show");
@@ -7932,6 +8322,7 @@ async function startApp() {
       ? "Chưa cập nhật được dữ liệu mới, đang hiện dữ liệu lần trước."
       : "Chưa tải được dữ liệu: " + e.message);
   }
+  initAssistant();
   /* Tự làm mới khi quay lại tab; dữ liệu giống hệt thì loadData
      không vẽ lại, tránh nhấp nháy. */
   let lastLoad = Date.now();
