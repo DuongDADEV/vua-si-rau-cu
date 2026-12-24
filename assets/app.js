@@ -8500,7 +8500,7 @@ function assistantEnsureDom() {
         <img src="${assistantMascotSrc("glasses")}" alt="" aria-hidden="true">
         <p>${ASSISTANT_CONFIG.demo
           ? "Bản demo chỉ để xem thử hộp góp ý, nội dung bạn nhập <b>không được gửi đi</b>."
-          : "Bạn muốn thêm gì, hay chỗ nào dùng chưa ưng? Viết ngắn gọn thôi, Súp Lơ sẽ gửi tới Admin."}</p>
+          : "Bạn muốn Sọt Rau thêm gì, hay có chỗ nào dùng chưa ưng không? Cứ viết thoải mái nhé, Súp Lơ sẽ gửi tới Admin."}</p>
       </div>
       <form id="assistantFeedbackForm" novalidate>
         <label class="assistant-feedback-label" for="assistantFeedbackText">Mong muốn hoặc điều chưa ưng</label>
