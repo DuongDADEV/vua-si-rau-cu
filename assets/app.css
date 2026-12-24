@@ -3544,3 +3544,20 @@ details.dash-collapse[open]>summary::before{transform:rotate(90deg)}
   .sup-lo-chat-messages{padding:10px;min-height:0}
   .sup-lo-chat-suggestions{padding:7px 10px}
 }
+
+/* Hàng gợi ý kéo ngang được bằng chuột/bánh xe/vuốt, mờ mép + mũi tên khi còn nội dung. */
+.sup-lo-chat-suggest-wrap{position:relative;flex:0 0 auto}
+.sup-lo-chat-suggest-wrap[hidden]{display:none}
+.sup-lo-chat-suggestions{cursor:grab;scroll-behavior:smooth;overscroll-behavior-x:contain;touch-action:pan-x pan-y}
+.sup-lo-chat-suggestions.is-dragging{cursor:grabbing;scroll-behavior:auto;user-select:none}
+.sup-lo-chat-suggestions.is-dragging .sup-lo-chat-chip{pointer-events:none}
+.sup-lo-chat-suggest-wrap::before,.sup-lo-chat-suggest-wrap::after{content:"";position:absolute;top:0;bottom:0;width:42px;pointer-events:none;opacity:0;transition:opacity .18s;z-index:2}
+.sup-lo-chat-suggest-wrap::before{left:0;background:linear-gradient(90deg,#f7fcf4,rgba(247,252,244,0))}
+.sup-lo-chat-suggest-wrap::after{right:0;background:linear-gradient(270deg,#f7fcf4,rgba(247,252,244,0))}
+.sup-lo-chat-suggest-wrap.can-left::before,.sup-lo-chat-suggest-wrap.can-right::after{opacity:1}
+.sup-lo-suggest-arrow{position:absolute;top:50%;transform:translateY(-50%);z-index:3;width:27px;height:27px;border:1px solid #b9d8ae;border-radius:50%;background:rgba(255,255,255,.96);color:#14532d;font:inherit;font-size:19px;font-weight:800;line-height:1;display:grid;place-items:center;cursor:pointer;box-shadow:0 3px 10px rgba(20,83,45,.18);opacity:0;pointer-events:none;transition:opacity .18s;padding:0 0 2px}
+.sup-lo-suggest-arrow.is-left{left:5px}
+.sup-lo-suggest-arrow.is-right{right:5px}
+.sup-lo-chat-suggest-wrap.can-left .sup-lo-suggest-arrow.is-left,.sup-lo-chat-suggest-wrap.can-right .sup-lo-suggest-arrow.is-right{opacity:1;pointer-events:auto}
+.sup-lo-suggest-arrow:focus-visible{outline:3px solid #ff9f43;outline-offset:2px}
+@media(prefers-reduced-motion:reduce){.sup-lo-chat-suggestions{scroll-behavior:auto}}

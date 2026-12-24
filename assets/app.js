@@ -8212,17 +8212,74 @@ async function assistantRevealAnswer(text, options = {}, typingRow = null, start
   assistantChatScroll();
   return row;
 }
+
+function assistantUpdateSuggestionScroll() {
+  const wrap = document.querySelector("#supLoChatSuggestions");
+  const outer = document.querySelector("#supLoChatSuggestWrap");
+  if (!wrap || !outer) return;
+  const max = wrap.scrollWidth - wrap.clientWidth;
+  outer.classList.toggle("can-left", wrap.scrollLeft > 4);
+  outer.classList.toggle("can-right", max > 4 && wrap.scrollLeft < max - 4);
+}
+function assistantInitSuggestionScroll() {
+  const wrap = document.querySelector("#supLoChatSuggestions");
+  if (!wrap || wrap.dataset.scrollReady) return;
+  wrap.dataset.scrollReady = "1";
+  let down = false, startX = 0, startScroll = 0, moved = false, suppressClick = false;
+  wrap.addEventListener("pointerdown", (e) => {
+    if (e.pointerType !== "mouse" || e.button !== 0) return;
+    down = true; moved = false; startX = e.clientX; startScroll = wrap.scrollLeft;
+  });
+  wrap.addEventListener("pointermove", (e) => {
+    if (!down) return;
+    const dx = e.clientX - startX;
+    if (!moved && Math.abs(dx) > 5) {
+      moved = true; wrap.classList.add("is-dragging");
+      try { wrap.setPointerCapture(e.pointerId); } catch (_) {}
+    }
+    if (moved) { wrap.scrollLeft = startScroll - dx; e.preventDefault(); }
+  });
+  const endDrag = () => {
+    if (!down) return;
+    down = false; wrap.classList.remove("is-dragging");
+    if (moved) { suppressClick = true; setTimeout(() => { suppressClick = false; }, 80); }
+    assistantUpdateSuggestionScroll();
+  };
+  wrap.addEventListener("pointerup", endDrag);
+  wrap.addEventListener("pointercancel", endDrag);
+  wrap.addEventListener("click", (e) => {
+    if (suppressClick) { e.preventDefault(); e.stopPropagation(); suppressClick = false; }
+  }, true);
+  wrap.addEventListener("wheel", (e) => {
+    const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : (e.shiftKey ? e.deltaY : e.deltaY);
+    const max = wrap.scrollWidth - wrap.clientWidth;
+    if (max <= 0 || !delta) return;
+    const next = Math.max(0, Math.min(max, wrap.scrollLeft + delta));
+    if (next !== wrap.scrollLeft) { wrap.scrollLeft = next; e.preventDefault(); }
+  }, { passive: false });
+  wrap.addEventListener("scroll", assistantUpdateSuggestionScroll, { passive: true });
+  document.querySelectorAll(".sup-lo-suggest-arrow").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      wrap.scrollBy({ left: Number(btn.dataset.dir || 1) * Math.max(160, wrap.clientWidth * .65),
+        behavior: assistantReducedMotion() ? "auto" : "smooth" });
+    });
+  });
+  if (window.ResizeObserver) new ResizeObserver(assistantUpdateSuggestionScroll).observe(wrap);
+  assistantUpdateSuggestionScroll();
+}
 function assistantSetSuggestions(open) {
   assistantChatState.suggestionsOpen = !!open;
-  const wrap = document.querySelector("#supLoChatSuggestions");
-  if (wrap) wrap.hidden = !assistantChatState.suggestionsOpen;
+  const outer = document.querySelector("#supLoChatSuggestWrap");
+  if (outer) outer.hidden = !assistantChatState.suggestionsOpen;
+  assistantUpdateSuggestionScroll();
   const btn = document.querySelector("#supLoChatSuggestBtn");
   if (btn) btn.textContent = assistantChatState.suggestionsOpen ? "Ẩn gợi ý" : "Câu hỏi gợi ý";
 }
 function assistantRenderSuggestions() {
   const wrap = document.querySelector("#supLoChatSuggestions");
   if (!wrap) return;
-  wrap.hidden = !assistantChatState.suggestionsOpen;
+  const outer = document.querySelector("#supLoChatSuggestWrap");
+  if (outer) outer.hidden = !assistantChatState.suggestionsOpen;
   wrap.textContent = "";
   for (const text of assistantSuggestions()) {
     const btn = document.createElement("button");
@@ -8230,6 +8287,8 @@ function assistantRenderSuggestions() {
     btn.addEventListener("click", () => assistantAsk(text));
     wrap.appendChild(btn);
   }
+  assistantInitSuggestionScroll();
+  requestAnimationFrame(assistantUpdateSuggestionScroll);
 }
 function assistantSyncChatToggle() {
   const btn = document.querySelector("#supLoChatToggleBtn");
@@ -8357,7 +8416,11 @@ function assistantEnsureDom() {
         <button type="button" class="sup-lo-chat-close" id="supLoChatClose" aria-label="Đóng hộp trò chuyện">✕</button>
       </div>
       <div class="sup-lo-chat-messages" id="supLoChatMessages" aria-live="polite"></div>
-      <div class="sup-lo-chat-suggestions" id="supLoChatSuggestions"></div>
+      <div class="sup-lo-chat-suggest-wrap" id="supLoChatSuggestWrap">
+        <div class="sup-lo-chat-suggestions" id="supLoChatSuggestions" aria-label="Câu hỏi gợi ý, kéo ngang để xem thêm"></div>
+        <button type="button" class="sup-lo-suggest-arrow is-left" data-dir="-1" aria-label="Xem gợi ý phía trước">‹</button>
+        <button type="button" class="sup-lo-suggest-arrow is-right" data-dir="1" aria-label="Xem thêm gợi ý">›</button>
+      </div>
       <form class="sup-lo-chat-form" id="supLoChatForm">
         <input id="supLoChatInput" type="text" maxlength="500" autocomplete="off"
           placeholder="Hỏi Súp Lơ, ví dụ: Thu tiền ở đâu?" aria-label="Câu hỏi cho Súp Lơ">
