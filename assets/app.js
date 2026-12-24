@@ -3543,7 +3543,7 @@ function aiMemoryCardHTML() {
   return `<div class="card ai-memory-card" id="aiMemoryCard">
     <div class="ai-memory-head"><div class="ai-memory-title"><img class="ai-memory-mascot" src="https://nexflow.pro.vn/sot-rau-app/assets/sup-lo-glasses.png?v=1" alt="" aria-hidden="true" width="148" height="156"><h3>Trí nhớ Súp Lơ AI của vựa</h3></div>
       <button type="button" class="btn ghost small" id="aiMemoryClear" hidden>Xoá hết</button></div>
-    <p class="cell-note ai-memory-note">Khi bạn sửa tên hoặc đơn vị ở đơn nháp đọc từ ảnh rồi bấm Lưu đơn, Sọt Rau ghi nhớ cách hiểu đó cho riêng vựa này để lần sau đọc đúng hơn. Chỉ học từ đơn đã lưu, gồm tên viết tắt, đơn vị, mẫu bố cục ảnh và thống kê độ chính xác. Bạn xoá được bất cứ lúc nào.</p>
+    <p class="cell-note ai-memory-note">Khi bạn sửa tên hoặc đơn vị ở đơn nháp đọc từ ảnh rồi bấm Lưu đơn, Súp Lơ AI ghi nhớ cách hiểu đó cho riêng vựa này để lần sau đọc đúng hơn. Chỉ học từ đơn đã lưu, gồm tên viết tắt, đơn vị, mẫu bố cục ảnh và thống kê độ chính xác. Bạn xoá được bất cứ lúc nào.</p>
     <div id="aiMemoryStats"></div>
     <div id="aiMemoryBody"><p class="cell-note">Đang tải trí nhớ đã học…</p></div>
   </div>`;
@@ -4335,7 +4335,7 @@ function renderMsgOrder() {
   const body = $("#msgOrderBody");
   if (st.step === 1) {
     body.innerHTML = `
-      <p class="msg-order-intro">Dán tin Zalo hoặc tải ảnh đặt hàng. Dòng chưa chắc sẽ <strong>tô vàng</strong> để kiểm tra. Chưa bấm <strong>Lưu đơn</strong> thì chưa ghi vào hệ thống. Cách sửa tên/đơn vị ở đơn đã lưu được ghi nhớ riêng cho vựa để lần sau đọc đúng hơn.</p>
+      <p class="msg-order-intro">Dán tin Zalo hoặc tải ảnh đặt hàng. Dòng chưa chắc sẽ <strong>tô vàng</strong> để kiểm tra. Chưa bấm <strong>Lưu đơn</strong> thì chưa ghi vào hệ thống. Cách sửa tên/đơn vị ở đơn đã lưu được Súp Lơ AI ghi nhớ riêng cho vựa để lần sau đọc đúng hơn.</p>
       <div class="form-grid">
         <div class="field full"><label for="msgCustomer">Khách sỉ đặt hàng</label>
           ${comboboxHTML("msgCustomer", st.customer, customerOptions(), { placeholder: "Chọn hoặc gõ tên khách", label: "Khách sỉ" })}</div>
