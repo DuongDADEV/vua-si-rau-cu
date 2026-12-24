@@ -8307,8 +8307,9 @@ function assistantSyncViewport() {
   if (!root || !panel || panel.hidden || !window.visualViewport) return;
   const vv = window.visualViewport;
   const keyboard = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
-  root.style.bottom = (keyboard + 12) + "px";
-  panel.style.maxHeight = Math.max(320, Math.min(720, vv.height - 96)) + "px";
+  const edgeGap = window.innerWidth <= 760 ? 18 : 30;
+  root.style.bottom = (keyboard + edgeGap) + "px";
+  panel.style.maxHeight = Math.max(320, Math.min(720, vv.height - (window.innerWidth <= 760 ? 140 : 160))) + "px";
 }
 function assistantReducedMotion() {
   return window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;

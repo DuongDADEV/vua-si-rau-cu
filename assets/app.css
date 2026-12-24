@@ -3691,3 +3691,17 @@ details.dash-collapse[open]>summary::before{transform:rotate(90deg)}
   .table-wrap.sales-table.bulk-selecting table thead th:nth-child(3),.table-wrap.sales-table.bulk-selecting table tbody td:nth-child(3){width:108px!important}
   .table-wrap.sales-table.bulk-selecting table thead th:nth-child(4),.table-wrap.sales-table.bulk-selecting table tbody td:nth-child(4){width:108px!important}
 }
+
+/* Hộp trò chuyện Trợ lý Súp Lơ cách mép màn hình một khoảng trống
+   nhỏ, đều dễ chịu (24/12/2026): máy tính cách phải/dưới 30px,
+   điện thoại cách phải/dưới 18px và bề rộng hộp chừa 18px cả hai
+   phía, linh vật + nhãn vẫn vừa, không tràn ngang. */
+.sup-lo-assistant{right:30px;bottom:30px}
+.sup-lo-chat{width:min(420px,calc(100vw - 60px));height:min(720px,calc(100dvh - 128px));max-height:min(720px,calc(100dvh - 128px))}
+.sup-lo-menu{max-width:calc(100vw - 60px)}
+@media(max-width:760px){
+  .sup-lo-assistant{right:18px;bottom:calc(18px + env(safe-area-inset-bottom))}
+  .sup-lo-chat{width:calc(100vw - 36px);height:calc(100dvh - 140px);max-height:calc(100dvh - 140px)}
+  .sup-lo-menu{max-width:calc(100vw - 36px)}
+  .sup-lo-bubble{max-width:min(300px,calc(100vw - 104px))}
+}
