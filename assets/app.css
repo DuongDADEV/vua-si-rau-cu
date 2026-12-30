@@ -2137,7 +2137,7 @@ td{border-bottom-color:#eadfc9}
   .table-wrap.debt-table .actions .row-menu-btn:only-child{grid-column:2}
 }
 @media(min-width:761px) and (max-width:1279px){
-  #debtTable .table-wrap table{min-width:1040px}
+  #debtTable .table-wrap table{min-width:1060px!important}
 }
 @media(max-width:760px){
   /* Thẻ điện thoại: hai nút chia đều bề ngang, ba chấm cố định */
@@ -3704,4 +3704,73 @@ details.dash-collapse[open]>summary::before{transform:rotate(90deg)}
   .sup-lo-chat{width:calc(100vw - 36px);height:calc(100dvh - 140px);max-height:calc(100dvh - 140px)}
   .sup-lo-menu{max-width:calc(100vw - 36px)}
   .sup-lo-bubble{max-width:min(300px,calc(100vw - 104px))}
+}
+
+/* ===== Responsive máy tính bảng / iPad / Surface (30/12/2026) =====
+   Nguyên nhân vỡ bố cục iPad dọc (768px): mốc điện thoại cũ là
+   760px nên 768px bị xếp vào bố cục máy tính, thanh menu trái
+   224px chiếm chỗ, khung bảng chỉ còn ~500px trong khi tổng bề
+   rộng cột cố định ~740px, cột đầu (Khách sỉ / Loại rau) bị ép
+   về gần 0, chữ rớt dọc từng ký tự và chồng lên cột ngày.
+   Cách sửa:
+   - 761-1180px (iPad Mini/Pro dọc+ngang, Surface dọc): menu trái
+     chuyển thành ngăn trượt như điện thoại, nội dung dùng trọn
+     bề ngang, thanh trên hiện nút menu + thương hiệu.
+   - Bảng nhiều cột giữ bề rộng tối thiểu theo số cột và cuộn
+     ngang có kiểm soát trong khung, cột tên/ngày có bề rộng cố
+     định đủ đọc, không bao giờ bị ép chữ dọc ở bất kỳ kích thước
+     nào. Trên 1180px giữ nguyên bố cục máy tính. */
+@media(min-width:761px){
+  .table-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
+  .table-wrap table:has(>thead>tr>th:nth-child(7)){min-width:920px!important}
+  .table-wrap table:has(>thead>tr>th:nth-child(9)){min-width:1060px!important}
+  .table-wrap.sales-table table{min-width:1140px!important}
+  .table-wrap.sales-table.bulk-selecting table{min-width:1190px}
+  #debtTable .table-wrap table{min-width:1060px!important}
+  .table-wrap.quote-list{overflow-x:auto}
+  .table-wrap.quote-list table{min-width:880px!important}
+  .table-wrap.quote-list table thead th:nth-child(1),
+  .table-wrap.quote-list table tbody td:nth-child(1){width:196px!important}
+  .table-wrap td[data-label="Khách sỉ"],
+  .table-wrap td[data-label="Khách hàng"]{width:180px!important}
+  .table-wrap td[data-label="Loại rau củ"],
+  .table-wrap td[data-label="Mặt hàng"]{width:156px}
+  .table-wrap td[data-label="Nhà cung cấp"]{width:172px}
+  .table-wrap td[data-label="Ngày"]{width:112px;white-space:nowrap}
+  .table-wrap th,.table-wrap td{overflow-wrap:break-word}
+}
+@media(min-width:761px) and (max-width:1180px){
+  .sidebar{position:fixed;left:0;top:0;z-index:60;transform:translateX(-105%);
+    transition:transform .28s cubic-bezier(.22,.8,.3,1);
+    width:min(300px,84vw);flex-basis:min(300px,84vw);
+    height:100vh;height:100dvh;padding-top:calc(15px + env(safe-area-inset-top))}
+  .sidebar.open{transform:none;box-shadow:0 0 44px rgba(0,0,0,.5)}
+  .scrim{display:block;position:fixed;inset:0;background:rgba(2,8,4,.55);z-index:59;
+    opacity:0;pointer-events:none;transition:opacity .25s}
+  .scrim.show{opacity:1;pointer-events:auto}
+  .burger{display:block;flex:0 0 44px;width:44px;height:44px}
+  .mobile-brand{display:flex;align-items:center;gap:10px;flex:1;min-width:0}
+  .mobile-brand .logo{flex:0 0 42px}
+  .mobile-brand .logo img,.mobile-brand .logo svg{width:42px;height:42px;display:block}
+  .mobile-brand .mb-text{min-width:0}
+  .mobile-brand strong{display:block;font-size:17px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .mobile-brand .mb-section{display:block;color:#1e7a34;font-size:13px;font-weight:700;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .top-title{display:none}
+  .topbar,.content{padding-inline:18px}
+  .topbar{padding-top:calc(12px + env(safe-area-inset-top))}
+  .content{padding-bottom:calc(28px + env(safe-area-inset-bottom))}
+  .nav-item{min-height:46px}
+  .toolbar input[type=search]{flex:1 1 200px;min-width:0}
+  .form-grid{grid-template-columns:1fr 1fr}
+  .guide-section-grid{grid-template-columns:1fr 1fr}
+}
+@media(min-width:761px) and (max-width:900px){
+  .guide-section-grid{grid-template-columns:1fr}
+  .two{grid-template-columns:1fr}
+}
+/* Cảm ứng: vùng bấm tối thiểu, tránh iOS tự phóng khi chạm ô nhập */
+@media(pointer:coarse){
+  .btn,.nav-item,.dash-range-btn{min-height:44px}
+  .btn.small{min-height:38px}
+  input,select,textarea{font-size:max(16px,1em)}
 }
