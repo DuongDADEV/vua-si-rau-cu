@@ -3775,3 +3775,29 @@ details.dash-collapse[open]>summary::before{transform:rotate(90deg)}
   .btn.small{min-height:38px}
   input,select,textarea{font-size:max(16px,1em)}
 }
+/* Ghi hao hụt nhiều món (30/12/2026) */
+.spoilage-multi-modal{max-width:720px}
+.spoilage-multi-hint{margin:0 0 14px;color:#5c7263;font-size:14px;line-height:1.5}
+.spoilage-multi-head,.spoilage-multi-row{display:grid;grid-template-columns:minmax(0,1fr) 150px 44px;gap:10px;align-items:center}
+.spoilage-multi-head{font-size:12.5px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:#4c6353;padding:0 2px 6px}
+.spoilage-multi-row{margin-bottom:10px}
+.spoilage-multi-row .field{min-width:0}
+.spoilage-multi-kg{padding:11px 14px;border:1px solid #cfe3c0;border-radius:12px;background:#ffffff;color:#17301f;width:100%;box-sizing:border-box}
+.spoilage-multi-kg:focus{outline:none;border-color:var(--green2,#2e9e4f);box-shadow:0 0 0 3px rgba(53,199,89,.18)}
+.spoilage-multi-remove{width:44px;height:44px;flex:none}
+.spoilage-multi-row.invalid .spoilage-multi-product input,.spoilage-multi-row.invalid .spoilage-multi-kg{border-color:#c23b28;box-shadow:0 0 0 3px rgba(194,59,40,.14)}
+.spoilage-multi-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:4px}
+.spoilage-multi-foot b{color:#17301f;white-space:nowrap}
+@media(max-width:760px){
+  .spoilage-multi-head,.spoilage-multi-row{grid-template-columns:minmax(0,1fr) 104px 40px;gap:8px}
+  .spoilage-multi-remove{width:40px;height:44px}
+  .spoilage-multi-foot b{white-space:normal}
+}
+
+.spoilage-multi-modal .modal-actions{position:sticky;bottom:0;background:#ffffff;padding:10px 0 2px;margin-top:12px}
+@media(max-width:760px){
+  .spoilage-multi-head{font-size:11px}
+  .spoilage-multi-head span:nth-child(2){white-space:nowrap}
+  .spoilage-multi-hint{margin-bottom:10px}
+  .spoilage-multi-row{margin-bottom:8px}
+}

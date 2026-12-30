@@ -2844,6 +2844,7 @@ function bindRowActions(root) {
   root.querySelectorAll("[data-collect]").forEach((b) => b.addEventListener("click", () => openCollectModal(b.dataset.collect)));
   root.querySelectorAll("[data-debt-days]").forEach((b) => b.addEventListener("click", () => openDebtDaysForm(b.dataset.debtDays)));
   root.querySelectorAll("[data-add]").forEach((b) => b.addEventListener("click", () => openForm(b.dataset.add, null)));
+  root.querySelectorAll("[data-spoilage-multi]").forEach((b) => b.addEventListener("click", openSpoilageMulti));
   root.querySelectorAll("[data-go]").forEach((b) => b.addEventListener("click", () => go(b.dataset.go)));
   root.querySelectorAll("[data-scroll]").forEach((b) => b.addEventListener("click", () => {
     const el = document.getElementById(b.dataset.scroll);
@@ -7342,6 +7343,140 @@ function viewDebt() {
     </div>`;
 }
 
+/* Ghi hao hụt nhiều món một lần (30/12/2026): bảng nhập nhanh nhiều dòng,
+   lưu một lượt bulkAdd vào spoilage; tồn và dự trù nhập tính lại ngay
+   từ DB.spoilage như ghi từng món. */
+let spoilageMultiSeq = 0;
+function spoilageMultiRowHTML() {
+  spoilageMultiSeq += 1;
+  const id = "spoilage-multi-product-" + spoilageMultiSeq;
+  return `<div class="spoilage-multi-row">
+    <div class="field spoilage-multi-product">${comboboxHTML(id, "", productOptions(), { placeholder: "Chọn loại rau…", label: "Loại rau củ" })}</div>
+    <input class="spoilage-multi-kg" type="number" min="0" step="0.1" inputmode="decimal" placeholder="Kg hỏng" aria-label="Kg hỏng / héo">
+    <button type="button" class="icon-btn spoilage-multi-remove" aria-label="Xoá dòng này" title="Xoá dòng">✕</button>
+  </div>`;
+}
+function ensureSpoilageMultiModal() {
+  let wrap = $("#spoilageMultiWrap");
+  if (wrap) return wrap;
+  wrap = document.createElement("div");
+  wrap.className = "modal-wrap";
+  wrap.id = "spoilageMultiWrap";
+  wrap.hidden = true;
+  wrap.innerHTML = `
+    <div class="modal spoilage-multi-modal" role="dialog" aria-modal="true" aria-labelledby="spoilageMultiTitle">
+      <div class="modal-head"><h2 id="spoilageMultiTitle">Ghi hao hụt nhiều món</h2>
+        <button type="button" class="icon-btn" id="spoilageMultiClose" aria-label="Đóng">✕</button></div>
+      <p class="spoilage-multi-hint">Cuối ngày rà hàng hỏng, héo thì ghi một lượt. Lưu xong tồn kho trừ ngay, dự trù nhập tính theo tồn mới.</p>
+      <div class="spoilage-multi-head" aria-hidden="true"><span>Loại rau củ</span><span>Kg hỏng / héo</span><span></span></div>
+      <div id="spoilageMultiRows"></div>
+      <div class="spoilage-multi-foot">
+        <button type="button" class="btn ghost small" id="spoilageMultiAdd">+ Thêm dòng</button>
+        <b id="spoilageMultiTotal">Tổng hao hụt: 0,0 kg · 0 món</b>
+      </div>
+      <p class="form-error" id="spoilageMultiError" role="alert"></p>
+      <div class="modal-actions">
+        <button type="button" class="btn ghost" id="spoilageMultiCancel">Huỷ</button>
+        <button type="button" class="btn primary" id="spoilageMultiSave">Lưu hao hụt</button>
+      </div>
+    </div>`;
+  document.body.appendChild(wrap);
+  const close = () => { wrap.hidden = true; };
+  wrap.addEventListener("click", (e) => { if (e.target === wrap) close(); });
+  wrap.querySelector("#spoilageMultiClose").addEventListener("click", close);
+  wrap.querySelector("#spoilageMultiCancel").addEventListener("click", close);
+  wrap.querySelector("#spoilageMultiAdd").addEventListener("click", () => {
+    const rows = wrap.querySelector("#spoilageMultiRows");
+    if (rows.children.length >= 30) { wrap.querySelector("#spoilageMultiError").textContent = "Tối đa 30 món một lần, lưu xong ghi tiếp lượt nữa nhé."; return; }
+    addSpoilageMultiRow(true);
+  });
+  wrap.querySelector("#spoilageMultiSave").addEventListener("click", saveSpoilageMulti);
+  wrap.addEventListener("input", updateSpoilageMultiTotal);
+  return wrap;
+}
+function addSpoilageMultiRow(focus) {
+  const wrap = ensureSpoilageMultiModal();
+  const rows = wrap.querySelector("#spoilageMultiRows");
+  const holder = document.createElement("div");
+  holder.innerHTML = spoilageMultiRowHTML();
+  const row = holder.firstElementChild;
+  rows.appendChild(row);
+  row.querySelectorAll(".combobox").forEach((box) => bindCombobox(box, updateSpoilageMultiTotal));
+  row.querySelector(".spoilage-multi-remove").addEventListener("click", () => {
+    if (rows.children.length > 1) row.remove();
+    else { row.querySelector(".spoilage-multi-product input").value = ""; row.querySelector(".spoilage-multi-kg").value = ""; }
+    updateSpoilageMultiTotal();
+  });
+  updateSpoilageMultiTotal();
+  if (focus) row.querySelector(".spoilage-multi-product input").focus();
+  return row;
+}
+function spoilageMultiEntries() {
+  const wrap = ensureSpoilageMultiModal();
+  return [...wrap.querySelectorAll(".spoilage-multi-row")].map((row) => ({
+    row,
+    product: row.querySelector(".spoilage-multi-product input").value.trim(),
+    kgRaw: row.querySelector(".spoilage-multi-kg").value.trim(),
+    damaged: num(row.querySelector(".spoilage-multi-kg").value)
+  }));
+}
+function updateSpoilageMultiTotal() {
+  const wrap = $("#spoilageMultiWrap");
+  if (!wrap) return;
+  const entries = spoilageMultiEntries().filter((e) => e.product && e.damaged > 0);
+  const total = entries.reduce((s, e) => s + e.damaged, 0);
+  wrap.querySelector("#spoilageMultiTotal").textContent =
+    `Tổng hao hụt: ${kg(Math.round(total * 1000) / 1000)} · ${entries.length} món`;
+}
+function openSpoilageMulti() {
+  const wrap = ensureSpoilageMultiModal();
+  wrap.querySelector("#spoilageMultiRows").innerHTML = "";
+  wrap.querySelector("#spoilageMultiError").textContent = "";
+  addSpoilageMultiRow(false);
+  addSpoilageMultiRow(false);
+  addSpoilageMultiRow(false);
+  wrap.hidden = false;
+  const first = wrap.querySelector(".spoilage-multi-product input");
+  if (first) first.focus();
+}
+function saveSpoilageMulti() {
+  const wrap = ensureSpoilageMultiModal();
+  const error = wrap.querySelector("#spoilageMultiError");
+  const all = spoilageMultiEntries();
+  all.forEach((e) => e.row.classList.remove("invalid"));
+  const fail = (msg, entries) => {
+    error.textContent = msg;
+    (entries || []).forEach((e) => e.row.classList.add("invalid"));
+    const first = (entries || [])[0];
+    if (first) (first.product ? first.row.querySelector(".spoilage-multi-kg") : first.row.querySelector(".spoilage-multi-product input")).focus();
+  };
+  const filled = all.filter((e) => e.product || e.kgRaw);
+  if (!filled.length) { fail("Hãy nhập ít nhất một loại rau và số kg hỏng/héo.", all.slice(0, 1)); return; }
+  const incomplete = filled.filter((e) => !e.product || !e.kgRaw);
+  if (incomplete.length) { fail("Có dòng chưa đủ loại rau hoặc kg hỏng/héo, bạn bổ sung hoặc xoá dòng đó nhé.", incomplete); return; }
+  const badKg = filled.filter((e) => !(e.damaged > 0));
+  if (badKg.length) { fail("Kg hỏng/héo phải lớn hơn 0, không nhập số âm nhé.", badKg); return; }
+  const seen = new Map();
+  const dup = [];
+  for (const e of filled) {
+    const key = nameKeyOf(e.product);
+    if (seen.has(key)) dup.push(seen.get(key), e);
+    else seen.set(key, e);
+  }
+  if (dup.length) { fail(`Loại rau “${dup[0].product}” đang bị trùng ở hai dòng. Hãy gộp số kg vào một dòng để tránh ghi nhầm.`, dup); return; }
+  error.textContent = "";
+  const records = filled.map((e) => ({
+    id: uid(),
+    product: productOptions().find((name) => nameKeyOf(name) === nameKeyOf(e.product)) || e.product.replace(/\s+/g, " "),
+    damaged: Math.round(e.damaged * 1000) / 1000,
+    note: ""
+  }));
+  const total = records.reduce((s, r) => s + r.damaged, 0);
+  saveBulk([{ type: "bulkAdd", collection: "spoilage", records }],
+    `Đã ghi hao hụt ${records.length} món · tổng ${kg(Math.round(total * 1000) / 1000)}.`);
+  wrap.hidden = true;
+}
+
 /* Tồn & hao hụt */
 function viewStock() {
   const rows = stockRows().filter((r) => matchSearch(r));
@@ -7355,7 +7490,7 @@ function viewStock() {
       { label: "Tồn", num: true, pri: 2, html: r.stock < 0 ? `<span class="neg">${kg(r.stock)}</span> <span class="pill red">Tồn âm</span>` : `<b>${kg(r.stock)}</b>` }
     ])}${actions}</tr>`;
   }).join("");
-  return `    ${toolbarHTML("spoilage", "Ghi hao hụt", "Tìm loại rau…")}
+  return `    ${toolbarHTML("spoilage", "Ghi hao hụt", "Tìm loại rau…", `<button type="button" class="btn ghost" data-spoilage-multi>Ghi hao hụt nhiều món</button>`)}
     ${tableHTML([{ label: "Loại rau củ" }, { label: "Nhập / bán", num: true }, { label: "Hỏng/héo", num: true }, { label: "Tồn", num: true }], body, "", { emptyText: searchText ? "Không có loại rau nào khớp tìm kiếm trong tồn kho. Xoá từ khoá để xem toàn bộ tồn." : "Tồn kho chưa có mặt hàng nào. Ghi đơn ở mục Nhập hàng, hàng nhập về sẽ tự vào tồn." })}
     <div class="chart-next-grid">
       <div class="card chart-card chart-card-half"><h3>Hao hụt theo loại (kg)</h3>
