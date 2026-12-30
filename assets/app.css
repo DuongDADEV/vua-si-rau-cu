@@ -3804,3 +3804,29 @@ details.dash-collapse[open]>summary::before{transform:rotate(90deg)}
 
 /* Nhãn nút thanh công cụ luôn một hàng (30/12/2026) */
 .toolbar .btn{white-space:nowrap}
+
+/* Hiệu ứng nhẹ đồng bộ (30/12/2026) */
+@keyframes srFadeIn{from{opacity:0}to{opacity:1}}
+@keyframes srRowIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@keyframes srValueIn{from{opacity:.25;transform:translateY(4px)}to{opacity:1;transform:none}}
+.modal-wrap:not([hidden]){animation:srFadeIn .2s ease both}
+.modal{animation-duration:.26s}
+button{transition:transform .15s ease,background-color .18s ease,border-color .18s ease,opacity .18s ease}
+button:active:not(:disabled){transform:scale(.97)}
+.kpi .value{font-variant-numeric:tabular-nums}
+.content:not(.no-enter-anim) .kpi .value{animation:srValueIn .3s ease both}
+.content:not(.no-enter-anim) tbody tr{animation:srRowIn .26s ease both}
+.content:not(.no-enter-anim) tbody tr:nth-child(2){animation-delay:.03s}
+.content:not(.no-enter-anim) tbody tr:nth-child(3){animation-delay:.06s}
+.content:not(.no-enter-anim) tbody tr:nth-child(4){animation-delay:.09s}
+.content:not(.no-enter-anim) tbody tr:nth-child(5){animation-delay:.12s}
+.content:not(.no-enter-anim) tbody tr:nth-child(n+6){animation-delay:.15s}
+.btn[data-saving="1"]{pointer-events:none;opacity:.85}
+.btn[data-saving="1"]::after{content:"";width:15px;height:15px;flex:none;border:2px solid rgba(255,255,255,.4);border-top-color:#fff;border-radius:50%;animation:toastSpin .7s linear infinite}
+.btn[data-saved="1"]::after{content:"✓";font-weight:900}
+@media (prefers-reduced-motion:reduce){
+  .modal-wrap:not([hidden]),.content:not(.no-enter-anim) .kpi .value,.content:not(.no-enter-anim) tbody tr{animation:none}
+  button{transition:none}
+  button:active:not(:disabled){transform:none}
+  .btn[data-saving="1"]::after{animation:none}
+}

@@ -9271,3 +9271,17 @@ async function startApp() {
     showLogin(e.status === 401 ? "" : e.message);
   }
 })();
+
+/* Nút lưu: trạng thái đang lưu -> dấu tích nhẹ (30/12/2026) */
+document.addEventListener("click", (e) => {
+  const b = e.target.closest(".modal-actions .btn.primary, #msgSave, #quoteModalSave");
+  if (!b || b.disabled || b.dataset.saving) return;
+  b.dataset.saving = "1";
+  setTimeout(() => {
+    delete b.dataset.saving;
+    if (document.contains(b)) {
+      b.dataset.saved = "1";
+      setTimeout(() => delete b.dataset.saved, 900);
+    }
+  }, 650);
+}, true);
