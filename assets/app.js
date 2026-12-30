@@ -3632,7 +3632,7 @@ function parseCatalogSheet(rows) {
 let catalogImportItems = [];
 function openImportCatalog() {
   catalogImportItems = [];
-  openQuoteModal("Tải file Excel danh mục lên", `
+  openQuoteModal("Nhập danh mục từ Excel", `
     <div class="form-grid">
       ${quoteField("Chọn file Excel danh mục (.xlsx)", `<input type="file" id="catalogFile" accept=".xlsx,.xls">`, true)}
     </div>
@@ -7547,12 +7547,12 @@ function viewCatalog() {
   ])}${rowActions("catalog", c.id)}</tr>`).join("");
   return `<div class="toolbar">
       <input type="search" id="searchBox" placeholder="Tìm loại rau…" value="${esc(searchText)}" aria-label="Tìm kiếm">
-      <button class="btn btn-export" id="catalogExportBtn" style="--accent:${accentOf("catalog")}">Xuất Excel</button>
-      <button class="btn btn-import" id="catalogImportBtn">Tải file Excel lên</button>
+      <button class="btn btn-export" id="catalogExportBtn" style="--accent:${accentOf("catalog")}">Xuất danh mục</button>
+      <button class="btn btn-import" id="catalogImportBtn">Nhập từ Excel</button>
       <button class="btn ghost btn-template" id="catalogTemplateBtn">Tải file mẫu</button>
-      <button class="btn ghost" data-add="catalog">+ Thêm loại rau củ</button>
+      <button class="btn ghost" data-add="catalog">+ Thêm mặt hàng</button>
     </div>
-    ${tableHTML([{ label: "Loại rau củ" }, { label: "Giá đề nghị", num: true }, { label: "Đơn giá", num: true }], body, "", { emptyText: searchText ? "Không có loại rau nào khớp tìm kiếm trong danh mục. Xoá từ khoá, hoặc bấm + Thêm loại rau củ nếu chưa có món này." : "Danh mục chưa có loại rau củ nào. Bấm + Thêm loại rau củ, hoặc Tải file Excel lên để nhập cả danh mục một lần." })}
+    ${tableHTML([{ label: "Loại rau củ" }, { label: "Giá đề nghị", num: true }, { label: "Đơn giá", num: true }], body, "", { emptyText: searchText ? "Không có loại rau nào khớp tìm kiếm trong danh mục. Xoá từ khoá, hoặc bấm + Thêm mặt hàng nếu chưa có món này." : "Danh mục chưa có loại rau củ nào. Bấm + Thêm mặt hàng, hoặc Nhập từ Excel để nhập cả danh mục một lần." })}
     ${aiMemoryCardHTML()}`;
 }
 
@@ -7580,7 +7580,7 @@ function viewGuide() {
       <h3>1. Bắt đầu nhanh — lần đầu dùng</h3>
       <ol class="guide-steps">
         ${step(1, "Đăng nhập.", "Đăng nhập bằng tài khoản được cấp. Lần đầu đăng nhập, hệ thống sẽ yêu cầu đổi mật khẩu: nhập mật khẩu hiện tại, đặt mật khẩu mới rồi bấm Đổi mật khẩu. Từ lần sau dùng mật khẩu mới. Dùng máy chung thì nhớ bấm Đăng xuất khi xong việc.")}
-        ${step(2, "Thêm loại rau củ.", "Vào Danh mục & Giá, bấm “Thêm loại rau củ”, nhập tên, giá ĐN và đơn giá.")}
+        ${step(2, "Thêm mặt hàng.", "Vào Danh mục & Giá, bấm “Thêm mặt hàng”, nhập tên, giá ĐN và đơn giá.")}
         ${step(3, "Thêm khách sỉ.", "Vào Công nợ khách, bấm “Thêm khách”, nhập tên khách và số ngày được nợ (ví dụ 30 ngày, 0 là trả ngay).")}
         ${step(4, "Chốt báo giá tuần (nếu có).", "Vào Báo giá tuần, bấm “Tải file Excel báo giá lên” để lấy bảng giá có sẵn, hoặc nhân bản bảng của khách này cho khách khác.")}
         ${step(5, "Nhập hàng.", "Vào Nhập hàng, ghi số kg nhận thực và giá vốn của buổi sáng.")}
@@ -7604,14 +7604,14 @@ function viewGuide() {
       <div class="guide-section-grid">
         ${[
           ["dashboard", "Tổng quan", "Xem nhanh doanh thu, lãi ngày gần nhất, tổng khách còn nợ và đơn giao.", "Khách nào cần chú ý sẽ hiện cảnh báo ở đây. Bấm vào cảnh báo để xem chi tiết."],
-          ["quotes", "Báo giá tuần", "Mỗi khách một bảng báo giá trọn vẹn theo tuần.", "Tải file Excel lên, nhân bản cho khách khác, sửa giá rồi xuất Excel gửi khách. Khi ghi đơn bán, giá trong bảng đang áp dụng được tự gợi ý."],
+          ["quotes", "Báo giá tuần", "Mỗi khách một bảng báo giá trọn vẹn theo tuần.", "Tải file Excel báo giá lên, nhân bản cho khách khác, sửa giá rồi xuất Excel gửi khách. Khi ghi đơn bán, giá trong bảng đang áp dụng được tự gợi ý."],
           ["purchases", "Nhập hàng", "Ghi mỗi lần nhập: loại rau, nhà cung cấp, kg đặt, kg nhận thực, giá vốn.", "Món lẻ lặt vặt chỉ biết tổng tiền thì chọn Hoá đơn tổng, ghi chi tiết các món vào ghi chú. Hoá đơn tổng không tính vào tồn kho, vẫn tính tiền nhập và lãi lỗ."],
           ["sales", "Bán sỉ", "Ghi mỗi đơn bán cho khách. Tiền tính theo kg cân thực, không theo kg đặt.", "Đơn món lẻ chỉ biết tổng tiền thì chọn Hoá đơn tổng: vẫn tính doanh thu, lãi lỗ, công nợ và hiện ở Giao hàng hôm nay, không tính vào tồn kho."],
           ["delivery", "Giao hàng hôm nay", "Chọn ngày giao để xem tổng hàng cần soạn theo từng loại rau.", "Ba bước Dự trù nhập, Soạn hàng, Đi giao. Dự trù hiện riêng tổng cần giao và số cần nhập sau trừ tồn; tồn hệ thống để đối chiếu, tồn kiểm tra sáng nay sửa được từng loại mà không đổi tồn gốc. Tích chọn khách để gom chuyến; kéo ⠿ hoặc bấm ↑ ↓ sắp thứ tự; bấm nút trạng thái Chờ cân, Đã chốt cân, Đang giao, Đã giao; in phiếu một tờ nhiều khách hoặc in riêng từng khách."],
           ["debt", "Công nợ khách", "Xem mỗi khách còn nợ bao nhiêu và số ngày được nợ.", "Sắp đến hạn (còn 3 ngày), đến hạn hôm nay, quá hạn sẽ hiện cảnh báo rõ để nhắc bên mua thanh toán. Đơn nào đặt hạn riêng ngay trên đơn bán thì tính theo hạn riêng đó, để trống thì theo hạn chung của khách."],
           ["stock", "Tồn & hao hụt", "Tồn ước tính = tổng nhập - tổng bán - kg hỏng/héo.", "Bấm “Ghi hao hụt” khi có hàng hỏng, héo để số tồn đúng hơn."],
           ["profit", "Lãi lỗ theo ngày", "Cuối ngày bấm “Thêm chi phí ngày”: vận chuyển khác chưa ghi trên đơn, số nhân viên thuê theo ngày + tiền công, bốc xếp và phí chợ. Bao bì và vận chuyển ghi trên đơn bán tự cộng vào chi phí.", "Lãi ngày = doanh thu - tiền nhập hàng - chi phí ngày."],
-          ["catalog", "Danh mục & Giá", "Danh sách loại rau củ và bảng giá: giá ĐN và đơn giá.", "Thêm loại rau mới ở đây để lần sau chọn nhanh khi nhập và bán."]
+          ["catalog", "Danh mục & Giá", "Danh sách loại rau củ và bảng giá: giá ĐN và đơn giá.", "Thêm mặt hàng mới ở đây để lần sau chọn nhanh khi nhập và bán."]
         ].map(([key, label, line1, line2]) => `
         <div class="guide-section-card">
           <h4 style="--accent:${accentOf(key)}">${sectionIcon(key, "guide-section-icon")}${label}</h4>
@@ -7715,9 +7715,9 @@ const SECTION_INFO = {
       <p>Danh sách các loại rau củ vựa đang bán kèm giá: <b>giá ĐN và đơn giá</b>, để khi nhập hàng hay bán hàng chọn nhanh, khỏi gõ lại.</p>
       <h3>Cách sử dụng</h3>
       <ol>
-        <li>Bấm <b>Thêm loại rau củ</b>, nhập tên, đơn vị và các mức giá.</li>
+        <li>Bấm <b>Thêm mặt hàng</b>, nhập tên, đơn vị và các mức giá.</li>
         <li>Giá thay đổi theo tuần thì sửa đơn giá tại đây.</li>
-        <li>Bấm <b>Xuất Excel</b> để tải danh mục về, <b>Tải file Excel lên</b> để nhập/cập nhật hàng loạt (mặt hàng đã có cập nhật giá, chưa có thì thêm mới), chưa có file thì bấm <b>Tải file mẫu</b>.</li>
+        <li>Bấm <b>Xuất danh mục</b> để tải danh mục về, <b>Nhập từ Excel</b> để nhập/cập nhật hàng loạt (mặt hàng đã có cập nhật giá, chưa có thì thêm mới), chưa có file thì bấm <b>Tải file mẫu</b>.</li>
       </ol>
       <h3>Lưu ý</h3>
       <ul>
@@ -8077,7 +8077,7 @@ const ASSISTANT_KNOWLEDGE = [
     answer: "Lãi ngày bằng doanh thu trừ tiền nhập trong kỳ và chi phí ngày. Nếu có doanh thu mà chưa ghi tiền nhập, hệ thống hiện Chưa tính được lãi để tránh lãi ảo. Cuối ngày vào Lãi lỗ theo ngày nhập chi phí chưa ghi trên đơn.",
     section: "profit", actionLabel: "Mở Lãi lỗ theo ngày" },
   { access: "all", keys: ["danh muc", "them loai rau", "them mat hang", "tai file mau", "excel danh muc", "gia de nghi"],
-    answer: "Vào Danh mục & Giá để thêm loại rau củ, đơn vị và giá. Muốn nhập hàng loạt thì bấm Tải file mẫu, điền Excel rồi Tải file Excel lên; mặt hàng đã có sẽ cập nhật giá, chưa có sẽ thêm mới.",
+    answer: "Vào Danh mục & Giá để thêm mặt hàng, đơn vị và giá. Muốn nhập hàng loạt thì bấm Tải file mẫu, điền Excel rồi Nhập từ Excel; mặt hàng đã có sẽ cập nhật giá, chưa có sẽ thêm mới.",
     section: "catalog", actionLabel: "Mở Danh mục & Giá" },
   { access: "all", keys: ["them khach", "khach moi", "ho so khach"],
     answer: "Thêm khách ở Công nợ khách, hoặc thêm ngay khi ghi đơn bán nếu form có nút thêm khách. Nhập tên khách và số ngày được nợ nếu khách mua chịu.",
@@ -8305,7 +8305,7 @@ function assistantChatScroll() {
 const ASSISTANT_HIGHLIGHT_TERMS = [
   "Nhập đơn từ Zalo / ảnh", "Trí nhớ Súp Lơ AI", "Xuất Excel gửi khách",
   "Giao hàng hôm nay", "Tài khoản nhân viên", "Thông tin tài khoản",
-  "Tải file Excel lên", "Chưa tính được lãi", "Lãi lỗ theo ngày",
+  "Nhập từ Excel", "Xuất danh mục", "Thêm mặt hàng", "Chưa tính được lãi", "Lãi lỗ theo ngày",
   "Danh mục & Giá", "Hướng dẫn sử dụng", "Công nợ khách",
   "Báo giá tuần", "Tồn & hao hụt", "Thêm đơn nhập", "Hoá đơn tổng",
   "Tải file mẫu", "Dự trù nhập", "Đặt hạn ngay", "Gửi góp ý",

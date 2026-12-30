@@ -3801,3 +3801,6 @@ details.dash-collapse[open]>summary::before{transform:rotate(90deg)}
   .spoilage-multi-hint{margin-bottom:10px}
   .spoilage-multi-row{margin-bottom:8px}
 }
+
+/* Nhãn nút thanh công cụ luôn một hàng (30/12/2026) */
+.toolbar .btn{white-space:nowrap}
