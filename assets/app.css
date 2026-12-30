@@ -1384,6 +1384,7 @@ td{border-bottom-color:#eadfc9}
    xuất Excel nâu đất, nhân bản ngọc nhạt, file mẫu nâu nhạt.
    Mỗi màn hình tối đa hai tông nút đặc chính. */
 .btn.msg-order-btn{
+  white-space:nowrap;
   background:linear-gradient(135deg,#c2410c,#ea580c);
   border-color:#c2410c;color:#fff;
   box-shadow:0 6px 16px rgba(194,65,12,.30);

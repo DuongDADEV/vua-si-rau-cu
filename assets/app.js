@@ -4473,7 +4473,7 @@ function ensureMsgOrderModal() {
   wrap.hidden = true;
   wrap.innerHTML = `
     <div class="modal msg-order-modal" role="dialog" aria-modal="true" aria-labelledby="msgOrderTitle">
-      <div class="modal-head"><h2 id="msgOrderTitle">Dán tin nhắn đặt hàng</h2>
+      <div class="modal-head"><h2 id="msgOrderTitle">Nhập đơn từ Zalo / ảnh</h2>
         <button type="button" class="icon-btn" id="msgOrderClose" aria-label="Đóng">✕</button></div>
       <div id="msgOrderBody"></div>
     </div>`;
@@ -6020,7 +6020,7 @@ function viewSales() {
   ])}<td class="actions-cell"></td></tr>` : "";
   return `    <div class="toolbar">
       <input type="search" id="searchBox" placeholder="Tìm khách, loại rau, ngày…" value="${esc(searchText)}" aria-label="Tìm kiếm">
-      <button class="btn msg-order-btn" id="msgOrderBtn" type="button">Dán tin nhắn đặt hàng</button>
+      <button class="btn msg-order-btn" id="msgOrderBtn" type="button">Nhập đơn từ Zalo / ảnh</button>
       ${bulkDeleteButtonHTML("sales", rows)}
       <button class="btn" data-add="sales" style="--accent:${accentOf(section)}">+ Thêm đơn bán</button>
     </div>
@@ -6033,7 +6033,7 @@ function viewSales() {
     ], body, total, {
       select: isBulkSelecting("sales"), actionsLabel: "",
       className: "product-table sales-table" + (isBulkSelecting("sales") ? " bulk-selecting" : "")
-    }) : `<p class="empty">${searchText ? "Không có đơn bán nào khớp tìm kiếm. Xoá từ khoá hoặc tìm theo khách, loại rau, ngày khác." : "Chưa có đơn bán nào. Bấm + Thêm đơn bán, hoặc Dán tin nhắn đặt hàng để ghi đơn từ tin Zalo của khách."}</p>`}`;
+    }) : `<p class="empty">${searchText ? "Không có đơn bán nào khớp tìm kiếm. Xoá từ khoá hoặc tìm theo khách, loại rau, ngày khác." : "Chưa có đơn bán nào. Bấm + Thêm đơn bán, hoặc Nhập đơn từ Zalo / ảnh để ghi đơn từ tin Zalo của khách."}</p>`}`;
 }
 
 /* Giao hàng hôm nay: thứ tự giao + phiếu in
@@ -7646,7 +7646,7 @@ const SECTION_INFO = {
       <p>Ghi đơn bán cho khách sỉ mỗi ngày. Tiền hàng tính theo <b>kg cân thực</b>, không tính theo kg đặt.</p>
       <h3>Cách sử dụng</h3>
       <ol>
-        <li>Khách nhắn tin đặt hàng qua Zalo: bấm <b>Dán tin nhắn đặt hàng</b>, chọn khách, dán tin nhắn hoặc tải ảnh bảng đặt hàng, ảnh ghi chú. Web chỉ lấy dòng có ghi số lượng ở cột gọi hàng, không lấy cột tồn cuối ngày và không hiện mặt hàng để trống; tên hàng đọc rõ thì giữ nguyên (Rau ngót không tự thành Rau ngổ), tên gần giống trong danh mục chỉ là gợi ý; chỉ sửa dấu/sai một ký tự khi tên đọc chưa phải tên rau chuẩn (Xò lách thành Xà lách, kèm cảnh báo kiểm tra) và không tự đổi sang biến thể khác (ví dụ Đậu cove không tự thành Đậu cove trắng); đơn vị kg, bó, quả, bì, hộp, thùng, gói đọc kèm số lượng, dấu lạ, số thứ tự và biểu tượng ghi chú bị loại bỏ; số trần 100, 200, 300, 500 ở cột gọi hàng được hiểu là gram và tô vàng kiểm tra, chữ 1kg viết tay bị đọc thành 1by vẫn hiểu là kg, còn trường hợp chưa chắc kg hay bó sẽ cảnh báo; số viết tràn qua đường kẻ hoặc hai số của hai dòng dính nhau được tách theo dòng, đuôi nét tràn xuống dòng trống không thành món thừa. Số viết tay đọc chưa chắc sẽ tô vàng kèm các khả năng để chọn, không chốt xanh số đoán. Đối chiếu ảnh gốc cạnh đơn nháp, thêm tay dòng sót, bấm Đã kiểm tra từng dòng vàng rồi mới bấm <b>Lưu đơn</b>.</li>
+        <li>Khách nhắn tin đặt hàng qua Zalo: bấm <b>Nhập đơn từ Zalo / ảnh</b>, chọn khách, dán tin nhắn hoặc tải ảnh bảng đặt hàng, ảnh ghi chú. Web chỉ lấy dòng có ghi số lượng ở cột gọi hàng, không lấy cột tồn cuối ngày và không hiện mặt hàng để trống; tên hàng đọc rõ thì giữ nguyên (Rau ngót không tự thành Rau ngổ), tên gần giống trong danh mục chỉ là gợi ý; chỉ sửa dấu/sai một ký tự khi tên đọc chưa phải tên rau chuẩn (Xò lách thành Xà lách, kèm cảnh báo kiểm tra) và không tự đổi sang biến thể khác (ví dụ Đậu cove không tự thành Đậu cove trắng); đơn vị kg, bó, quả, bì, hộp, thùng, gói đọc kèm số lượng, dấu lạ, số thứ tự và biểu tượng ghi chú bị loại bỏ; số trần 100, 200, 300, 500 ở cột gọi hàng được hiểu là gram và tô vàng kiểm tra, chữ 1kg viết tay bị đọc thành 1by vẫn hiểu là kg, còn trường hợp chưa chắc kg hay bó sẽ cảnh báo; số viết tràn qua đường kẻ hoặc hai số của hai dòng dính nhau được tách theo dòng, đuôi nét tràn xuống dòng trống không thành món thừa. Số viết tay đọc chưa chắc sẽ tô vàng kèm các khả năng để chọn, không chốt xanh số đoán. Đối chiếu ảnh gốc cạnh đơn nháp, thêm tay dòng sót, bấm Đã kiểm tra từng dòng vàng rồi mới bấm <b>Lưu đơn</b>.</li>
         <li>Nhập tay từng đơn: bấm <b>Thêm đơn bán</b>, chọn khách và loại rau củ, giá đã chốt trong bảng báo giá sẽ tự gợi ý.</li>
         <li>Nhập kg đặt và <b>kg cân thực</b> khi giao, web tự tính tổng phải thu.</li>
         <li>Nhập số tiền đã thu; phần chưa thu thành công nợ của khách.</li>
@@ -7912,7 +7912,7 @@ const ASSISTANT_KNOWLEDGE = [
     answer: "Tồn âm thường do bán nhiều hơn số đã nhập, thiếu phiếu nhập, ghi sai kg nhận thực hoặc chưa ghi hao hụt. Kiểm tra Nhập hàng và đơn bán của mặt hàng đó trước; đừng xoá đơn bán để chữa tồn vì sẽ sai doanh thu và công nợ.",
     section: "stock", actionLabel: "Mở Tồn & hao hụt" },
   { access: "all", keys: ["doc anh", "tai anh", "anh don", "anh hoa don", "dan tin", "zalo", "don nhap", "ocr", "sup lo ai doc"],
-    answer: "Vào Bán sỉ, bấm Dán tin nhắn đặt hàng, chọn khách rồi dán tin Zalo hoặc tải ảnh. Súp Lơ AI tạo đơn nháp, dòng chưa chắc tô vàng để bạn đối chiếu ảnh gốc và sửa tay; chưa bấm Lưu đơn thì chưa ghi vào hệ thống. Số trần như 200, 500 thường hiểu là gam rồi đổi thành 0,2kg, 0,5kg.",
+    answer: "Vào Bán sỉ, bấm Nhập đơn từ Zalo / ảnh, chọn khách rồi dán tin Zalo hoặc tải ảnh. Súp Lơ AI tạo đơn nháp, dòng chưa chắc tô vàng để bạn đối chiếu ảnh gốc và sửa tay; chưa bấm Lưu đơn thì chưa ghi vào hệ thống. Số trần như 200, 500 thường hiểu là gam rồi đổi thành 0,2kg, 0,5kg.",
     section: "sales", actionLabel: "Mở Bán sỉ" },
   { access: "owner", keys: ["gia han", "het han goi", "nang goi", "doi goi", "goi cuoc", "phi phan mem", "gia phan mem"],
     answer: "Khi gần hết hạn, Súp Lơ sẽ nhắc còn mấy ngày. Bạn nhắn Zalo 0943 338 398 để gia hạn; gia hạn cộng tiếp từ hạn cũ nếu chưa hết hạn nên không mất ngày còn lại, dữ liệu vựa vẫn được giữ nguyên.",
@@ -8168,7 +8168,7 @@ function assistantChatScroll() {
    nút bấm và số liệu quan trọng, tối đa 4 cụm mỗi câu. Chỉ tạo text
    node và span bằng DOM nên câu AI trả về không chèn được mã. */
 const ASSISTANT_HIGHLIGHT_TERMS = [
-  "Dán tin nhắn đặt hàng", "Trí nhớ Súp Lơ AI", "Xuất Excel gửi khách",
+  "Nhập đơn từ Zalo / ảnh", "Trí nhớ Súp Lơ AI", "Xuất Excel gửi khách",
   "Giao hàng hôm nay", "Tài khoản nhân viên", "Thông tin tài khoản",
   "Tải file Excel lên", "Chưa tính được lãi", "Lãi lỗ theo ngày",
   "Danh mục & Giá", "Hướng dẫn sử dụng", "Công nợ khách",
