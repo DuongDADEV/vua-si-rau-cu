@@ -1682,7 +1682,11 @@ function bindCombobox(box, onChange) {
     if (options.some((o) => normGroupKey(o.dataset.comboboxValue) === q)) q = "";
     let any = false;
     for (const o of options) {
-      const match = !q || normGroupKey(o.dataset.comboboxValue).includes(q);
+      /* Khớp một phần, không dấu: gõ "ngổ" hay "ngo" đều hiện Rau ngổ,
+         khớp đúng một từ trong tên xếp lên đầu (trước Rau ngót). */
+      const key = normGroupKey(o.dataset.comboboxValue);
+      const match = !q || q.split(" ").every((t) => key.includes(t));
+      o.style.order = !q ? 0 : key === q ? -3 : key.split(" ").includes(q) ? -2 : key.startsWith(q) ? -1 : 0;
       o.hidden = !match;
       o.classList.remove("active");
       if (match) any = true;
@@ -2880,7 +2884,15 @@ function bindSearch() {
   box.addEventListener("compositionend", () => { searchText = box.value; debouncedApply(); });
   box.addEventListener("keydown", (ev) => { if (ev.key === "Enter") debouncedApply.flush(); });
 }
-const matchSearch = (obj) => !searchText || JSON.stringify(obj).toLowerCase().includes(searchText.toLowerCase());
+/* Tìm kiếm khớp một phần, bỏ dấu: gõ "ngổ", "ngo" hay "rau ngo" đều
+   thấy Rau ngổ; nhiều từ thì mọi từ phải khớp. */
+const searchMatchText = (hay, query) => {
+  const q = normGroupKey(query);
+  if (!q) return true;
+  const h = normGroupKey(hay);
+  return q.split(" ").every((t) => h.includes(t));
+};
+const matchSearch = (obj) => !searchText || searchMatchText(JSON.stringify(obj), searchText);
 
 
 /* Số liệu bổ sung Tổng quan (24/12/2026): tiền thực thu, nợ đến hạn,
@@ -4068,8 +4080,8 @@ function viewQuotes() {
     if (quoteCustomerFilter && normName(b.customer) !== normName(quoteCustomerFilter)) return false;
     if (quoteStatusFilter !== "all" && quoteBookStatus(b).key !== quoteStatusFilter) return false;
     if (searchText) {
-      const hay = (b.customer + " " + (b.supplier || "") + " " + quoteItemsOf(b).map((i) => i.name + " " + (i.code || "")).join(" ")).toLowerCase();
-      if (!hay.includes(searchText.toLowerCase())) return false;
+      const hay = b.customer + " " + (b.supplier || "") + " " + quoteItemsOf(b).map((i) => i.name + " " + (i.code || "")).join(" ");
+      if (!searchMatchText(hay, searchText)) return false;
     }
     return true;
   });
@@ -4095,7 +4107,7 @@ function viewQuotes() {
     const st = quoteBookStatus(selected);
     const allItems = quoteItemsOf(selected);
     const items = allItems.filter((i) => !quoteItemSearch ||
-      (i.name + " " + (i.code || "") + " " + (i.group || "")).toLowerCase().includes(quoteItemSearch.toLowerCase()));
+      searchMatchText(i.name + " " + (i.code || "") + " " + (i.group || ""), quoteItemSearch));
     let lastGroup = null;
     let lastGroupCard = null;
     const itemRows = [];
@@ -4797,15 +4809,47 @@ async function saveMsgOrder() {
     }
   }
   if (newItems.length) ops.push({ type: "bulkAdd", collection: "catalog", records: newItems });
-  const records = rows.map((r) => ({
-    id: uid(), date: st.date || todayISO(), customer: st.customer, product: r.product,
-    kgOrder: num(r.qty), kgReal: num(r.qty), unit: String(r.unit || "kg").trim().toLowerCase(), price: num(r.price),
-    packFee: 0, shipFee: 0, paid: 0,
-    creditDays: st.creditDays === "" ? "" : Math.max(0, Math.round(num(st.creditDays))),
-    note: [r.unit && msgNorm(r.unit) !== "kg" ? `${r.qty} ${r.unit}` : "", r.note || "", r.sourceImage ? "Đơn từ ảnh đặt hàng" : "Đơn từ tin nhắn"].filter(Boolean).join(" · ")
-  }));
-  ops.push({ type: "bulkAdd", collection: "sales", records });
-  const total = sum(records, saleTotal);
+  /* Cùng khách, cùng mặt hàng, cùng đơn vị, cùng giá thì cộng gộp một
+     dòng (kể cả dòng đã lưu cùng ngày), không tách hai dòng. Khác đơn vị
+     (kg với trái) giữ riêng và ghi rõ đơn vị trong ghi chú. */
+  const mergedRows = [];
+  for (const r of rows) {
+    const unit = String(r.unit || "kg").trim().toLowerCase();
+    const dup = mergedRows.find((x) => msgNorm(x.product) === msgNorm(r.product) &&
+      msgNorm(x.unit) === msgNorm(unit) && num(x.price) === num(r.price));
+    if (dup) dup.qty = Math.round((num(dup.qty) + num(r.qty)) * 1000) / 1000;
+    else mergedRows.push({ ...r, qty: num(r.qty), unit });
+  }
+  const multiUnit = new Set(mergedRows.filter((r, i, a) =>
+    a.some((x, j) => j !== i && msgNorm(x.product) === msgNorm(r.product) && msgNorm(x.unit) !== msgNorm(r.unit)))
+    .map((r) => msgNorm(r.product)));
+  const records = [];
+  let total = 0;
+  for (const r of mergedRows) {
+    total += Math.round(num(r.qty) * num(r.price));
+    const date = st.date || todayISO();
+    const existing = (DB.sales || []).find((x) => x.date === date &&
+      msgNorm(x.customer) === msgNorm(st.customer) && msgNorm(x.product) === msgNorm(r.product) &&
+      msgNorm(x.unit || "kg") === msgNorm(r.unit) && num(x.price) === num(r.price) &&
+      x.orderType !== "lump" && (typeof staffCanEditRecord !== "function" || staffCanEditRecord("sales", x)));
+    if (existing) {
+      ops.push({ type: "edit", collection: "sales", id: existing.id, original: existing,
+        record: { ...existing,
+          kgOrder: Math.round((num(existing.kgOrder) + num(r.qty)) * 1000) / 1000,
+          kgReal: Math.round((num(existing.kgReal) + num(r.qty)) * 1000) / 1000,
+          unit: r.unit,
+          creditDays: st.creditDays === "" ? existing.creditDays : Math.max(0, Math.round(num(st.creditDays))) } });
+    } else {
+      records.push({
+        id: uid(), date, customer: st.customer, product: r.product,
+        kgOrder: num(r.qty), kgReal: num(r.qty), unit: r.unit, price: num(r.price),
+        packFee: 0, shipFee: 0, paid: 0,
+        creditDays: st.creditDays === "" ? "" : Math.max(0, Math.round(num(st.creditDays))),
+        note: [msgNorm(r.unit) !== "kg" || multiUnit.has(msgNorm(r.product)) ? `${r.qty} ${r.unit}` : "", r.note || "", r.sourceImage ? "Đơn từ ảnh đặt hàng" : "Đơn từ tin nhắn"].filter(Boolean).join(" · ")
+      });
+    }
+  }
+  if (records.length) ops.push({ type: "bulkAdd", collection: "sales", records });
   const aiMemory = rows.filter((r) => r.sourceImage).map((r) => ({
     readName: String(r.name || r.product || "").trim(), product: r.product,
     unit: String(r.unit || "kg").trim().toLowerCase() }));
@@ -4836,7 +4880,7 @@ async function saveMsgOrder() {
   }).filter(Boolean);
   const aiLearning = aiImages.length ? { images: aiImages } : null;
   closeMsgOrder();
-  saveBulk(ops, `Đã lưu đơn ${records.length} món cho ${st.customer}, tổng ${money(total)}.`,
+  saveBulk(ops, `Đã lưu đơn ${mergedRows.length} món cho ${st.customer}, tổng ${money(total)}.`,
     { ...(aiMemory.length ? { aiMemory } : {}), ...(aiLearning ? { aiLearning } : {}) });
   syncCustomerCreditDays(st.customer, st.creditDays);
 }
@@ -5901,6 +5945,13 @@ function aiRowsToDraft(ai, customer, sourceImage) {
       unit: String(matched.unit || unit || "kg").toLowerCase(),
       price: price > 0 ? price : 0, convertedGrams: convertedGrams || null };
     matched.sourceImage = sourceImage;
+    /* Phiếu ghi rõ kg thì giữ kg, không để đơn vị mặc định danh mục hay
+       trí nhớ đã học (vd Dưa leo mặc định trái) nhảy sang trái. */
+    if (/\bkg\b|\d\s*kg/i.test(String(r.rawText || "")) && msgNorm(matched.unit) !== "kg") {
+      matched.unit = "kg";
+      matched.ocrWarnings = (matched.ocrWarnings || []).filter((w) => !w.includes("Đơn vị chưa rõ"));
+      r.unitAmbiguous = false;
+    }
     matched.unitAmbiguous = !!r.unitAmbiguous;
     msgClearUnitAmbiguity(matched);
     matched.unitOptions = Array.isArray(r.unitOptions) ? r.unitOptions : [];
