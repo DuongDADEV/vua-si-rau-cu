@@ -3890,3 +3890,40 @@ tr.delivery-short-row td{background:#fffdf4!important}
 }
 
 @media(min-width:761px) and (max-width:980px){.forecast-summary-card span{min-height:0}.delivery-forecast-card{padding-bottom:118px}}
+
+/* Soạn hàng điện thoại 31/12/2026: cùng phong cách thẻ Dự trù nhập,
+   viên khách gộp theo khách, số liệu 3 cột, thiếu nổi rõ. */
+.pack-short-pill{font-weight:850}
+@media(max-width:980px){
+  .delivery-pack-card{padding:15px 12px 118px}
+  .table-wrap.delivery-pack-table{overflow:visible}
+  .table-wrap.delivery-pack-table table{width:100%;min-width:0!important}
+  .table-wrap.delivery-pack-table tr{
+    display:grid;grid-template-columns:repeat(3,minmax(0,1fr));
+    grid-template-areas:"product product product" "need stock status";
+    gap:8px;padding:13px 12px;margin-bottom:10px;border-radius:18px;
+    background:linear-gradient(180deg,#ffffff,#f7fbf1);border:1px solid #dcebd2;
+    box-shadow:0 4px 14px rgba(31,84,45,.07)}
+  .table-wrap.delivery-pack-table tr.delivery-short-row{border-left:4px solid #f0b35e}
+  .table-wrap.delivery-pack-table td{border-bottom:0;margin:0;padding:0;background:transparent!important;min-width:0}
+  .table-wrap.delivery-pack-table td.pri-1{grid-area:product;display:block}
+  .table-wrap.delivery-pack-table td.pri-1::before{display:none}
+  .table-wrap.delivery-pack-table td.pri-1 .cell-value{display:block;text-align:left}
+  .table-wrap.delivery-pack-table td.pri-2{grid-area:need}
+  .table-wrap.delivery-pack-table td.pri-3{grid-area:stock}
+  .table-wrap.delivery-pack-table td.pri-4{grid-area:status}
+  .table-wrap.delivery-pack-table td.pri-2,
+  .table-wrap.delivery-pack-table td.pri-3,
+  .table-wrap.delivery-pack-table td.pri-4{
+    display:block;background:#f2f8ea!important;border-radius:12px;padding:8px 9px;text-align:left}
+  .table-wrap.delivery-pack-table tr.delivery-short-row td.pri-4{background:#fff0da!important}
+  .table-wrap.delivery-pack-table td.pri-2::before,
+  .table-wrap.delivery-pack-table td.pri-3::before,
+  .table-wrap.delivery-pack-table td.pri-4::before{
+    display:block;flex:none;font-size:11.5px;font-weight:700;color:#5c7263;white-space:nowrap;margin-bottom:2px}
+  .table-wrap.delivery-pack-table td.pri-2 .cell-value,
+  .table-wrap.delivery-pack-table td.pri-3 .cell-value,
+  .table-wrap.delivery-pack-table td.pri-4 .cell-value{display:block;text-align:left;font-weight:800;font-size:15.5px}
+  .table-wrap.delivery-pack-table td.pri-2 .cell-note{font-size:11px;font-weight:600;white-space:normal}
+  .table-wrap.delivery-pack-table td.pri-4 .pill{white-space:nowrap;font-size:13.5px}
+}

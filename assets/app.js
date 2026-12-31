@@ -6272,7 +6272,9 @@ function deliveryPackRows(groups) {
     v.orders++; v.kgOrder += num(r.kgOrder); v.kgReal += num(r.kgReal);
     const need = num(r.kgReal) > 0 ? num(r.kgReal) : num(r.kgOrder);
     v.need += need;
-    v.byCustomer.push({ name: g.name, need, weighed: num(r.kgReal) > 0 });
+    const cust = v.byCustomer.find((c) => c.name === g.name);
+    if (cust) { cust.need = Math.round((cust.need + need) * 1000) / 1000; cust.weighed = cust.weighed && num(r.kgReal) > 0; }
+    else v.byCustomer.push({ name: g.name, need, weighed: num(r.kgReal) > 0 });
   }
   return [...byProduct.values()].map((v) => {
     const isKg = v.unit === "kg";
@@ -7150,15 +7152,14 @@ function viewDelivery() {
   const needImport = forecast.filter((r) => r.shortage > 0);
   const lumpCount = selRows.filter(isLump).length;
 
-  const packHTML = pack.length ? `<div class="card"><h3>Hàng cần lấy / soạn theo loại</h3>
-    <p class="delivery-order-hint">Cần soạn tính kg cân thực, món chưa cân tính kg đặt. Cột còn trong vựa đã trừ hàng bán ngoài chuyến này.</p>
-    ${tableHTML([{ label: "Loại rau củ" }, { label: "Cần soạn", num: true }, { label: "Chia khách" }, { label: "Tồn vựa", num: true }, { label: "Đủ / thiếu" }],
+  const packHTML = pack.length ? `<div class="card delivery-pack-card"><h3>Hàng cần lấy / soạn theo loại</h3>
+    <p class="delivery-order-hint">Cần soạn tính kg cân thực, món chưa cân tính kg đặt. Tồn vựa đã trừ hàng bán ngoài chuyến này.</p>
+    ${tableHTML([{ label: "Loại rau củ" }, { label: "Cần soạn", num: true }, { label: "Tồn vựa", num: true }, { label: "Đủ / thiếu" }],
       pack.map((r) => `<tr class="${r.shortage > 0 ? "delivery-short-row" : ""}">${cells([
-        { label: "Loại rau củ", html: `<b>${esc(r.product)}</b><div class="cell-note">${r.orders} đơn</div>`, wrap: true, pri: 1 },
-        { label: "Cần soạn", num: true, pri: 2, html: `<b>${qtyUnitText(r.need, r.unit)}</b><div class="cell-note">cân ${qtyUnitText(r.kgReal, r.unit)} · đặt ${qtyUnitText(r.kgOrder, r.unit)}</div>` },
-        { label: "Chia khách", wrap: true, pri: 3, html: r.byCustomer.map((c) => `<span class="delivery-chip">${esc(c.name)} · ${qtyUnitText(c.need, r.unit)}${c.weighed ? "" : " (chưa cân)"}</span>`).join(" ") },
-        { label: "Tồn vựa", num: true, pri: 4, html: r.available === null ? `<span class="cell-note">Đơn vị ${esc(r.unit)} · kiểm tra tồn tay, không tính kg</span>` : kg(Math.max(0, r.available)) },
-        { label: "Đủ / thiếu", pri: 5, html: r.available === null ? `<span class="pill orange">Kiểm tra tồn ${esc(r.unit)}</span>` : r.shortage > 0 ? `<span class="pill orange">Thiếu ${kg(r.shortage)}</span>` : `<span class="pill green">Đủ hàng</span>` }
+        { label: "Loại rau củ", html: `<div class="forecast-product-head"><b>${esc(r.product)}</b><span class="cell-note">${r.byCustomer.length} khách · ${r.orders} đơn</span></div><div class="forecast-customers">${r.byCustomer.map((c) => `<span class="delivery-chip">${esc(c.name)} · ${qtyUnitText(c.need, r.unit)}${c.weighed ? "" : " (chưa cân)"}</span>`).join(" ")}</div>`, wrap: true, pri: 1 },
+        { label: "Cần soạn", num: true, pri: 2, html: `<b class="forecast-ordered-kg">${qtyUnitText(r.need, r.unit)}</b><div class="cell-note">cân ${qtyUnitText(r.kgReal, r.unit)} · đặt ${qtyUnitText(r.kgOrder, r.unit)}</div>` },
+        { label: "Tồn vựa", num: true, pri: 3, html: r.available === null ? `<span class="cell-note">Kiểm tra tồn tay</span>` : kg(Math.max(0, r.available)) },
+        { label: "Đủ / thiếu", pri: 4, html: r.available === null ? `<span class="pill orange">Kiểm tra tồn ${esc(r.unit)}</span>` : r.shortage > 0 ? `<span class="pill orange pack-short-pill">Thiếu ${kg(r.shortage)}</span>` : `<span class="pill green">Đủ hàng</span>` }
       ])}</tr>`).join(""), "", { noActions: true, className: "delivery-pack-table" })}
     ${lumpCount ? `<p class="delivery-order-hint" style="margin-top:10px">Có ${lumpCount} hoá đơn tổng trong chuyến này: xem ghi chú ở danh sách đi giao và trên phiếu in, không tính kg soạn.</p>` : ""}
   </div>` : `<div class="card"><p class="empty">Chưa chọn khách nào, hoặc chuyến này chỉ có hoá đơn tổng. Tích chọn khách ở bước Đi giao để xem hàng cần soạn.</p></div>`;
