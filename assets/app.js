@@ -4495,6 +4495,19 @@ function openMsgOrder() {
   ensureMsgOrderModal().hidden = false;
   renderMsgOrder();
 }
+/* Đơn vị đóng gói ghi rõ (chai, hộp, thùng, gói...) là chốt chắc chắn:
+   bỏ cảnh báo mơ hồ bó/kg/gam. Chỉ kg/bó/gam mới là vùng dễ nhầm
+   "1 bó" viết tay trông như 160/1kg nên vẫn giữ cảnh báo kiểm tra. */
+const MSG_CLEAR_UNITS = ["chai","hộp","thùng","gói","bì","bịch","quả","trái","củ","cây","lít","lon","túi","khay","vỉ","bánh","hũ","lọ","can","xô","sọt","rổ","bao","kiện","tá","chục"];
+function msgClearUnitAmbiguity(r) {
+  if (!r || !MSG_CLEAR_UNITS.includes(String(r.unit || "").trim().toLowerCase())) return false;
+  r.unitAmbiguous = false;
+  r.unitOptions = [];
+  r.ocrWarnings = (r.ocrWarnings || [])
+    .map((w) => String(w).replace(/Đơn vị chưa rõ[^.]*\.?/gi, "").replace(/^[.\s]+|[.\s]+$/g, "").trim())
+    .filter(Boolean);
+  return true;
+}
 function renderMsgOrder() {
   const st = msgOrderState;
   if (!st) return;
@@ -4626,7 +4639,7 @@ function renderMsgOrder() {
         ${r.status === "check" && !r.confirmedNew ? `<div class="msg-suggest">
           <span>Có phải món này không?</span>
           ${r.suggestions.map((s) => `<button type="button" class="btn small ghost msg-pick" data-i="${i}" data-name="${esc(s)}">${esc(s)}</button>`).join("")}
-          <button type="button" class="btn small ghost msg-new" data-i="${i}">Mặt hàng mới: ${esc(r.name)}</button>
+          <button type="button" class="btn small ghost msg-new" data-i="${i}">Mặt hàng mới: ${esc(r.product || r.name)}</button>
         </div>` : ""}
         ${r.confirmedNew ? `<div class="cell-note">Mặt hàng mới, sẽ thêm vào Danh mục &amp; Giá khi lưu.</div>` : ""}
       </div>`).join("")}
@@ -4661,8 +4674,26 @@ function renderMsgOrder() {
     if (input) applyMsgProduct(Number(input.dataset.i), input.value);
   }));
   const syncNums = () => {
+    /* Tên sửa tay là chốt cuối: đồng bộ ô tên vào dữ liệu dòng trước mọi
+       thao tác vẽ lại/kiểm tra/lưu, không để gợi ý danh mục ghi đè. Tên
+       không có trong danh mục thì coi là mặt hàng mới, thêm khi lưu. */
+    body.querySelectorAll(".msg-product").forEach((el) => {
+      const r = st.rows[Number(el.dataset.i)];
+      const typed = el.value.trim();
+      if (!r || !typed || typed === r.product) return;
+      r.product = typed;
+      r.manualName = true;
+      const inCatalog = productOptions().some((o) => msgNorm(o) === msgNorm(typed));
+      r.confirmedNew = !inCatalog;
+      r.status = "ok";
+      r.ocrWarnings = (r.ocrWarnings || []).filter((w) => !w.includes("Có phải"));
+    });
     body.querySelectorAll(".msg-qty").forEach((el) => { st.rows[Number(el.dataset.i)].qty = num(el.value); });
-    body.querySelectorAll(".msg-unit").forEach((el) => { st.rows[Number(el.dataset.i)].unit = el.value.trim() || "kg"; });
+    body.querySelectorAll(".msg-unit").forEach((el) => {
+      const r = st.rows[Number(el.dataset.i)];
+      r.unit = el.value.trim() || "kg";
+      msgClearUnitAmbiguity(r);
+    });
     body.querySelectorAll(".msg-price").forEach((el) => { st.rows[Number(el.dataset.i)].price = num(el.value); });
     st.creditDays = $("#msgCredit").value.trim();
     const iso = parseDMY($("#msgDate").value);
@@ -4678,7 +4709,7 @@ function renderMsgOrder() {
   body.querySelectorAll(".msg-new").forEach((b) => b.addEventListener("click", () => {
     syncNums();
     const r = st.rows[Number(b.dataset.i)];
-    r.product = r.name; r.confirmedNew = true; r.status = "ok";
+    r.product = r.product || r.name; r.confirmedNew = true; r.status = "ok";
     renderMsgOrder();
   }));
   body.querySelectorAll(".msg-unit-pick").forEach((b) => b.addEventListener("click", () => {
@@ -5871,6 +5902,7 @@ function aiRowsToDraft(ai, customer, sourceImage) {
       price: price > 0 ? price : 0, convertedGrams: convertedGrams || null };
     matched.sourceImage = sourceImage;
     matched.unitAmbiguous = !!r.unitAmbiguous;
+    msgClearUnitAmbiguity(matched);
     matched.unitOptions = Array.isArray(r.unitOptions) ? r.unitOptions : [];
     if (matched.unitAmbiguous && !matched.unitOptions.length) matched.unitOptions = ["bó", "kg", "g"];
     rows.push(matched);
