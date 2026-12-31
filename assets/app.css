@@ -3927,3 +3927,39 @@ tr.delivery-short-row td{background:#fffdf4!important}
   .table-wrap.delivery-pack-table td.pri-2 .cell-note{font-size:11px;font-weight:600;white-space:normal}
   .table-wrap.delivery-pack-table td.pri-4 .pill{white-space:nowrap;font-size:13.5px}
 }
+
+/* Cân đối text nhỏ thẻ Soạn hàng/Dự trù 31/12/2026: ô Đủ/thiếu không tràn mép,
+   nhãn/số/ghi chú căn giữa gọn ở 390/360px. */
+@media(max-width:980px){
+  .table-wrap.delivery-pack-table tr{grid-template-columns:minmax(0,1fr) minmax(0,.82fr) minmax(0,1.18fr)}
+  .table-wrap.delivery-forecast-table tr{grid-template-columns:minmax(0,1fr) minmax(0,.9fr) minmax(0,1.1fr)}
+  .table-wrap.delivery-pack-table td.pri-2,.table-wrap.delivery-pack-table td.pri-3,.table-wrap.delivery-pack-table td.pri-4,
+  .table-wrap.delivery-forecast-table td.pri-2,.table-wrap.delivery-forecast-table td.pri-3,.table-wrap.delivery-forecast-table td.pri-5{
+    padding:8px 6px;text-align:center;overflow:hidden}
+  .table-wrap.delivery-pack-table td.pri-2::before,.table-wrap.delivery-pack-table td.pri-3::before,.table-wrap.delivery-pack-table td.pri-4::before,
+  .table-wrap.delivery-forecast-table td.pri-2::before,.table-wrap.delivery-forecast-table td.pri-3::before,.table-wrap.delivery-forecast-table td.pri-5::before{
+    text-align:center;font-size:11px;letter-spacing:.1px}
+  .table-wrap.delivery-pack-table td.pri-2 .cell-value,.table-wrap.delivery-pack-table td.pri-3 .cell-value,.table-wrap.delivery-pack-table td.pri-4 .cell-value,
+  .table-wrap.delivery-forecast-table td.pri-2 .cell-value,.table-wrap.delivery-forecast-table td.pri-3 .cell-value,.table-wrap.delivery-forecast-table td.pri-5 .cell-value{
+    text-align:center!important;min-width:0}
+  .table-wrap.delivery-pack-table td.pri-4 .pill,
+  .table-wrap.delivery-forecast-table td.pri-5 .pill{
+    display:inline-block;max-width:100%;box-sizing:border-box;padding:3px 7px;
+    font-size:12.5px;line-height:1.3;text-align:center;white-space:nowrap}
+  .table-wrap.delivery-pack-table td.pri-2 .cell-note,
+  .table-wrap.delivery-forecast-table td.pri-3 .cell-value .cell-note,
+  .table-wrap.delivery-forecast-table td.pri-5 .cell-value .cell-note{
+    text-align:center;font-size:10.5px;line-height:1.4;text-wrap:balance;margin-top:3px}
+  .forecast-product-head b{min-width:0;overflow-wrap:anywhere;line-height:1.3}
+  .forecast-product-head .cell-note{flex:0 0 auto;font-size:12px;margin-top:0}
+  .forecast-customers .delivery-chip{max-width:100%;box-sizing:border-box;padding:3px 8px;font-size:12px;line-height:1.35;overflow-wrap:anywhere}
+  .forecast-summary-card{text-align:center}
+  .forecast-summary-card span,.forecast-summary-card small{text-wrap:balance}
+}
+.pack-check-pill{white-space:normal!important;text-align:center;line-height:1.35}
+.pack-check-note{display:block;text-align:center;line-height:1.4}
+@media(max-width:980px){
+  .table-wrap.delivery-pack-table td.pri-3 .cell-note,
+  .table-wrap.delivery-forecast-table td.pri-3 .cell-note,
+  .table-wrap.delivery-forecast-table td.pri-4 .cell-note{text-align:center;text-wrap:balance}
+}
