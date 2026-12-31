@@ -3136,7 +3136,7 @@ const normName = (v) => String(v ?? "").trim().toLowerCase().replace(/\s+/g, " "
 function normGroupKey(v) {
   return String(v ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "")
     .replace(/đ/g, "d").replace(/Đ/g, "D")
-    .trim().toLowerCase().replace(/\s+/g, " ");
+    .trim().toLowerCase().replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
 }
 /* Tên nhóm chuẩn: trùng nhóm sẵn có (theo khoá trên) thì lấy đúng tên sẵn có. */
 function canonicalQuoteGroup(bookId, group, excludeId) {
@@ -3924,7 +3924,8 @@ function saveImportedQuote() {
   if (to < from) throw new Error("Ngày kết thúc đang trước ngày bắt đầu.");
   const bookId = uid();
   const book = { id: uid(), bookId, customer, supplier, from, to, status: $("#impStatus").value, note: "", createdAt: todayISO() };
-  const items = sheet.items.map((i) => ({ id: uid(), bookId, ...i }));
+  const dedup = new Map(); for (const i of sheet.items) dedup.set(normGroupKey(i.name), i);
+  const items = [...dedup.values()].map((i) => ({ id: uid(), bookId, ...i }));
   const ops = [
     { type: "add", collection: "quoteBooks", record: book },
     { type: "bulkAdd", collection: "quoteItems", records: items }
@@ -4334,7 +4335,7 @@ function parseOrderSegment(seg) {
   });
   /* Bỏ lời chào / từ đặt hàng ở đầu đoạn */
   s = s.replace(/^\s*(anh|chi|chị|em|co|cô|chu|chú|oi|ơi|cho|lay|lấy|dat|đặt|mua|giao|ship|them|thêm|voi|với|va|và|nhe|nhé|a|ạ|oi|ơi)[\s,]+/gi, " ");
-  const qtyRe = /(\d+(?:[.,]\d+)?(?:\s*\/\s*\d+)?)\s*(kg|ki|ký|ky|g|gam|gram|lạng|lang|yến|yen|tạ|ta|gói|goi|thùng|thung|bó|bo|cây|cay|trái|trai|quả|qua|hộp|hop|túi|tui|bao|củ|cu|bắp|bap|lá|la)?(?=\s|$|,)/gi;
+  const qtyRe = /(\d+(?:[.,]\d+)?(?:\s*\/\s*\d+)?)\s*(kg|ki|ký|ky|kí|g|gam|gram|lạng|lang|yến|yen|tạ|ta|gói|goi|thùng|thung|bó|bo|cây|cay|trái|trai|quả|qua|hộp|hop|túi|tui|bao|củ|cu|bắp|bap|lá|la|chai|bì|bi|bịch|bich|lon|vỉ|vi|tá|chục|chuc|can|xô|xo|khay|hũ|hu|lọ|lo|kiện|kien|sọt|sot|rổ|ro|bánh|banh|lít|lit|mớ|mo|nắm|nam|con|ổ|o|cái|cai|chiếc|chiec|bộ|viên|vien|cuộn|cuon|tấm|tam|miếng|mieng|suất|suat)?(?=\s|$|,)/gi;
   let best = null, m;
   while ((m = qtyRe.exec(s)) !== null) {
     const unitRaw = msgNorm(m[2] || "");
@@ -4352,7 +4353,7 @@ function parseOrderSegment(seg) {
     else if (u === "yen") { qty = qty * 10; unit = "kg"; }
     else if (u === "ta") { qty = qty * 100; unit = "kg"; }
     else if (["kg", "ki", "ky", ""].includes(u)) unit = "kg";
-    else unit = { goi: "gói", thung: "thùng", bo: "bó", cay: "cây", trai: "trái", qua: "quả", hop: "hộp", tui: "túi", bao: "bao", cu: "củ", bap: "bắp", la: "lá" }[u] || u;
+    else unit = { goi:"gói",thung:"thùng",bo:"bó",cay:"cây",trai:"trái",qua:"quả",hop:"hộp",tui:"túi",bao:"bao",cu:"củ",bap:"bắp",la:"lá",chai:"chai",bi:"bì",bich:"bịch",lon:"lon",vi:"vỉ",ta:"tá",chuc:"chục",can:"can",xo:"xô",khay:"khay",hu:"hũ",lo:"lọ",kien:"kiện",sot:"sọt",ro:"rổ",banh:"bánh",lit:"lít",mo:"mớ",nam:"nắm",con:"con",o:"ổ",cai:"cái",chiec:"chiếc",bo2:"bộ",vien:"viên",cuon:"cuộn",tam:"tấm",mieng:"miếng",suat:"suất" }[u] || u;
     s = s.slice(0, best.index) + " " + s.slice(best.index + best.len);
   } else qtyMissing = true;
   let name = s.replace(/^[\s\-–—•*+x×:;,.]+|[\s\-–—•*+x×:;,.]+$/g, "").replace(/\s+/g, " ").trim();
@@ -4510,14 +4511,25 @@ function openMsgOrder() {
 /* Đơn vị đóng gói ghi rõ (chai, hộp, thùng, gói...) là chốt chắc chắn:
    bỏ cảnh báo mơ hồ bó/kg/gam. Chỉ kg/bó/gam mới là vùng dễ nhầm
    "1 bó" viết tay trông như 160/1kg nên vẫn giữ cảnh báo kiểm tra. */
-const MSG_CLEAR_UNITS = ["chai","hộp","thùng","gói","bì","bịch","quả","trái","củ","cây","lít","lon","túi","khay","vỉ","bánh","hũ","lọ","can","xô","sọt","rổ","bao","kiện","tá","chục"];
+const MSG_CLEAR_UNITS = ["chai","hộp","thùng","gói","bì","bịch","quả","trái","củ","cây","lít","lon","túi","khay","vỉ","bánh","hũ","lọ","can","xô","sọt","rổ","bao","kiện","tá","chục","mớ","nắm","buồng","nải","con","ổ","cái","chiếc","đôi","cặp","bộ","viên","ống","tuýp","cuộn","tấm","miếng","phần","suất","bắp","lá"];
+function msgCanonUnit(u) {
+  const k = normGroupKey(String(u || "").replace(/[.]+$/g, ""));
+  const first = k.split(" ")[0];
+  const map = { ki:"kg", ky:"kg", kilogram:"kg", gam:"g", gram:"g" };
+  if (map[k]) return map[k];
+  const hit = MSG_CLEAR_UNITS.find((x) => normGroupKey(x) === k || normGroupKey(x) === first);
+  return hit || String(u || "").trim().toLowerCase().replace(/[.]+$/g, "");
+}
 function msgClearUnitAmbiguity(r) {
-  if (!r || !MSG_CLEAR_UNITS.includes(String(r.unit || "").trim().toLowerCase())) return false;
+  if (!r) return false;
+  r.unit = msgCanonUnit(r.unit);
+  if (!MSG_CLEAR_UNITS.includes(r.unit)) return false;
   r.unitAmbiguous = false;
   r.unitOptions = [];
   r.ocrWarnings = (r.ocrWarnings || [])
-    .map((w) => String(w).replace(/Đơn vị chưa rõ[^.]*\.?/gi, "").replace(/^[.\s]+|[.\s]+$/g, "").trim())
+    .map((w) => String(w).replace(/Đơn vị chưa (rõ|chắc)[^.]*\.?/gi, "").replace(/^[.\s]+|[.\s]+$/g, "").trim())
     .filter(Boolean);
+  if (!r.ocrWarnings.length && r.status === "check") { r.status = "ok"; r.reviewed = true; }
   return true;
 }
 function renderMsgOrder() {
@@ -4683,7 +4695,7 @@ function renderMsgOrder() {
   });
   body.querySelectorAll(".combobox").forEach((box) => bindCombobox(box, () => {
     const input = box.querySelector(".msg-product");
-    if (input) applyMsgProduct(Number(input.dataset.i), input.value);
+    if (input) { const v = input.value; syncNums(); applyMsgProduct(Number(input.dataset.i), v); }
   }));
   const syncNums = () => {
     /* Tên sửa tay là chốt cuối: đồng bộ ô tên vào dữ liệu dòng trước mọi
@@ -4695,7 +4707,9 @@ function renderMsgOrder() {
       if (!r || !typed || typed === r.product) return;
       r.product = typed;
       r.manualName = true;
-      const inCatalog = productOptions().some((o) => msgNorm(o) === msgNorm(typed));
+      const canon = productOptions().filter((o) => msgNorm(o) === msgNorm(typed));
+      if (canon.length === 1) { r.product = canon[0]; }
+      const inCatalog = canon.length > 0;
       r.confirmedNew = !inCatalog;
       r.status = "ok";
       r.ocrWarnings = (r.ocrWarnings || []).filter((w) => !w.includes("Có phải"));
@@ -4703,10 +4717,10 @@ function renderMsgOrder() {
     body.querySelectorAll(".msg-qty").forEach((el) => { st.rows[Number(el.dataset.i)].qty = num(el.value); });
     body.querySelectorAll(".msg-unit").forEach((el) => {
       const r = st.rows[Number(el.dataset.i)];
-      r.unit = el.value.trim() || "kg";
+      r.unit = msgCanonUnit(el.value.trim()) || "kg";
       msgClearUnitAmbiguity(r);
     });
-    body.querySelectorAll(".msg-price").forEach((el) => { st.rows[Number(el.dataset.i)].price = num(el.value); });
+    body.querySelectorAll(".msg-price").forEach((el) => { const r = st.rows[Number(el.dataset.i)]; const v = num(el.value); if (v !== num(r.price)) r.manualPrice = true; r.price = v; });
     st.creditDays = $("#msgCredit").value.trim();
     const iso = parseDMY($("#msgDate").value);
     if (iso) st.date = iso;
@@ -5889,10 +5903,10 @@ function aiRowsToDraft(ai, customer, sourceImage) {
        100 (gam) × 35.000đ/kg thành 3.500.000đ. */
     if (["g", "gam", "gram"].includes(unit) && qty > 0) {
       convertedGrams = qty; qty = Math.round(qty) / 1000; unit = "kg";
-    } else if (!isInvoice && !price && amount !== null && (qty === 0 || qty === 1) &&
+    } else if (!isInvoice && !price && (!unit || ["g","gam","gram"].includes(unit)) && amount !== null && (qty === 0 || qty === 1) &&
                Number.isInteger(amount / 1000) && amount / 1000 >= 50 && amount / 1000 <= 1000) {
       convertedGrams = amount / 1000; qty = convertedGrams / 1000; unit = "kg"; amount = null;
-    } else if (!isInvoice && !price && Number.isInteger(qty) && qty >= 50 && qty <= 1000) {
+    } else if (!isInvoice && !price && (!unit || ["g","gam","gram"].includes(unit)) && Number.isInteger(qty) && qty >= 50 && qty <= 1000) {
       convertedGrams = qty; qty = qty / 1000; unit = "kg";
       if (amount === convertedGrams * 1000) amount = null;
     }
@@ -5923,7 +5937,8 @@ function aiRowsToDraft(ai, customer, sourceImage) {
       matched.ocrWarnings = [...matched.ocrWarnings, `Tên trên phiếu: ${r.name} · Có phải ${matched.suggestions[0]}?`];
     if (r.learned && r.learned.product) {
       matched.learned = r.learned;
-      matched.product = r.learned.product;
+      if (!productOptions().some((o) => normName(o) === normName(r.name))) matched.product = r.learned.product;
+      if (r.learned.unit && (matched.unitAmbiguous || !matched.unit)) matched.unit = msgCanonUnit(r.learned.unit);
       matched.ocrWarnings = (matched.ocrWarnings || []).filter((w) => !w.includes("Có phải"));
       if (r.learned.trusted || (!r.learned.shared && r.learned.count >= 2)) {
         matched.ocrWarnings = matched.ocrWarnings.filter((w) =>
@@ -5953,8 +5968,8 @@ function aiRowsToDraft(ai, customer, sourceImage) {
       r.unitAmbiguous = false;
     }
     matched.unitAmbiguous = !!r.unitAmbiguous;
-    msgClearUnitAmbiguity(matched);
     matched.unitOptions = Array.isArray(r.unitOptions) ? r.unitOptions : [];
+    msgClearUnitAmbiguity(matched);
     if (matched.unitAmbiguous && !matched.unitOptions.length) matched.unitOptions = ["bó", "kg", "g"];
     rows.push(matched);
   }
@@ -7160,7 +7175,7 @@ function viewDelivery() {
     <div class="forecast-summary" aria-label="Hai con số dự trù">
       <div class="forecast-summary-card forecast-total-card">
         <span>Tổng cần giao</span>
-        <b>${kg(sum(forecast.filter((r) => r.unit === "kg"), (r) => r.ordered))}</b>${forecast.some((r) => r.unit !== "kg") ? `<small>Ngoài kg: ${forecast.filter((r) => r.unit !== "kg").map((r) => `${esc(r.product)} ${qtyUnitText(r.ordered, r.unit)}`).join(" · ")}</small>` : ""}
+        <b>${kg(sum(forecast.filter((r) => r.unit === "kg"), (r) => r.ordered))}</b>
         <small>${forecast.length} loại · ${groups.length} khách</small>
       </div>
       <div class="forecast-summary-card forecast-need-card">
@@ -7169,9 +7184,10 @@ function viewDelivery() {
         <small id="forecastNeedNote">${needImport.length ? `${needImport.length} loại cần nhập` : "Đủ hàng, không cần nhập thêm"}</small>
       </div>
     </div>
+    ${forecast.some((r) => r.unit !== "kg") ? `<details class="forecast-nonkg"><summary><span>Ngoài kg: ${forecast.filter((r) => r.unit !== "kg").length} loại</span><span>Xem chi tiết</span></summary><div class="forecast-nonkg-list">${forecast.filter((r) => r.unit !== "kg").map((r) => `<span class="delivery-chip">${esc(r.product)} · ${qtyUnitText(r.ordered, r.unit)}</span>`).join("")}</div></details>` : ""}
     ${tableHTML([{ label: "Loại rau củ" }, { label: "Cần giao", num: true }, { label: "Tồn hệ thống", num: true }, { label: "Tồn kiểm tra", num: true }, { label: "Cần nhập", num: true }],
       forecast.map((r) => `<tr class="${r.shortage > 0 ? "delivery-short-row" : ""}" data-forecast-row data-forecast-ordered="${r.ordered}" data-forecast-system="${r.available}" data-forecast-baseline="${r.baseline === null || r.baseline === undefined ? "" : r.baseline}">${cells([
-        { label: "Loại rau củ", html: `<b>${esc(r.product)}</b><div class="cell-note">${r.byCustomer.length} khách · ${r.orders} đơn</div><div class="forecast-customers">${r.byCustomer.map((c) => `<span class="delivery-chip">${esc(c.name)} · ${qtyUnitText(c.qty, r.unit)}</span>`).join(" ")}</div>`, wrap: true, pri: 1 },
+        { label: "Loại rau củ", html: `<div class="forecast-product-head"><b>${esc(r.product)}</b><span class="cell-note">${r.byCustomer.length} khách · ${r.orders} đơn</span></div><div class="forecast-customers">${r.byCustomer.map((c) => `<span class="delivery-chip">${esc(c.name)} · ${qtyUnitText(c.qty, r.unit)}</span>`).join(" ")}</div>`, wrap: true, pri: 1 },
         { label: "Cần giao", num: true, pri: 2, html: `<b class="forecast-ordered-kg">${qtyUnitText(r.ordered, r.unit)}</b>` },
         { label: "Tồn hệ thống", num: true, pri: 3, html: r.available === null ? `<span class="cell-note">Không tính vào tồn kg</span>` : `${kg(r.available)}${r.available < 0 ? `<div class="cell-note">Tồn đang âm</div>` : ""}` },
         { label: "Tồn kiểm tra", num: true, pri: 4, html: r.available === null ? `<span class="cell-note">Kiểm tra tồn ${esc(r.unit)} bằng tay</span>` : `<span class="forecast-stock-check"><input type="text" inputmode="decimal" autocomplete="off" data-forecast-stock-check="${esc(r.product)}" value="${r.checked === null ? "" : String(r.checked).replace(".", ",")}" placeholder="${String(Math.max(0, r.available)).replace(".", ",")}" aria-label="Tồn kiểm tra sáng nay của ${esc(r.product)} tính bằng kg"><span>kg</span></span><div class="cell-note" data-forecast-stock-diff>${r.checked === null ? "Chưa kiểm tra: tính theo tồn hệ thống" : Math.round((r.effectiveAvailable - r.available) * 10) === 0 ? "Khớp tồn hệ thống" : `Lệch ${kg(Math.abs(Math.round((r.effectiveAvailable - r.available) * 10) / 10))} so với hệ thống`}</div><button class="forecast-stock-reset" type="button" data-forecast-stock-reset="${esc(r.product)}" ${r.checked === null ? "hidden" : ""}>Về tồn hệ thống</button>` },
